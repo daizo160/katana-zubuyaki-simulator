@@ -773,12 +773,23 @@
       const Tref = state.heatTemp;
 
       for (let ix = 0; ix < NX; ix++) {
-        let moment = 0, inertia = 0;
+        let sumA = 0, sumAY = 0;
         const wMm = widthMmArr[ix];
+        const dyMm = (wMm / (NY - 1)) * 2.0;
         for (let iy = 0; iy < NY; iy += 2) {
           const idx = iy * NX + ix;
-          const yRel = (iy / (NY - 1)) - 0.44; // 中立軸（刃側 +, 棟側 -）
-          const area = thickMmArr[idx] * (wMm / NY) * 2.0;
+          const yMm = (iy / (NY - 1)) * wMm;
+          const area = thickMmArr[idx] * dyMm;
+          sumA += area;
+          sumAY += area * yMm;
+        }
+        const yBar = sumAY / Math.max(1e-6, sumA);
+
+        let moment = 0, inertia = 0;
+        for (let iy = 0; iy < NY; iy += 2) {
+          const idx = iy * NX + ix;
+          const yRel = (iy / (NY - 1)) * wMm - yBar; // 正確な肉厚重み中立軸（刃側 +, 棟側 -）[mm]
+          const area = thickMmArr[idx] * dyMm;
           const dT = temp[idx] - Tref;
           const msProg = temp[idx] < MsSkin ? clamp((MsSkin - temp[idx]) / 135.0, 0, 1) : 0;
           const strain = alphaTh * dT + mExp * mart[idx] * msProg;
@@ -786,7 +797,7 @@
           inertia += yRel * yRel * area;
           if (iy > NY * 0.30) martSum += mart[idx];
         }
-        const kappa = (moment / Math.max(1e-4, inertia)) * 0.255;
+        const kappa = (moment / Math.max(1e-4, inertia)) * 0.65;
         curvatureSum += kappa;
       }
 
@@ -795,12 +806,13 @@
       const rawSori = avgKappa * BLADE_LEN * BLADE_LEN * 0.125;
       state.soriMm = clamp(rawSori, -18.0, 42.0);
 
-      // 刀身中心線カーブ（反り形状）
+      // 刀身中心線カーブ（反り形状：Canvas Y軸は下向き正・棟=上・刃先=下のため、
+      // 上反り(+soriMm)は中央が刃側(+Y)へたわみ両端が棟側(-Y)へ持ち上がる U字曲線）
       for (let ix = 0; ix < NX; ix++) {
         const s = ix / (NX - 1);
         // 緩やかな京反り〜腰反り分布
         const curve = 4.0 * s * (1.0 - s) * (1.08 - 0.16 * s);
-        spineY[ix] = -state.soriMm * curve;
+        spineY[ix] = state.soriMm * curve;
       }
 
       // 焼き割れリスク（標準条件 810℃ / 28℃ / 0.78%C で 22〜34% 帯）
@@ -1213,7 +1225,7 @@
       const pxPerMm = basePxPerMm * zoomLevel;
       const swordY = getSwordYCenter();
       const originX = viewW * 0.5 - (totalMm * 0.5 - NAKAGO_LEN) * pxPerMm + panX;
-      const originY = swordY + panY;
+      const originY = swordY - (Physics.state.soriMm * 0.40 + getBladeWidthMm(0) * 0.45) * pxPerMm + panY;
 
       // 水平整姿角（弦角度）
       const y0 = Physics.spineY[0];
@@ -1227,12 +1239,16 @@
         return [originX + (dx * ca - dy * sa) * pxPerMm, originY + (dx * sa + dy * ca) * pxPerMm];
       }
 
-      // 茎（なかご）描画
+      // 茎（なかご）描画：棟区(x=0)の接線方向に滑らかに接続
       ctx.save();
-      const nkTop0 = worldToScreen(-NAKAGO_LEN, 4);
-      const nkTop1 = worldToScreen(0, 0);
-      const nkBot1 = worldToScreen(0, getBladeWidthMm(0));
-      const nkBot0 = worldToScreen(-NAKAGO_LEN, getBladeWidthMm(0) - 9);
+      const dxStep = BLADE_LEN / (NX - 1);
+      const nkSlope = ((Physics.spineY[1] - Physics.spineY[0]) / dxStep) * 0.78;
+      const nkTailShift = nkSlope * (-NAKAGO_LEN);
+      const nkHoleShift = nkSlope * (-NAKAGO_LEN * 0.36);
+      const nkTop0 = worldToScreen(-NAKAGO_LEN, nkTailShift + 4);
+      const nkTop1 = worldToScreen(0, y0);
+      const nkBot1 = worldToScreen(0, y0 + getBladeWidthMm(0));
+      const nkBot0 = worldToScreen(-NAKAGO_LEN, nkTailShift + getBladeWidthMm(0) - 9);
       ctx.beginPath();
       ctx.moveTo(nkTop0[0], nkTop0[1]);
       ctx.lineTo(nkTop1[0], nkTop1[1]);
@@ -1246,7 +1262,7 @@
       ctx.stroke();
 
       // 目釘穴
-      const hole = worldToScreen(-NAKAGO_LEN * 0.36, getBladeWidthMm(0) * 0.45);
+      const hole = worldToScreen(-NAKAGO_LEN * 0.36, nkHoleShift + getBladeWidthMm(0) * 0.45);
       ctx.beginPath();
       ctx.arc(hole[0], hole[1], Math.max(1.8, 2.6 * pxPerMm), 0, Math.PI * 2);
       ctx.fillStyle = "#0b0f17";
