@@ -2202,20 +2202,9 @@
       const basePxPerMm = (viewW * 0.84) / totalMm;
       const pxPerMm = basePxPerMm * zoomLevel;
       const swordY = getSwordYCenter();
-      const originX = viewW * 0.5 - (totalMm * 0.5 - NAKAGO_LEN) * pxPerMm + panX;
-      const originY = swordY - (Physics.state.soriMm * 0.40 + getBladeWidthMm(0) * 0.45) * pxPerMm + panY;
-
-      // 水平整姿角（弦角度）
-      const y0 = Physics.spineY[0];
-      const y1 = Physics.spineY[NX - 1];
-      const chordAngle = Math.atan2(y1 - y0, BLADE_LEN);
-
-      function worldToScreen(xMm, yMm) {
-        const dx = xMm;
-        const dy = yMm;
-        const ca = Math.cos(-chordAngle), sa = Math.sin(-chordAngle);
-        return [originX + (dx * ca - dy * sa) * pxPerMm, originY + (dx * sa + dy * ca) * pxPerMm];
-      }
+      const cxWorld = (BLADE_LEN - NAKAGO_LEN) * 0.5;
+      const originX = viewW * 0.5 + panX;
+      const originY = swordY - (Physics.state.soriMm * 0.36 + getBladeWidthMm(0) * 0.42) * pxPerMm + panY;
 
       // 局所接線角（反り曲線に厳密直交する法線ベクトル算出用）
       const dxStep = BLADE_LEN / (NX - 1);
@@ -2223,6 +2212,36 @@
         const iL = ix >= 2 ? ix - 2 : 0;
         const iR = ix <= NX - 3 ? ix + 2 : NX - 1;
         return (Physics.spineY[iR] - Physics.spineY[iL]) / Math.max(1e-4, (iR - iL) * dxStep);
+      }
+
+      // 茎（なかご）のワールド座標を先行算出し、茎尻〜切先先端の全長基準で水平整姿（切先をわずかに高め）
+      const y0 = Physics.spineY[0];
+      const y1 = Physics.spineY[NX - 1];
+      const theta0 = Math.atan(getSpineSlopeAt(0));
+      const t0x = Math.cos(theta0), t0y = Math.sin(theta0);
+      const n0x = -Math.sin(theta0), n0y = Math.cos(theta0);
+      const w0 = getBladeWidthMm(0);
+      const muneStep = 2.6; // 棟区（むねまち）段差 [mm]
+      const haStep = 3.2;   // 刃区（はまち）段差 [mm]
+
+      function nakagoWorld(distBack, offNormal) {
+        const soriExt = -0.000010 * Physics.state.soriMm * distBack * distBack;
+        return [
+          -distBack * t0x + (offNormal + soriExt) * n0x,
+          y0 - distBack * t0y + (offNormal + soriExt) * n0y
+        ];
+      }
+
+      const nkTopTailW = nakagoWorld(NAKAGO_LEN - 9.0, muneStep + 2.8);
+      // 素延べ待機中(sori=0)は完全水平、反り発生時は茎尻上端より切先が約8〜9mm高めになる優美な姿勢へ整姿
+      const kissakiLiftMm = 3.5 * clamp(Physics.state.soriMm / 18.0, 0, 1.25);
+      const chordAngle = Math.atan2((y1 - (nkTopTailW[1] - (muneStep + 2.8))) + kissakiLiftMm, BLADE_LEN - nkTopTailW[0]);
+      const caChord = Math.cos(-chordAngle), saChord = Math.sin(-chordAngle);
+
+      function worldToScreen(xMm, yMm) {
+        const dx = xMm - cxWorld;
+        const dy = yMm;
+        return [originX + (dx * caChord - dy * saChord) * pxPerMm, originY + (dx * saChord + dy * caChord) * pxPerMm];
       }
 
       // 360分割（本体260＋切先100）頂点列生成（背の接線に厳密90°直交する法線方向へ身幅を展開）
@@ -2252,27 +2271,16 @@
 
       // 茎（なかご）描画：根元（x=0）の接線に90°直交する棟区・刃区段差から滑らかに接続
       ctx.save();
-      const theta0 = Math.atan(getSpineSlopeAt(0));
-      const t0x = Math.cos(theta0), t0y = Math.sin(theta0);
-      const n0x = -Math.sin(theta0), n0y = Math.cos(theta0);
-      const w0 = getBladeWidthMm(0);
-      const muneStep = 2.6; // 棟区（むねまち）段差 [mm]
-      const haStep = 3.2;   // 刃区（はまち）段差 [mm]
-
-      // 茎の背・腹の基準点（茎尻にかけて緩やかにテーパー＋栗尻丸め）
       function nakagoPt(distBack, offNormal) {
-        // 刀身反りの延長に沿ったごく自然な茎反り
-        const soriExt = -0.000010 * Physics.state.soriMm * distBack * distBack;
-        const wx = -distBack * t0x + (offNormal + soriExt) * n0x;
-        const wy = y0 - distBack * t0y + (offNormal + soriExt) * n0y;
-        return worldToScreen(wx, wy);
+        const pt = nakagoWorld(distBack, offNormal);
+        return worldToScreen(pt[0], pt[1]);
       }
 
       const nkTopRoot = nakagoPt(0, muneStep);
       const nkBotRoot = nakagoPt(0, w0 - haStep);
       const nkTopMid  = nakagoPt(NAKAGO_LEN * 0.50, muneStep + 1.3);
       const nkBotMid  = nakagoPt(NAKAGO_LEN * 0.50, w0 - haStep - 4.1);
-      const nkTopTail = nakagoPt(NAKAGO_LEN - 9.0, muneStep + 2.8);
+      const nkTopTail = worldToScreen(nkTopTailW[0], nkTopTailW[1]);
       const nkBotTail = nakagoPt(NAKAGO_LEN - 9.0, w0 - haStep - 8.6);
       const nkJiriTip = nakagoPt(NAKAGO_LEN, (muneStep + 2.8 + (w0 - haStep - 8.6)) * 0.5);
 
