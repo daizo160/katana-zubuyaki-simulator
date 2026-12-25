@@ -1203,7 +1203,7 @@
     const MAX_BATCH_STEPS = 700;
 
     const fullKernel = createFastPhysicsKernel(NX, NY);
-    const previewKernel = createFastPhysicsKernel(280, 40);
+    const previewKernel = createFastPhysicsKernel(192, 32);
 
     const state = {
       phase: "IDLE", // IDLE | HEATING | SUBMERGING | QUENCHING | LIFTING | COMPLETE
@@ -1282,7 +1282,17 @@
       state.crackRisk = diag.crackRisk;
     }
 
-    // 2段階メッシュ：軽量 280×40 即時プレビュー（~30〜120ms で結果表示）
+    function applySpineFromPreview(pSp) {
+      const pLen = pSp.length;
+      const fSp = fullKernel.spineY;
+      for (let ix = 0; ix < NX; ix++) {
+        const f = (ix / (NX - 1)) * (pLen - 1);
+        const i0 = f | 0, i1 = i0 + 1 < pLen ? i0 + 1 : i0;
+        fSp[ix] = pSp[i0] + (pSp[i1] - pSp[i0]) * (f - i0);
+      }
+    }
+
+    // フォールバック用：メインスレッド軽量 192×32 速報バッチ
     function runPreviewBatch() {
       const diag = previewKernel.runFullBatch(state.seed, state.heatTemp, state.waterTemp, state.carbon);
       state.simTime = diag.simTime;
@@ -1292,16 +1302,20 @@
       state.soriMm = diag.soriMm;
       state.crackRisk = diag.crackRisk;
       state.liftThreshold = getLiftThresholdTemp();
-      // プレビュー反り曲線を fullKernel.spineY (560) へ線形補間反映
-      const pSp = previewKernel.spineY;
-      const pLen = pSp.length;
-      const fSp = fullKernel.spineY;
-      for (let ix = 0; ix < NX; ix++) {
-        const f = (ix / (NX - 1)) * (pLen - 1);
-        const i0 = f | 0, i1 = i0 + 1 < pLen ? i0 + 1 : i0;
-        fSp[ix] = pSp[i0] + (pSp[i1] - pSp[i0]) * (f - i0);
-      }
+      applySpineFromPreview(previewKernel.spineY);
       return diag;
+    }
+
+    // 速報専用 Web Worker の 192×32 結果をメインスレッド負荷ゼロで反映
+    function applyPreviewWorkerResult(msg) {
+      state.simTime = msg.diag.simTime;
+      state.edgeTemp = msg.diag.edgeTemp;
+      state.muneTemp = msg.diag.muneTemp;
+      state.coreTemp = msg.diag.coreTemp;
+      state.soriMm = msg.diag.soriMm;
+      state.crackRisk = msg.diag.crackRisk;
+      state.liftThreshold = getLiftThresholdTemp();
+      applySpineFromPreview(msg.spineY);
     }
 
     // フォールバック用：メインスレッド 560×80 高速バッチ
@@ -1340,10 +1354,20 @@
     }
 
     function stepAirCooling(dt) {
+      const dE = 25.0 - state.edgeTemp;
+      const dM = 25.0 - state.muneTemp;
+      const dC = 25.0 - state.coreTemp;
+      if (Math.abs(dE) < 0.03 && Math.abs(dM) < 0.03 && Math.abs(dC) < 0.03) {
+        state.edgeTemp = 25.0;
+        state.muneTemp = 25.0;
+        state.coreTemp = 25.0;
+        return false;
+      }
       const rate = Math.min(1, dt * 0.45);
-      state.edgeTemp += (25.0 - state.edgeTemp) * rate;
-      state.muneTemp += (25.0 - state.muneTemp) * rate;
-      state.coreTemp += (25.0 - state.coreTemp) * rate;
+      state.edgeTemp += dE * rate;
+      state.muneTemp += dM * rate;
+      state.coreTemp += dC * rate;
+      return true;
     }
 
     previewKernel.rebuildSeedFields(state.seed);
@@ -1363,7 +1387,7 @@
       get spineY() { return fullKernel.spineY; },
       state, getLiftThresholdTemp, getMsTemp, rebuildSeedFields,
       resetToIdle, initQuenchState, computePhysicsStep,
-      runPreviewBatch, runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
+      runPreviewBatch, applyPreviewWorkerResult, runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
     };
   })();
 
@@ -1404,6 +1428,14 @@
       cancelHiRes();
       const src = usePreview ? Physics.previewKernel : Physics.fullKernel;
       stdKernel.renderRows(stdImg.data, 0, STD_H, src, false, visMode, Physics.state.seed, Physics.state.heatTemp);
+      stdCtx.putImageData(stdImg, 0, 0);
+      activeCanvas = stdCanvas;
+    }
+
+    // 速報専用 Web Worker が生成した 1400×160 RGBA バッファを即座に反映
+    function applyStdBuffer(rgbaBytes) {
+      cancelHiRes();
+      stdImg.data.set(rgbaBytes);
       stdCtx.putImageData(stdImg, 0, 0);
       activeCanvas = stdCanvas;
     }
@@ -1452,7 +1484,7 @@
       getActiveCanvas: () => activeCanvas,
       getVisMode: () => visMode,
       setVisMode: (m) => { visMode = m; },
-      cancelHiRes, renderStandardSync, applyHiResBuffer, startHiResAsync
+      cancelHiRes, renderStandardSync, applyStdBuffer, applyHiResBuffer, startHiResAsync
     };
   })();
 
@@ -1470,6 +1502,8 @@
     let zoomLevel = 1.0;
     let panX = 0, panY = 0;
     let showSection = true;
+    let sceneDirty = true;
+    let activeBubbleCount = 0;
 
     // r4.28: 沸騰泡3倍増量（MAX_BUBBLES = 2700）・型付き配列プール
     const MAX_BUBBLES = 2700;
@@ -1483,12 +1517,17 @@
     const bubLife = new Float32Array(MAX_BUBBLES);
     let bubCursor = 0;
 
-    function clearBubbles() { bubActive.fill(0); }
+    function clearBubbles() {
+      bubActive.fill(0);
+      activeBubbleCount = 0;
+      sceneDirty = true;
+    }
 
     function spawnBubble(x, y, layer) {
       for (let tries = 0; tries < 8; tries++) {
         const i = (bubCursor++) % MAX_BUBBLES;
         if (!bubActive[i] || tries === 7) {
+          if (!bubActive[i]) activeBubbleCount++;
           bubActive[i] = 1;
           bubLayer[i] = layer;
           bubX[i] = x + (Math.random() - 0.5) * 14;
@@ -1507,9 +1546,11 @@
       const w = Math.max(300, Math.floor(rect.width || window.innerWidth || 900));
       const h = Math.max(260, Math.floor(rect.height || 420));
       dpr = Math.min(2, window.devicePixelRatio || 1);
-      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
+      const pw = Math.floor(w * dpr), ph = Math.floor(h * dpr);
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+        sceneDirty = true;
       }
       viewW = w; viewH = h;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1548,7 +1589,10 @@
         }
       }
 
+      if (activeBubbleCount <= 0) return;
+
       // 更新
+      let alive = 0;
       for (let i = 0; i < MAX_BUBBLES; i++) {
         if (!bubActive[i]) continue;
         bubLife[i] -= dt;
@@ -1556,8 +1600,12 @@
         bubY[i] += bubVy[i] * dt;
         if (bubLife[i] <= 0 || bubY[i] < waterY - 2) {
           bubActive[i] = 0;
+        } else {
+          alive++;
         }
       }
+      activeBubbleCount = alive;
+      if (alive <= 0) return;
 
       // 3層バッチ描画（beginPath ～ fill を層ごとに1回で実行）
       const styles = [
@@ -1580,6 +1628,7 @@
 
     function drawMainScene(dt) {
       ensureCanvasSize();
+      sceneDirty = false;
 
       // 背景＆水槽
       ctx.fillStyle = "#0b0f17";
@@ -1690,7 +1739,11 @@
       ctx.imageSmoothingQuality = "high";
 
       for (let i = 0; i < TOTAL_SEGS; i++) {
-        const p0 = topPts[i], p1 = topPts[i + 1], p2 = botPts[i];
+        const p0 = topPts[i], p1 = topPts[i + 1], p2 = botPts[i], p3 = botPts[i + 1];
+        // 画面外ストリップのカリング（拡大時のピンチ／パン描画負荷を約1/5へ削減）
+        if (Math.max(p0[0], p1[0], p2[0], p3[0]) < -2 || Math.min(p0[0], p1[0], p2[0], p3[0]) > viewW + 2) continue;
+        if (Math.max(p0[1], p1[1], p2[1], p3[1]) < -2 || Math.min(p0[1], p1[1], p2[1], p3[1]) > viewH + 2) continue;
+
         const sx0 = Math.floor((xMms[i] / BLADE_LEN) * (tw - 1));
         const sx1 = Math.min(tw, Math.max(sx0 + 1, Math.ceil((xMms[i + 1] / BLADE_LEN) * (tw - 1))));
         const sw = sx1 - sx0;
@@ -1822,6 +1875,7 @@
         zoomLevel = 1.0;
         panX = 0;
         panY = 0;
+        sceneDirty = true;
         return zoomLevel;
       }
       const ratio = newZ / oldZ;
@@ -1831,8 +1885,11 @@
       panY = (focalY - anchorY) * (1 - ratio) + panY * ratio;
       zoomLevel = newZ;
       clampPan();
+      sceneDirty = true;
       return zoomLevel;
     }
+
+    window.addEventListener("resize", () => { sceneDirty = true; });
 
     return {
       canvas, MIN_ZOOM, MAX_ZOOM,
@@ -1847,12 +1904,16 @@
           zoomLevel = newZ;
           clampPan();
         }
+        sceneDirty = true;
         return zoomLevel;
       },
       zoomAt,
       getZoom: () => zoomLevel,
-      addPan: (dx, dy) => { if (zoomLevel > 1.01) { panX += dx; panY += dy; clampPan(); } },
+      addPan: (dx, dy) => { if (zoomLevel > 1.01) { panX += dx; panY += dy; clampPan(); sceneDirty = true; } },
       setShowSection: (v) => { showSection = v; },
+      markDirty: () => { sceneDirty = true; },
+      isDirty: () => sceneDirty,
+      hasActiveBubbles: () => activeBubbleCount > 0,
       clearBubbles, drawMainScene, drawSectionInset
     };
   })();
@@ -1900,12 +1961,45 @@
     let zoomIdx = 0;
     const speedStops = [0.5, 1.0, 2.0];
     let speedIdx = 1;
-    let debounceTimer = null;
+    let fullDebounceTimer = null;
     let workerHasFullPhysics = false;
-    let lastRunKey = "";
+    let completedFullGen = -1;
+    let lastPreviewKey = "";
+    let lastFullKey = "";
+    let sectionDirty = true;
+    let hudDirty = true;
+    let airCoolAcc = 0;
 
-    // --- インライン Blob Web Worker（外部ファイル不要・ゼロコピー転送・自動フォールバック） ---
-    function workerBootstrap() {
+    let previewWorkerBusy = false;
+    let pendingPreviewJob = null;
+    let fullWorkerBusy = false;
+    let pendingFullJob = null;
+
+    // --- 速報専用 Web Worker（192×32 物理 ＋ 1400×160 光学：メインスレッド 0ms ブロック） ---
+    function previewWorkerBootstrap() {
+      const prev = createFastPhysicsKernel(192, 32);
+      const stdOpt = createFastOpticsKernel(1400, 160);
+      self.onmessage = function(ev) {
+        const msg = ev.data;
+        try {
+          if (msg.cmd === "runPreview") {
+            const diag = prev.runFullBatch(msg.seed, msg.heatTemp, msg.waterTemp, msg.carbon);
+            const rgba = new Uint8ClampedArray(1400 * 160 * 4);
+            stdOpt.renderRows(rgba, 0, 160, prev, false, msg.visMode, msg.seed, msg.heatTemp);
+            const spineC = new Float32Array(prev.spineY);
+            self.postMessage(
+              { type: "previewDone", gen: msg.gen, diag, rgba, spineY: spineC },
+              [rgba.buffer, spineC.buffer]
+            );
+          }
+        } catch (err) {
+          self.postMessage({ type: "previewError", gen: msg.gen, message: err && err.message ? err.message : String(err) });
+        }
+      };
+    }
+
+    // --- 本計算・超高精細 Web Worker（560×80 物理 ＋ 3600×420 光学：ゼロコピー転送） ---
+    function fullWorkerBootstrap() {
       const full = createFastPhysicsKernel(560, 80);
       const hiOpt = createFastOpticsKernel(3600, 420);
       let lastSeed = -1;
@@ -1968,17 +2062,21 @@
       };
     }
 
-    let simWorker = null;
-    try {
-      if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
-        const code = `"use strict";\n${createFastPhysicsKernel.toString()}\n${createFastOpticsKernel.toString()}\n(${workerBootstrap.toString()})();`;
-        const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
-        simWorker = new Worker(blobUrl);
-        URL.revokeObjectURL(blobUrl);
-      }
-    } catch (_) {
-      simWorker = null;
+    function spawnInlineWorker(bootstrapFn) {
+      try {
+        if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
+          const code = `"use strict";\n${createFastPhysicsKernel.toString()}\n${createFastOpticsKernel.toString()}\n(${bootstrapFn.toString()})();`;
+          const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+          const w = new Worker(blobUrl);
+          URL.revokeObjectURL(blobUrl);
+          return w;
+        }
+      } catch (_) {}
+      return null;
     }
+
+    let previewWorker = spawnInlineWorker(previewWorkerBootstrap);
+    let simWorker = spawnInlineWorker(fullWorkerBootstrap);
 
     function updateHUD() {
       const st = Physics.state;
@@ -2009,6 +2107,22 @@
       el.phaseBadge.className = cls;
     }
 
+    function pumpPreviewWorker() {
+      if (!previewWorker || previewWorkerBusy || !pendingPreviewJob) return;
+      const job = pendingPreviewJob;
+      pendingPreviewJob = null;
+      previewWorkerBusy = true;
+      previewWorker.postMessage(job);
+    }
+
+    function pumpFullWorker() {
+      if (!simWorker || fullWorkerBusy || !pendingFullJob) return;
+      const job = pendingFullJob;
+      pendingFullJob = null;
+      fullWorkerBusy = true;
+      simWorker.postMessage(job);
+    }
+
     function triggerHiResUpgrade(syncFieldsToWorker) {
       const st = Physics.state;
       const myGen = st.batchGen;
@@ -2028,27 +2142,70 @@
           };
           workerHasFullPhysics = true;
         }
-        simWorker.postMessage(payload);
+        pendingFullJob = payload;
+        pumpFullWorker();
         return;
       }
       Optics.startHiResAsync(
         (pct) => { el.resBadge.textContent = `r4.28 超高精細生成 ${pct}%`; },
-        () => { el.resBadge.textContent = "r4.28 560×80→3600×420 超高精細"; }
+        () => {
+          el.resBadge.textContent = "r4.28 560×80→3600×420 超高精細";
+          Renderer.markDirty();
+        }
       );
+    }
+
+    if (previewWorker) {
+      previewWorker.onmessage = (ev) => {
+        previewWorkerBusy = false;
+        const msg = ev.data;
+        const st = Physics.state;
+        // 既に最新の本計算(3600×420)が完了していれば上書きしない
+        if (msg && msg.type === "previewDone" && completedFullGen < msg.gen && st.phase !== "IDLE" && st.phase !== "HEATING" && st.phase !== "SUBMERGING" && st.phase !== "QUENCHING" && st.phase !== "LIFTING") {
+          Physics.applyPreviewWorkerResult(msg);
+          Optics.applyStdBuffer(msg.rgba);
+          st.phase = "COMPLETE";
+          st.phaseTime = 0;
+          el.resBadge.textContent = "r4.28 192×32→1400×160 速報";
+          Renderer.markDirty();
+          sectionDirty = true;
+          hudDirty = true;
+        } else if (msg && msg.type === "previewError") {
+          previewWorker = null;
+        }
+        pumpPreviewWorker();
+      };
+      previewWorker.onerror = () => {
+        previewWorkerBusy = false;
+        previewWorker = null;
+      };
     }
 
     if (simWorker) {
       simWorker.onmessage = (ev) => {
         const msg = ev.data;
         const st = Physics.state;
+
+        if (msg && msg.type === "progress") {
+          if (msg.gen === st.batchGen && !pendingFullJob) {
+            st.batchProgress = msg.pct;
+            el.resBadge.textContent = `r4.28 560×80→3600×420 (${msg.pct}%)`;
+            hudDirty = true;
+          }
+          return;
+        }
+
+        fullWorkerBusy = false;
+        // さらに新しいスライダー要求が待機中なら古い結果を捨てて即座に最新値へ着手
+        if (pendingFullJob) {
+          pumpFullWorker();
+          return;
+        }
         if (!msg || msg.gen !== st.batchGen) return;
 
-        if (msg.type === "progress") {
-          st.batchProgress = msg.pct;
-          el.resBadge.textContent = `r4.28 560×80→3600×420 (${msg.pct}%)`;
-          updateHUD();
-        } else if (msg.type === "fullDone") {
+        if (msg.type === "fullDone") {
           workerHasFullPhysics = true;
+          completedFullGen = msg.gen;
           Physics.applyWorkerPhysics(msg);
           st.phase = "COMPLETE";
           st.phaseTime = 0;
@@ -2056,28 +2213,29 @@
           st.batchProgress = 100;
           if (msg.visMode !== Optics.getVisMode()) {
             Optics.renderStandardSync(false);
-            updateHUD();
-            Renderer.drawMainScene(0);
-            Renderer.drawSectionInset();
+            Renderer.markDirty();
+            sectionDirty = true;
+            hudDirty = true;
             triggerHiResUpgrade(false);
             return;
           }
           Optics.applyHiResBuffer(msg.rgba);
           el.resBadge.textContent = "r4.28 560×80→3600×420 超高精細";
-          updateHUD();
-          Renderer.drawMainScene(0);
-          Renderer.drawSectionInset();
+          Renderer.markDirty();
+          sectionDirty = true;
+          hudDirty = true;
         } else if (msg.type === "hiResDone") {
           Optics.applyHiResBuffer(msg.rgba);
           el.resBadge.textContent = "r4.28 560×80→3600×420 超高精細";
-          updateHUD();
-          Renderer.drawMainScene(0);
+          Renderer.markDirty();
+          hudDirty = true;
         } else if (msg.type === "error") {
           simWorker = null;
           runFallbackFullMainThread(msg.gen);
         }
       };
       simWorker.onerror = () => {
+        fullWorkerBusy = false;
         simWorker = null;
         if (Physics.state.isBatchComputing) runFallbackFullMainThread(Physics.state.batchGen);
       };
@@ -2091,22 +2249,26 @@
         try {
           Physics.runFullBatchMainThread();
           if (myGen !== st.batchGen) return;
+          completedFullGen = myGen;
           st.phase = "COMPLETE";
           st.phaseTime = 0;
           st.isBatchComputing = false;
           Optics.renderStandardSync(false);
           el.resBadge.textContent = "r4.28 560×80→1400×160";
-          updateHUD();
-          Renderer.drawMainScene(0);
-          Renderer.drawSectionInset();
+          Renderer.markDirty();
+          sectionDirty = true;
+          hudDirty = true;
           Optics.startHiResAsync(
             (pct) => { el.resBadge.textContent = `r4.28 超高精細生成 ${pct}%`; },
-            () => { el.resBadge.textContent = "r4.28 560×80→3600×420 超高精細"; }
+            () => {
+              el.resBadge.textContent = "r4.28 560×80→3600×420 超高精細";
+              Renderer.markDirty();
+            }
           );
         } catch (err) {
           st.isBatchComputing = false;
           showDiag(err && err.message ? err.message : String(err));
-          updateHUD();
+          hudDirty = true;
         }
       }, 0);
     }
@@ -2116,45 +2278,78 @@
       return `${st.seed}|${st.heatTemp}|${st.waterTemp}|${st.carbon.toFixed(2)}`;
     }
 
-    // 2段階メッシュ即時プレビュー（280×40 速報 → Web Worker 560×80 本計算＆3600×420 超高精細）
-    function runInstantFinalResult() {
+    // ゼロブロック2段階パイプライン（速報専用Workerでドラッグ中も60fps追従 → 静止時に本計算＆3600×420）
+    function scheduleInstantPipeline(fullDelayMs, forceRun) {
       const st = Physics.state;
+      const key = currentParamKey();
+      clearTimeout(fullDebounceTimer);
+
       Optics.cancelHiRes();
       const myGen = ++st.batchGen;
-      lastRunKey = currentParamKey();
       st.isBatchComputing = true;
-      st.batchProgress = 15;
+      st.batchProgress = 12;
       workerHasFullPhysics = false;
       Renderer.clearBubbles();
+      if (st.phase === "IDLE") st.phase = "COMPLETE";
+      hudDirty = true;
 
-      // Stage 1: 軽量 280×40 即時プレビュー（~30〜150ms で即座に新刃文・反り・リスクを表示）
-      try {
-        Physics.runPreviewBatch();
-        st.phase = "COMPLETE";
-        st.phaseTime = 0;
-        Optics.renderStandardSync(true);
-        el.resBadge.textContent = "r4.28 280×40→1400×160 速報";
-        updateHUD();
-        Renderer.drawMainScene(0);
-        Renderer.drawSectionInset();
-      } catch (err) {
-        showDiag(err && err.message ? err.message : String(err));
+      // Stage 1: 速報専用 Worker（192×32→1400×160）へ即座に投入（最新値のみコアレッシング・メインスレッド0ms）
+      if (forceRun || key !== lastPreviewKey) {
+        lastPreviewKey = key;
+        if (previewWorker) {
+          pendingPreviewJob = {
+            cmd: "runPreview",
+            gen: myGen,
+            seed: st.seed,
+            heatTemp: st.heatTemp,
+            waterTemp: st.waterTemp,
+            carbon: st.carbon,
+            visMode: Optics.getVisMode()
+          };
+          pumpPreviewWorker();
+        } else {
+          setTimeout(() => {
+            if (myGen !== st.batchGen) return;
+            Physics.runPreviewBatch();
+            st.phase = "COMPLETE";
+            Optics.renderStandardSync(true);
+            el.resBadge.textContent = "r4.28 192×32→1400×160 速報";
+            Renderer.markDirty();
+            sectionDirty = true;
+            hudDirty = true;
+          }, 0);
+        }
       }
 
-      // Stage 2: バックグラウンド Web Worker で 560×80 フル物理 ＋ 3600×420 超高精細を一気通貫生成
-      if (simWorker) {
-        simWorker.postMessage({
-          cmd: "runFull",
-          gen: myGen,
-          seed: st.seed,
-          heatTemp: st.heatTemp,
-          waterTemp: st.waterTemp,
-          carbon: st.carbon,
-          visMode: Optics.getVisMode()
-        });
+      // Stage 2: スライダー静止／離し後に本計算 Worker（560×80→3600×420）を最新値1本だけ実行
+      const enqueueFull = () => {
+        if (myGen !== st.batchGen) return;
+        lastFullKey = currentParamKey();
+        if (simWorker) {
+          pendingFullJob = {
+            cmd: "runFull",
+            gen: myGen,
+            seed: st.seed,
+            heatTemp: st.heatTemp,
+            waterTemp: st.waterTemp,
+            carbon: st.carbon,
+            visMode: Optics.getVisMode()
+          };
+          pumpFullWorker();
+        } else {
+          runFallbackFullMainThread(myGen);
+        }
+      };
+
+      if (fullDelayMs <= 0) {
+        enqueueFull();
       } else {
-        runFallbackFullMainThread(myGen);
+        fullDebounceTimer = setTimeout(enqueueFull, fullDelayMs);
       }
+    }
+
+    function runInstantFinalResult() {
+      scheduleInstantPipeline(0, true);
     }
 
     function onSliderInput() {
@@ -2164,17 +2359,18 @@
       el.heatVal.textContent = `${Physics.state.heatTemp} ℃`;
       el.waterVal.textContent = `${Physics.state.waterTemp} ℃`;
       el.carbonVal.textContent = `${Physics.state.carbon.toFixed(2)} %C`;
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(runInstantFinalResult, 85);
+      // ドラッグ中はメインスレッド負荷0msのまま速報Workerへ即投入し、本計算は180ms静止後に起動
+      scheduleInstantPipeline(180, false);
     }
 
     function onSliderChange() {
-      clearTimeout(debounceTimer);
+      clearTimeout(fullDebounceTimer);
       Physics.state.heatTemp = Number(el.heatSlider.value);
       Physics.state.waterTemp = Number(el.waterSlider.value);
       Physics.state.carbon = Number(el.carbonSlider.value);
-      if (currentParamKey() === lastRunKey) return;
-      runInstantFinalResult();
+      const key = currentParamKey();
+      if (key === lastFullKey && !Physics.state.isBatchComputing) return;
+      scheduleInstantPipeline(0, key !== lastPreviewKey);
     }
 
     el.heatSlider.addEventListener("input", onSliderInput);
@@ -2185,32 +2381,44 @@
     el.carbonSlider.addEventListener("change", onSliderChange);
 
     el.btnStart.addEventListener("click", () => {
+      clearTimeout(fullDebounceTimer);
+      pendingPreviewJob = null;
+      pendingFullJob = null;
       Physics.state.batchGen++;
       Physics.state.isBatchComputing = false;
       workerHasFullPhysics = false;
-      lastRunKey = "";
+      lastPreviewKey = "";
+      lastFullKey = "";
       Optics.cancelHiRes();
       Renderer.clearBubbles();
       Physics.resetToIdle();
       Physics.state.phase = "HEATING";
       Physics.state.phaseTime = 0;
       el.resBadge.textContent = "r4.28 560×80→1400×160";
-      updateHUD();
+      Renderer.markDirty();
+      sectionDirty = true;
+      hudDirty = true;
     });
 
     el.btnSample.addEventListener("click", runInstantFinalResult);
 
     el.btnReset.addEventListener("click", () => {
+      clearTimeout(fullDebounceTimer);
+      pendingPreviewJob = null;
+      pendingFullJob = null;
       Physics.state.batchGen++;
       Physics.state.isBatchComputing = false;
       workerHasFullPhysics = false;
-      lastRunKey = "";
+      lastPreviewKey = "";
+      lastFullKey = "";
       Optics.cancelHiRes();
       Renderer.clearBubbles();
       Physics.resetToIdle();
       Optics.renderStandardSync(true);
       el.resBadge.textContent = "r4.28 560×80→1400×160";
-      updateHUD();
+      Renderer.markDirty();
+      sectionDirty = true;
+      hudDirty = true;
     });
 
     el.btnSeed.addEventListener("click", () => {
@@ -2256,6 +2464,7 @@
       Renderer.setShowSection(next);
       el.btnSection.textContent = next ? "断面図 ON" : "断面図 OFF";
       el.btnSection.classList.toggle("active", next);
+      if (next) sectionDirty = true;
     });
 
     const modeBtns = [
@@ -2269,7 +2478,23 @@
         Optics.setVisMode(mode);
         modeBtns.forEach(([b]) => b.classList.toggle("active", b === btn));
         const st = Physics.state;
-        Optics.renderStandardSync(st.isBatchComputing || st.phase === "IDLE");
+        if (st.isBatchComputing && previewWorker) {
+          pendingPreviewJob = {
+            cmd: "runPreview",
+            gen: st.batchGen,
+            seed: st.seed,
+            heatTemp: st.heatTemp,
+            waterTemp: st.waterTemp,
+            carbon: st.carbon,
+            visMode: mode
+          };
+          pumpPreviewWorker();
+          hudDirty = true;
+          return;
+        }
+        Optics.renderStandardSync(st.phase === "IDLE");
+        Renderer.markDirty();
+        hudDirty = true;
         if (st.phase === "COMPLETE" && !st.isBatchComputing) {
           triggerHiResUpgrade(!workerHasFullPhysics);
         }
@@ -2362,7 +2587,7 @@
       updateZoomLabel();
     }, { passive: false });
 
-    // メインループ（requestAnimationFrame 最優先予約・Worker計算中も描画/パン/ズームは60fps維持）
+    // メインループ（Dirtyフラグ駆動：静止時の3600×420再描画をゼロ化しスライダー操作を超軽量化）
     let lastTs = performance.now();
     let texTick = 0;
 
@@ -2372,6 +2597,9 @@
       lastTs = ts;
 
       const st = Physics.state;
+      const isAnimating = !st.isBatchComputing &&
+        (st.phase === "HEATING" || st.phase === "SUBMERGING" || st.phase === "QUENCHING" || st.phase === "LIFTING");
+
       if (!st.isBatchComputing) {
         try {
           const dt = rawDt * st.speedMult;
@@ -2414,19 +2642,37 @@
               st.phase = "COMPLETE";
               st.phaseTime = 0;
               Optics.renderStandardSync(false);
+              Renderer.markDirty();
+              sectionDirty = true;
+              hudDirty = true;
               triggerHiResUpgrade(true);
             }
           } else if (st.phase === "COMPLETE") {
-            Physics.stepAirCooling(rawDt);
+            if (Physics.stepAirCooling(rawDt)) {
+              airCoolAcc += rawDt;
+              if (airCoolAcc >= 0.12) {
+                airCoolAcc = 0;
+                sectionDirty = true;
+                hudDirty = true;
+              }
+            }
           }
         } catch (err) {
           showDiag("物理計算: " + (err && err.message ? err.message : String(err)));
         }
       }
 
-      try { Renderer.drawMainScene(rawDt); } catch (err) { showDiag("描画: " + err.message); }
-      try { Renderer.drawSectionInset(); } catch (err) { showDiag("断面図: " + err.message); }
-      try { updateHUD(); } catch (err) { showDiag("HUD: " + err.message); }
+      if (isAnimating || Renderer.isDirty() || Renderer.hasActiveBubbles()) {
+        try { Renderer.drawMainScene(rawDt); } catch (err) { showDiag("描画: " + err.message); }
+      }
+      if (isAnimating || sectionDirty) {
+        sectionDirty = false;
+        try { Renderer.drawSectionInset(); } catch (err) { showDiag("断面図: " + err.message); }
+      }
+      if (isAnimating || hudDirty) {
+        hudDirty = false;
+        try { updateHUD(); } catch (err) { showDiag("HUD: " + err.message); }
+      }
     }
 
     // 起動時同期初期化＆1フレーム目即時描画
@@ -2434,6 +2680,8 @@
     Renderer.drawMainScene(0);
     Renderer.drawSectionInset();
     updateHUD();
+    sectionDirty = false;
+    hudDirty = false;
     requestAnimationFrame(mainLoop);
   })();
 })();
