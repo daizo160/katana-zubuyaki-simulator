@@ -1068,16 +1068,155 @@
       }
     }
 
+    // 物理場 mart / frontPulse から多層匂口グラデーション＆乱れ映り・暗帯を高速生成（分離型フィルタ <1.5ms）
+    let derivedW = 0, derivedH = 0;
+    let martMid = new Float32Array(0);
+    let martWide = new Float32Array(0);
+    let utsuriField = new Float32Array(0);
+    let antaiField = new Float32Array(0);
+    let blurTmp = new Float32Array(0);
+
+    function boxBlurSep(srcArr, dstArr, tmpArr, sw, sh, rx, ry) {
+      const invX = 1.0 / (2 * rx + 1);
+      for (let y = 0; y < sh; y++) {
+        const row = y * sw;
+        let acc = 0;
+        for (let dx = -rx; dx <= rx; dx++) {
+          const x = dx < 0 ? 0 : (dx >= sw ? sw - 1 : dx);
+          acc += srcArr[row + x];
+        }
+        for (let x = 0; x < sw; x++) {
+          tmpArr[row + x] = acc * invX;
+          const xOut = x - rx < 0 ? 0 : x - rx;
+          const xIn = x + rx + 1 >= sw ? sw - 1 : x + rx + 1;
+          acc += srcArr[row + xIn] - srcArr[row + xOut];
+        }
+      }
+      const invY = 1.0 / (2 * ry + 1);
+      for (let x = 0; x < sw; x++) {
+        let acc = 0;
+        for (let dy = -ry; dy <= ry; dy++) {
+          const y = dy < 0 ? 0 : (dy >= sh ? sh - 1 : dy);
+          acc += tmpArr[y * sw + x];
+        }
+        for (let y = 0; y < sh; y++) {
+          dstArr[y * sw + x] = acc * invY;
+          const yOut = y - ry < 0 ? 0 : y - ry;
+          const yIn = y + ry + 1 >= sh ? sh - 1 : y + ry + 1;
+          acc += tmpArr[yIn * sw + x] - tmpArr[yOut * sw + x];
+        }
+      }
+    }
+
+    function buildDerivedFields(src, heatTemp) {
+      const sw = src.NX, sh = src.NY, n = sw * sh;
+      if (derivedW !== sw || derivedH !== sh) {
+        derivedW = sw; derivedH = sh;
+        martMid = new Float32Array(n);
+        martWide = new Float32Array(n);
+        utsuriField = new Float32Array(n);
+        antaiField = new Float32Array(n);
+        blurTmp = new Float32Array(n);
+      }
+
+      const martArr = src.mart;
+      const hadaArr = src.hadaField;
+      const scaleX = sw / 560.0;
+      const scaleY = sh / 80.0;
+
+      // 1. 中域ぼかし（柔らかい匂口の芯グラデーション用）
+      const rMidX = Math.max(1, Math.round(2.0 * scaleX));
+      const rMidY = Math.max(1, Math.round(2.0 * scaleY));
+      boxBlurSep(martArr, martMid, blurTmp, sw, sh, rMidX, rMidY);
+
+      // 2. 広域ぼかし（外へ淡く滲み出す煙状の匂い霞用：2回パスでガウス近似）
+      const rWideX = Math.max(2, Math.round(4.0 * scaleX));
+      const rWideY = Math.max(2, Math.round(3.5 * scaleY));
+      boxBlurSep(martMid, martWide, blurTmp, sw, sh, rWideX, rWideY);
+
+      // 3. 映り（乱れ映り・丁子映り）＆暗帯（匂口直上のわずかな沈み帯）を物理刃文から生成
+      // 焼入れ温度が適正域（745〜850℃）で映りが最も美しく現れ、生刃（<=727℃）ではゼロになる
+      const utsuriTempWeight = clamp((heatTemp - 730.0) / 45.0, 0.0, 1.0) * (1.0 - 0.30 * clamp((heatTemp - 845.0) / 55.0, 0.0, 1.0));
+
+      for (let ix = 0; ix < sw; ix++) {
+        const xMm = (ix / (sw - 1)) * BLADE_LEN;
+        const sNorm = getShinogiNormY(xMm);
+        const hiraSpan = Math.max(0.08, 1.0 - sNorm);
+        // 切先（横手付近）では映りが自然に淡く収束
+        const kissakiFade = xMm < YOKOTE_X - 18 ? 1.0 : clamp((YOKOTE_X + 10 - xMm) / 28.0, 0.15, 1.0);
+        // 列ごとの刃文頂上高さ（平地比 hTop）を抽出して乱れ映りの起伏を作る
+        const yShin = Math.max(1, Math.floor(sNorm * (sh - 1)));
+        let hTop = 0.0;
+        let crestStrength = 0.0;
+        for (let iy = yShin + 1; iy < sh; iy++) {
+          const m = martArr[iy * sw + ix];
+          if (m > 0.35) {
+            hTop = ((sh - 1) - iy) / Math.max(1, (sh - 1) - yShin);
+            crestStrength = m;
+            break;
+          }
+        }
+        // 刃文の起伏を棟側へ浮かせてエコーさせる中心高さ（暗帯のさらに上へ明確に浮かせる）
+        const utsCenterH = clamp(hTop + 0.22, 0.50, 0.89);
+        const antaiCenterH = clamp(hTop + 0.08, 0.28, 0.78);
+
+        for (let iy = 0; iy < sh; iy++) {
+          const idx = iy * sw + ix;
+          const ny = iy / (sh - 1);
+          if (ny <= sNorm || crestStrength < 0.05 || utsuriTempWeight <= 0.01) {
+            utsuriField[idx] = 0;
+            antaiField[idx] = 0;
+            continue;
+          }
+          const h = (1.0 - ny) / hiraSpan;
+          const m = martArr[idx];
+          const unhardened = (1.0 - m) * (1.0 - m);
+          // 鎬筋直下は綺麗にフェードアウトして漆黒の鎬地を汚さない
+          const shinFade = clamp((ny - sNorm) / 0.048, 0.0, 1.0);
+          // 匂口直上の暗帯より上の領域で映りが立ち上がるマスク
+          const aboveMoat = clamp((h - (hTop + 0.085)) / 0.11, 0.0, 1.0);
+
+          // 乱れ映り（丁子頭の上方に浮かぶ淡い雲状エコー）＋ 棒映り（上部平地のほのかな帯）
+          const dUts = (h - utsCenterH) / 0.125;
+          const midareEcho = Math.exp(-dUts * dUts);
+          // 下方の広域ぼかしマルテンサイトを棟側へずらしてサンプリングし、丁子の形を直接映し込む
+          const shiftIy = Math.min(sh - 1, iy + Math.round(0.20 * hiraSpan * (sh - 1)));
+          const directEcho = martWide[shiftIy * sw + ix];
+          const dBo = (h - 0.76) / 0.14;
+          const boBase = Math.exp(-dBo * dBo) * 0.42;
+
+          const hadaMod = 0.70 + 0.60 * hadaArr[idx];
+          const rawUts = (0.64 * midareEcho * (0.48 + 0.52 * directEcho) + 0.40 * directEcho + boBase * crestStrength)
+                       * aboveMoat * unhardened * shinFade * kissakiFade * utsuriTempWeight * hadaMod;
+          utsuriField[idx] = rawUts < 1.35 ? rawUts : 1.35;
+
+          // 暗帯（匂口と映りの間に挟まる微かな暗い谷間：映りが宙に浮いて見える決め手）
+          const dAnt = (h - antaiCenterH) / 0.052;
+          antaiField[idx] = Math.exp(-dAnt * dAnt) * unhardened * shinFade * kissakiFade * utsuriTempWeight * (0.55 + 0.45 * crestStrength);
+        }
+      }
+
+      // 映り場をごく柔らかくぼかして幽玄な霞状にする
+      const rUtsX = Math.max(2, Math.round(4.0 * scaleX));
+      const rUtsY = Math.max(1, Math.round(2.0 * scaleY));
+      boxBlurSep(utsuriField, utsuriField, blurTmp, sw, sh, rUtsX, rUtsY);
+      boxBlurSep(antaiField, antaiField, blurTmp, sw, sh, Math.max(1, Math.round(2.5 * scaleX)), Math.max(1, Math.round(1.5 * scaleY)));
+    }
+
     function renderRows(data, yStart, yEnd, src, isHiRes, visMode, seed, heatTemp) {
       ensureHadaCache(seed, src);
+      if (yStart === 0 || derivedW !== src.NX || derivedH !== src.NY) {
+        buildDerivedFields(src, heatTemp);
+      }
       const srcW = src.NX, srcH = src.NY;
       const martArr = src.mart, tempSurfArr = src.tempSurf, wetArr = src.wet, vaporArr = src.vapor;
       const pulseArr = src.frontPulse, trapArr = src.vaporTrap;
       const overheat = clamp((heatTemp - 825.0) / 75.0, 0, 1);
-      const nieThresh = 0.915 - 0.055 * overheat;
+      const nieThresh = 0.905 - 0.055 * overheat;
       const nieInv = 1.0 / (1.0 - nieThresh);
-      const nieGain = (isHiRes ? 64 : 44) * (1.0 + 0.65 * overheat);
-      const boost = visMode === "nioi" ? 1.55 : 1.0;
+      const nieGain = (isHiRes ? 60 : 42) * (1.0 + 0.65 * overheat);
+      const boost = visMode === "nioi" ? 1.48 : 1.0;
+      const utsBoost = visMode === "nioi" ? 1.65 : 1.0;
       const shinogiTol = isHiRes ? 0.0040 : 0.0080;
       const warpXScale = isHiRes ? 0.62 : 0.28;
       const warpYRing = isHiRes ? 0.34 : 0.14;
@@ -1109,7 +1248,7 @@
           if (fx < 0) fx = 0; else if (fx > maxFx) fx = maxFx;
           if (fy < 0) fy = 0; else if (fy > maxFy) fy = maxFy;
 
-          // 刃文の主輪郭 mart のみ Catmull-Rom バイキュービック補間、霞・袋はバイリニア補間
+          // 刃文の主輪郭 mart のみ Catmull-Rom バイキュービック補間、霞・袋・映りはバイリニア補間
           let M = isHiRes ? sampleBicubic(martArr, srcW, srcH, fx, fy) : sampleBilinear(martArr, srcW, srcH, fx, fy);
           if (M < 0) M = 0; else if (M > 1) M = 1;
           const T = sampleBilinear(tempSurfArr, srcW, srcH, fxBase, fyBase);
@@ -1140,29 +1279,59 @@
             } else {
               const pulse = clamp(sampleBilinear(pulseArr, srcW, srcH, fx, fy), 0, 2.2);
               const trap = clamp(sampleBilinear(trapArr, srcW, srcH, fx, fy), 0, 1.8);
-              const baseJigane = (isKissaki ? 110 : 78) + (hadaTex - 0.5) * 18 - jigei * 15;
+              const mMid = clamp(sampleBilinear(martMid, srcW, srcH, fx, fy), 0, 1);
+              const mWide = clamp(sampleBilinear(martWide, srcW, srcH, fxBase, fyBase), 0, 1);
+              const uts = clamp(sampleBilinear(utsuriField, srcW, srcH, fxBase, fyBase), 0, 1.2);
+              const antai = clamp(sampleBilinear(antaiField, srcW, srcH, fxBase, fyBase), 0, 1.0);
+
+              // 平地地鉄（暗帯の沈みと鍛え目の陰影）
+              const baseJigane = (isKissaki ? 106 : 70) + (hadaTex - 0.5) * 19 - jigei * 15 - antai * 15.0;
               const darkPocket = trap * 0.72 < 1.0 ? trap * 0.72 : 1.0;
-              const yakibaLum = (isKissaki ? 152 : 122) + (hadaTex - 0.5) * 7 - darkPocket * 30;
+              // 焼刃本体（匂口から刃先へ淡く落ち着く絹銀灰）
+              const yakibaLum = (isKissaki ? 148 : 119) + (hadaTex - 0.5) * 7 - darkPocket * 28;
 
-              const softBand = 4.0 * M * (1.0 - M);
-              const sbSqrt = Math.sqrt(softBand);
-              // softBand^0.75 ≈ sqrt(softBand * sqrt(softBand))（Math.pow不要で10倍高速）
-              const smokeHaze = Math.sqrt(softBand * sbSqrt) * (0.86 + 0.24 * hadaTex);
-              const cloudLayer = clamp(pulse * 0.42 * (0.24 + 0.76 * (sbSqrt * (0.65 + 0.35 * softBand))), 0, 0.88);
+              // 多層匂口グラデーション：
+              // 1) 芯の柔らかい匂口遷移帯（M と中域ぼかし mMid の合成で硬い輪郭を完全に除去）
+              const coreBand = 4.0 * M * (1.0 - M);
+              const midBand = 4.0 * mMid * (1.0 - mMid);
+              const blendBand = 0.45 * coreBand + 0.55 * midBand;
+              const bbSqrt = Math.sqrt(blendBand);
+              const innerMist = Math.sqrt(blendBand * bbSqrt) * (0.86 + 0.24 * hadaTex);
 
+              // 2) 外側へ淡く滲み消える広域の煙状グラデーション（地鉄側へふわりと溶ける）
+              const outerHalo = clamp(mWide * (1.0 - M * 0.88) * 1.95, 0, 1);
+              const outerFeathered = outerHalo * outerHalo * (3.0 - 2.0 * outerHalo) * (0.78 + 0.34 * hadaTex);
+
+              // 3) 重花の多重霞（frontPulse による奥行きのある雲の重なり）
+              const cloudLayer = clamp(pulse * 0.38 * (0.20 + 0.80 * bbSqrt), 0, 0.85);
+
+              // 4) 微細小沸＆微粒子匂い（匂口芯から淡い外縁にかけて確率が滑らかに減衰）
+              const nieEnvelope = blendBand * 0.78 + outerFeathered * 0.40;
               let nieSpark = 0;
-              if (softBand > 0.16) {
+              if (nieEnvelope > 0.14) {
                 const nNoise = fastHash(px, py, seed + 503);
-                if (nNoise > nieThresh) nieSpark = (nNoise - nieThresh) * nieInv * nieGain;
+                if (nNoise > nieThresh) {
+                  nieSpark = (nNoise - nieThresh) * nieInv * nieGain * (0.45 + 0.65 * nieEnvelope);
+                }
               }
-              const sunagashi = (softBand > 0.20 && hadaTex > 0.64) ? (hadaTex - 0.64) * 48 * softBand : 0;
+              const sunagashi = (blendBand > 0.18 && hadaTex > 0.64) ? (hadaTex - 0.64) * 44 * blendBand : 0;
 
-              const effM = clamp(M * (1.0 - 0.30 * darkPocket), 0, 1);
+              // 5) 映り（乱れ映り・丁子映り）：暗帯を隔てて平地上部の地鉄に浮かぶ幽玄な銀鼠色の霞
+              const utsVeil = uts * (0.76 + 0.44 * hadaTex) * (1.0 - 0.30 * jigei);
+              const utsLum = utsVeil * 54.0 * utsBoost;
+
+              const effM = clamp((0.66 * M + 0.34 * mMid) * (1.0 - 0.30 * darkPocket), 0, 1);
               let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
-              lum += (smokeHaze * 52 + cloudLayer * 38 + sunagashi) * boost + nieSpark * boost;
+              const nioiLum = (innerMist * 44 + outerFeathered * 30 + cloudLayer * 32 + sunagashi) * boost + nieSpark * boost;
+              lum += nioiLum + utsLum;
 
               if (colIsYokote[px]) lum += 18;
-              r = lum - 3; g = lum; b = lum + 7;
+              // 色味ニュアンス：地鉄は冷たい青鉄色、匂口は温みのある乳白銀、映りは幽玄な青み銀鼠
+              const warmNioi = clamp(nioiLum * 0.025, 0, 3.0);
+              const coolUts = clamp(utsLum * 0.09, 0, 5.5);
+              r = lum - 3.5 + warmNioi - coolUts * 0.32;
+              g = lum + warmNioi * 0.4;
+              b = lum + 6.5 - warmNioi * 0.3 + coolUts;
             }
 
             if (Math.abs(ny - sNorm) < shinogiTol) {
