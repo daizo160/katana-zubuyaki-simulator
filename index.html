@@ -877,12 +877,14 @@
           const area = thickMmArr[idx] * dyMm;
           const dT = temp[idx] - Tref;
           const msProg = temp[idx] < MsSkin ? clamp((MsSkin - temp[idx]) / 135.0, 0, 1) : 0;
-          const strain = alphaTh * dT + mExp * mart[idx] * msProg;
+          // 棟側の棟焼きは肉厚全体ではなく表層皮1枚相当の寄与に抑え、Ms通過時の戻りを約0.6mmの自然な挙動にする
+          const effMart = isMuneArr[idx] ? mart[idx] * 0.65 : mart[idx];
+          const strain = alphaTh * dT + mExp * effMart * msProg;
           moment += strain * yRel * area;
           inertia += yRel * yRel * area;
           if (iy > NY * 0.30) martSum += mart[idx];
         }
-        const kappa = (moment / Math.max(1e-4, inertia)) * 0.90;
+        const kappa = (moment / Math.max(1e-4, inertia)) * 0.845;
         curvatureSum += kappa;
       }
 
