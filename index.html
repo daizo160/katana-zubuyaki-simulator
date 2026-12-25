@@ -89,18 +89,18 @@
     display: flex; flex-direction: column; gap: 10px; z-index: 20;
   }
   .sliders-row {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
   }
   .slider-card {
     background: rgba(9, 14, 23, 0.80); border: 1px solid var(--border);
-    border-radius: 10px; padding: 8px 14px;
+    border-radius: 10px; padding: 8px 12px;
   }
   .slider-head {
     display: flex; justify-content: space-between; align-items: baseline;
-    gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 4px;
+    gap: 6px; font-size: 13.5px; font-weight: 600; margin-bottom: 4px;
   }
   .slider-head .val {
-    font-size: 18px; color: #7dd3fc; font-weight: 800;
+    font-size: 17px; color: #7dd3fc; font-weight: 800;
     font-variant-numeric: tabular-nums; white-space: nowrap;
   }
   input[type="range"] {
@@ -138,6 +138,7 @@
   button.active { background: rgba(56, 189, 248, 0.26); border-color: #38bdf8; color: #e0f2fe; box-shadow: inset 0 0 0 1px rgba(56,189,248,0.35); }
   @media (max-width: 960px) {
     .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .sliders-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .app-title { font-size: 17px; }
     button { font-size: 14px; padding: 8px 12px; }
   }
@@ -169,7 +170,7 @@
     </div>
     <div class="metrics-grid">
       <div class="metric">
-        <div class="metric-label">反り (Sori)</div>
+        <div class="metric-label">反り (<span id="soriBreakdown">Sori</span>)</div>
         <div id="soriVal" class="metric-val accent">+0.0 mm</div>
       </div>
       <div class="metric">
@@ -206,16 +207,20 @@
   <footer class="control-dock">
     <div class="sliders-row">
       <div class="slider-card">
-        <div class="slider-head"><span>加熱温度（焼入れ温度）</span><span id="heatVal" class="val">810 ℃</span></div>
+        <div class="slider-head"><span>加熱温度</span><span id="heatVal" class="val">810 ℃</span></div>
         <input id="heatSlider" type="range" min="700" max="900" step="5" value="810">
       </div>
       <div class="slider-card">
-        <div class="slider-head"><span>水槽水温（サブクール沸騰）</span><span id="waterVal" class="val">28 ℃</span></div>
+        <div class="slider-head"><span>水槽水温</span><span id="waterVal" class="val">28 ℃</span></div>
         <input id="waterSlider" type="range" min="5" max="65" step="1" value="28">
       </div>
       <div class="slider-card">
-        <div class="slider-head"><span>皮鉄炭素量（心鉄 0.60%C 固定）</span><span id="carbonVal" class="val">0.78 %C</span></div>
+        <div class="slider-head"><span>皮鉄炭素量</span><span id="carbonVal" class="val">0.78 %C</span></div>
         <input id="carbonSlider" type="range" min="0.50" max="0.99" step="0.01" value="0.78">
+      </div>
+      <div class="slider-card">
+        <div class="slider-head"><span>事前反り (素延べ)</span><span id="preSoriVal" class="val">+0.0 mm</span></div>
+        <input id="preSoriSlider" type="range" min="-10" max="30" step="0.5" value="0">
       </div>
     </div>
     <div class="buttons-row">
@@ -1725,7 +1730,9 @@
       waterTemp: 28,
       carbon: 0.78,
       seed: 1337,
-      soriMm: 0,
+      preSoriMm: 0.0,
+      quenchSoriMm: 0.0,
+      soriMm: 0.0,
       edgeTemp: 25.0,
       muneTemp: 25.0,
       coreTemp: 25.0,
@@ -1736,6 +1743,25 @@
       batchGen: 0,
       speedMult: 1.0
     };
+
+    // 刀身中心線の反り分布カーブ（事前反り＋焼反りの線形重ね合わせを即時反映）
+    const spineCurve = new Float32Array(NX);
+    for (let ix = 0; ix < NX; ix++) {
+      const s = ix / (NX - 1);
+      spineCurve[ix] = 4.0 * s * (1.0 - s) * (1.08 - 0.16 * s);
+    }
+
+    function syncTotalSoriAndSpine() {
+      const total = clamp(state.preSoriMm + state.quenchSoriMm, -28.0, 62.0);
+      state.soriMm = total;
+      const fSp = fullKernel.spineY;
+      for (let ix = 0; ix < NX; ix++) fSp[ix] = total * spineCurve[ix];
+    }
+
+    function setPreSori(mm) {
+      state.preSoriMm = clamp(mm, -10.0, 30.0);
+      syncTotalSoriAndSpine();
+    }
 
     function getLiftThresholdTemp() {
       return Math.max(50.0, state.waterTemp + 5.0);
@@ -1750,16 +1776,17 @@
       state.edgeTemp = diag.edgeTemp;
       state.muneTemp = diag.muneTemp;
       state.coreTemp = diag.coreTemp;
-      state.soriMm = diag.soriMm;
+      state.quenchSoriMm = diag.soriMm;
       state.crackRisk = diag.crackRisk;
       if (syncLiftThresh) state.liftThreshold = getLiftThresholdTemp();
+      syncTotalSoriAndSpine();
     }
 
     function resetToIdle() {
       state.phase = "IDLE";
       state.phaseTime = 0;
       state.simTime = 0;
-      state.soriMm = 0;
+      state.quenchSoriMm = 0.0;
       state.edgeTemp = 25.0;
       state.muneTemp = 25.0;
       state.coreTemp = 25.0;
@@ -1767,12 +1794,13 @@
       state.liftThreshold = getLiftThresholdTemp();
       fullKernel.resetFields(25.0, 0.0);
       if (previewKernel) previewKernel.resetFields(25.0, 0.0);
+      syncTotalSoriAndSpine();
     }
 
     function initQuenchState() {
       const T0 = state.heatTemp;
       state.simTime = 0;
-      state.soriMm = 0;
+      state.quenchSoriMm = 0.0;
       state.edgeTemp = T0;
       state.muneTemp = T0;
       state.coreTemp = T0;
@@ -1780,6 +1808,7 @@
       state.liftThreshold = getLiftThresholdTemp();
       fullKernel.rebuildSeedFields(state.seed);
       fullKernel.resetFields(T0, 0.25);
+      syncTotalSoriAndSpine();
     }
 
     // 通常リアルタイムアニメーション用（8層陰解法 Thomas 法）
@@ -1793,29 +1822,17 @@
       applyDiag(fullKernel.computeDiagnostics(p), false);
     }
 
-    function applySpineFromPreview(pSp) {
-      const pLen = pSp.length;
-      const fSp = fullKernel.spineY;
-      for (let ix = 0; ix < NX; ix++) {
-        const f = (ix / (NX - 1)) * (pLen - 1);
-        const i0 = f | 0, i1 = i0 + 1 < pLen ? i0 + 1 : i0;
-        fSp[ix] = pSp[i0] + (pSp[i1] - pSp[i0]) * (f - i0);
-      }
-    }
-
     // フォールバック用：メインスレッド軽量 192×32 速報バッチ
     function runPreviewBatch() {
       const pk = getPreviewKernel();
       const diag = pk.runFullBatch(state.seed, state.heatTemp, state.waterTemp, state.carbon);
       applyDiag(diag, true);
-      applySpineFromPreview(pk.spineY);
       return diag;
     }
 
     // 速報専用 Web Worker の 192×32 結果をメインスレッド負荷ゼロで反映
     function applyPreviewWorkerResult(msg) {
       applyDiag(msg.diag, true);
-      applySpineFromPreview(msg.spineY);
     }
 
     // フォールバック用：メインスレッド 560×80×8層 高速バッチ
@@ -1838,7 +1855,6 @@
       fullKernel.frontPulse.set(msg.frontPulse);
       fullKernel.vaporTrap.set(msg.vaporTrap);
       fullKernel.hadaField.set(msg.hadaField);
-      fullKernel.spineY.set(msg.spineY);
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
       fullKernel.simTime = msg.diag.simTime;
@@ -1883,7 +1899,7 @@
       get spineY() { return fullKernel.spineY; },
       get secTemp() { return fullKernel.secTemp; },
       get secMart() { return fullKernel.secMart; },
-      state, getLiftThresholdTemp, getMsTemp,
+      state, getLiftThresholdTemp, getMsTemp, setPreSori,
       resetToIdle, initQuenchState, computePhysicsStep,
       runPreviewBatch, applyPreviewWorkerResult, runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
     };
@@ -2640,6 +2656,7 @@
   const UI = (() => {
     const el = {
       soriVal: document.getElementById("soriVal"),
+      soriBreakdown: document.getElementById("soriBreakdown"),
       edgeTempVal: document.getElementById("edgeTempVal"),
       muneTempVal: document.getElementById("muneTempVal"),
       coreTempVal: document.getElementById("coreTempVal"),
@@ -2655,6 +2672,8 @@
       waterVal: document.getElementById("waterVal"),
       carbonSlider: document.getElementById("carbonSlider"),
       carbonVal: document.getElementById("carbonVal"),
+      preSoriSlider: document.getElementById("preSoriSlider"),
+      preSoriVal: document.getElementById("preSoriVal"),
       btnStart: document.getElementById("btnStart"),
       btnReset: document.getElementById("btnReset"),
       btnSeed: document.getElementById("btnSeed"),
@@ -2815,6 +2834,13 @@
       const st = Physics.state;
       const sign = st.soriMm >= 0 ? "+" : "";
       el.soriVal.textContent = `${sign}${st.soriMm.toFixed(1)} mm`;
+      if (Math.abs(st.preSoriMm) >= 0.05) {
+        const pSign = st.preSoriMm >= 0 ? "+" : "";
+        const qSign = st.quenchSoriMm >= 0 ? "+" : "";
+        el.soriBreakdown.textContent = `事前${pSign}${st.preSoriMm.toFixed(1)} / 焼${qSign}${st.quenchSoriMm.toFixed(1)}`;
+      } else {
+        el.soriBreakdown.textContent = "Sori";
+      }
       el.edgeTempVal.textContent = `${st.edgeTemp.toFixed(1)} ℃`;
       el.muneTempVal.textContent = `${st.muneTemp.toFixed(1)} ℃`;
       el.coreTempVal.textContent = `${st.coreTemp.toFixed(1)} ℃`;
@@ -3163,6 +3189,16 @@
     el.heatSlider.addEventListener("change", onSliderChange);
     el.waterSlider.addEventListener("change", onSliderChange);
     el.carbonSlider.addEventListener("change", onSliderChange);
+
+    function onPreSoriInput() {
+      const v = Number(el.preSoriSlider.value);
+      Physics.setPreSori(v);
+      el.preSoriVal.textContent = `${v >= 0 ? "+" : ""}${v.toFixed(1)} mm`;
+      Renderer.markDirty();
+      hudDirty = true;
+    }
+    el.preSoriSlider.addEventListener("input", onPreSoriInput);
+    el.preSoriSlider.addEventListener("change", onPreSoriInput);
 
     function cancelActivePipeline() {
       clearTimeout(fullDebounceTimer);
