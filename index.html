@@ -55,7 +55,10 @@
     position: relative; flex: 1 1 auto; min-height: 260px; width: 100%;
     overflow: hidden; background: var(--bg); touch-action: none;
   }
-  #mainCanvas { display: block; width: 100%; height: 100%; }
+  #mainCanvas {
+    display: block; width: 100%; height: 100%;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
   .section-inset {
     position: absolute; left: 12px; bottom: 12px;
     width: 148px; padding: 8px; border-radius: 10px;
@@ -423,63 +426,123 @@
       currentSeed = seed;
       const rng = mulberry32(seed ^ 0x9e3779b9);
 
+      // 細密ピッチ重花丁子（ピッチ 5.5〜12.5mm、細身多段ローブ・狭い深い谷・密な足・暗い袋）
+      const cellMm = BLADE_LEN / (NX - 1);
+      const rxFloor = NX < 400 ? cellMm * 0.50 : 0.0; // 280×40速報でのエイリアシング防止
+
       const lobes = [], valleys = [], pockets = [], tobi = [];
-      let x = 14 + rng() * 10;
-      while (x < BLADE_LEN - 18) {
+      let x = 9 + rng() * 6;
+      while (x < BLADE_LEN - 14) {
         const isKissaki = x > YOKOTE_X - 8;
-        const pitch = isKissaki ? (8 + rng() * 10) : (10 + rng() * 14);
-        const isTall = rng() < 0.24;
+        const pitch = isKissaki ? (4.5 + rng() * 5.2) : (5.5 + rng() * 7.0);
+        const rTier = rng();
+        // 高低の激しい出入り（大丁子ピーク・中重花・小丁子を不規則混在）
         const clusterHeight = isKissaki
-          ? (0.44 + rng() * 0.18)
-          : (isTall ? (0.64 + rng() * 0.14) : (0.44 + rng() * 0.18));
-        const lobeCount = 3 + Math.floor(rng() * 3);
-        const tilt = (rng() - 0.5) * 6.5;
+          ? (0.42 + rng() * 0.19)
+          : (rTier < 0.26 ? (0.60 + rng() * 0.16) : (rTier < 0.74 ? (0.42 + rng() * 0.17) : (0.28 + rng() * 0.14)));
+        const lobeCount = 3 + Math.floor(rng() * 3); // 3〜5個の細身沸騰ローブを重ねる
+        const tilt = (rng() - 0.5) * 4.2;
 
         for (let k = 0; k < lobeCount; k++) {
           const frac = k / Math.max(1, lobeCount - 1);
-          const lx = x + (frac - 0.5) * (6.0 + rng() * 5.0) + tilt * frac;
-          const ly = 0.16 + frac * (clusterHeight - 0.18) + (rng() - 0.5) * 0.07;
+          const lx = x + (frac - 0.5) * (3.2 + rng() * 3.0) + tilt * frac;
+          const ly = 0.15 + frac * (clusterHeight - 0.17) + (rng() - 0.5) * 0.06;
           lobes.push({
-            x: lx, y: clamp(ly, 0.12, 0.78),
-            rx: 2.2 + rng() * 2.8, ry: 0.085 + rng() * 0.085,
-            amp: 0.82 + rng() * 0.32, neck: 0.52 + rng() * 0.34
+            x: lx, y: clamp(ly, 0.11, 0.78),
+            rx: Math.max(rxFloor, 1.15 + rng() * 1.45),
+            ry: 0.068 + rng() * 0.065,
+            amp: 0.88 + rng() * 0.34,
+            neck: 0.38 + rng() * 0.28
           });
         }
-        const pCount = 1 + Math.floor(rng() * 2);
+        // クラスタ内部の小さな暗い袋（蒸気滞留ポケット）
+        const pCount = rng() < 0.72 ? (1 + (rng() < 0.42 ? 1 : 0)) : 0;
         for (let p = 0; p < pCount; p++) {
           pockets.push({
-            x: x + (rng() - 0.5) * 5.5,
-            y: 0.18 + rng() * (clusterHeight * 0.62),
-            rx: 1.4 + rng() * 1.9, ry: 0.065 + rng() * 0.075,
-            amp: 0.90 + rng() * 0.35
+            x: x + (rng() - 0.5) * 3.2,
+            y: 0.16 + rng() * (clusterHeight * 0.62),
+            rx: Math.max(rxFloor * 0.85, 0.88 + rng() * 1.10),
+            ry: 0.050 + rng() * 0.055,
+            amp: 1.02 + rng() * 0.38
           });
         }
-        const vx = x + pitch * (0.44 + rng() * 0.16);
-        if (vx < BLADE_LEN - 14) {
-          valleys.push({ x: vx, rx: 1.8 + rng() * 3.2, depth: 0.13 + rng() * 0.10, amp: 0.85 + rng() * 0.35 });
+        // クラスタ間の狭く深い谷（暗い地鉄が刃先寄りまで鋭く切れ込む）
+        const vx = x + pitch * (0.43 + rng() * 0.16);
+        if (vx < BLADE_LEN - 10) {
+          valleys.push({
+            x: vx,
+            rx: Math.max(rxFloor * 0.9, 0.95 + rng() * 1.65),
+            depth: 0.10 + rng() * 0.11,
+            amp: 1.12 + rng() * 0.40
+          });
         }
-        if (rng() < 0.72) {
+        // 合間の小花（小丁子）
+        if (rng() < 0.78) {
           lobes.push({
-            x: x + pitch * (0.28 + rng() * 0.44), y: 0.22 + rng() * 0.20,
-            rx: 1.8 + rng() * 2.6, ry: 0.085 + rng() * 0.075,
-            amp: 0.62 + rng() * 0.28, neck: 0.72
+            x: x + pitch * (0.24 + rng() * 0.52),
+            y: 0.19 + rng() * 0.21,
+            rx: Math.max(rxFloor, 0.95 + rng() * 1.35),
+            ry: 0.064 + rng() * 0.058,
+            amp: 0.70 + rng() * 0.28,
+            neck: 0.58
           });
         }
-        if (rng() < 0.26 && x < YOKOTE_X - 15) {
-          tobi.push({ x: x + (rng() - 0.5) * 8, y: 0.62 + rng() * 0.14, rx: 2.2 + rng() * 3.0, ry: 0.055 + rng() * 0.045 });
+        // 頭頂付近の飛び焼き小雲
+        if (rng() < 0.24 && x < YOKOTE_X - 15) {
+          tobi.push({
+            x: x + (rng() - 0.5) * 5.0,
+            y: 0.60 + rng() * 0.15,
+            rx: Math.max(rxFloor, 1.35 + rng() * 1.80),
+            ry: 0.045 + rng() * 0.040
+          });
         }
         x += pitch;
       }
 
+      // 密で鋭い足スリット（花と花の間に細かく差し込む）
       const ashi = [];
-      for (let ax = 12; ax < BLADE_LEN - 12; ax += 4.5 + rng() * 6.5) {
-        ashi.push({ x: ax, rx: 0.7 + rng() * 0.9, top: 0.26 + rng() * 0.32, amp: 0.58 + rng() * 0.35 });
+      for (let ax = 8; ax < BLADE_LEN - 10; ax += 2.6 + rng() * 3.6) {
+        ashi.push({
+          x: ax,
+          rx: Math.max(rxFloor * 0.65, 0.52 + rng() * 0.55),
+          top: 0.24 + rng() * 0.36,
+          amp: 0.76 + rng() * 0.38
+        });
       }
+
+      // 列単位のアクティブ候補抽出（O(N_lobes) → O(local_lobes) へ高速化）
+      const colLobes = [], colValleys = [], colAshi = [], colPockets = [], colTobi = [];
 
       for (let ix = 0; ix < NX; ix++) {
         const xMm = (ix / (NX - 1)) * BLADE_LEN;
         const sNorm = shinogiNormYArr[ix];
         const hiraSpan = Math.max(0.08, 1.0 - sNorm);
+
+        colLobes.length = 0;
+        for (let k = 0; k < lobes.length; k++) {
+          const lb = lobes[k];
+          if (Math.abs(xMm - lb.x) <= lb.rx * 3.4) colLobes.push(lb);
+        }
+        colValleys.length = 0;
+        for (let k = 0; k < valleys.length; k++) {
+          const vl = valleys[k];
+          if (Math.abs(xMm - vl.x) <= vl.rx * 3.2) colValleys.push(vl);
+        }
+        colAshi.length = 0;
+        for (let k = 0; k < ashi.length; k++) {
+          const a = ashi[k];
+          if (Math.abs(xMm - a.x) <= a.rx * 2.8) colAshi.push(a);
+        }
+        colPockets.length = 0;
+        for (let k = 0; k < pockets.length; k++) {
+          const pk = pockets[k];
+          if (Math.abs(xMm - pk.x) <= pk.rx * 2.4) colPockets.push(pk);
+        }
+        colTobi.length = 0;
+        for (let k = 0; k < tobi.length; k++) {
+          const tb = tobi[k];
+          if (Math.abs(xMm - tb.x) <= tb.rx * 2.4) colTobi.push(tb);
+        }
 
         for (let iy = 0; iy < NY; iy++) {
           const idx = iy * NX + ix;
@@ -498,52 +561,49 @@
           }
 
           let cVal = 0;
-          for (let k = 0; k < lobes.length; k++) {
-            const lb = lobes[k], dx0 = xMm - lb.x;
-            if (dx0 > lb.rx * 3.4 || dx0 < -lb.rx * 3.4) continue;
-            const relH = clamp(h / Math.max(0.15, lb.y), 0, 1.35);
-            const widthScale = relH < 0.52 ? (lb.neck + (1.0 - lb.neck) * (relH / 0.52)) : (1.0 + 0.18 * Math.sin(clamp((relH - 0.52) / 0.6, 0, 1) * Math.PI));
+          for (let k = 0; k < colLobes.length; k++) {
+            const lb = colLobes[k], dx0 = xMm - lb.x;
+            const relH = clamp(h / Math.max(0.14, lb.y), 0, 1.35);
+            const widthScale = relH < 0.52 ? (lb.neck + (1.0 - lb.neck) * (relH / 0.52)) : (1.0 + 0.22 * Math.sin(clamp((relH - 0.52) / 0.58, 0, 1) * Math.PI));
             const dx = dx0 / (lb.rx * widthScale), dy = (h - lb.y) / lb.ry, d2 = dx * dx + dy * dy;
-            if (d2 < 6.5) { const g = Math.exp(-d2 * 1.15) * lb.amp; if (g > cVal) cVal = g; }
+            if (d2 < 6.5) { const g = Math.exp(-d2 * 1.25) * lb.amp; if (g > cVal) cVal = g; }
           }
-          const baseBand = Math.exp(-Math.pow(Math.max(0, h - 0.09) / 0.075, 2)) * 0.78;
+          const baseBand = Math.exp(-Math.pow(Math.max(0, h - 0.08) / 0.068, 2)) * 0.78;
           if (baseBand > cVal) cVal = baseBand;
 
           let vVal = 0;
-          for (let k = 0; k < valleys.length; k++) {
-            const vl = valleys[k], dx = (xMm - vl.x) / vl.rx;
-            if (dx > 3.2 || dx < -3.2) continue;
+          for (let k = 0; k < colValleys.length; k++) {
+            const vl = colValleys[k], dx = (xMm - vl.x) / vl.rx;
             if (h > vl.depth) {
-              const up = clamp((h - vl.depth) / 0.22, 0, 1);
-              const g = Math.exp(-dx * dx * 1.1) * up * vl.amp;
+              const up = clamp((h - vl.depth) / 0.18, 0, 1);
+              const g = Math.exp(-dx * dx * 1.25) * up * vl.amp;
               if (g > vVal) vVal = g;
             }
           }
-          for (let k = 0; k < ashi.length; k++) {
-            const a = ashi[k], dx = (xMm - a.x) / a.rx;
-            if (dx > 2.8 || dx < -2.8) continue;
-            if (h > 0.06 && h < a.top) {
-              const g = Math.exp(-dx * dx * 1.4) * a.amp * 0.68;
+          for (let k = 0; k < colAshi.length; k++) {
+            const a = colAshi[k], dx = (xMm - a.x) / a.rx;
+            if (h > 0.05 && h < a.top) {
+              const g = Math.exp(-dx * dx * 1.55) * a.amp * 0.74;
               if (g > vVal) vVal = g;
             }
           }
 
           let pVal = 0;
-          for (let k = 0; k < pockets.length; k++) {
-            const pk = pockets[k], dx = (xMm - pk.x) / pk.rx, dy = (h - pk.y) / pk.ry, d2 = dx * dx + dy * dy;
-            if (d2 < 5.0) { const g = Math.exp(-d2 * 1.3) * pk.amp; if (g > pVal) pVal = g; }
+          for (let k = 0; k < colPockets.length; k++) {
+            const pk = colPockets[k], dx = (xMm - pk.x) / pk.rx, dy = (h - pk.y) / pk.ry, d2 = dx * dx + dy * dy;
+            if (d2 < 5.0) { const g = Math.exp(-d2 * 1.35) * pk.amp; if (g > pVal) pVal = g; }
           }
 
           let tVal = 0;
-          for (let k = 0; k < tobi.length; k++) {
-            const tb = tobi[k], dx = (xMm - tb.x) / tb.rx, dy = (h - tb.y) / tb.ry, d2 = dx * dx + dy * dy;
-            if (d2 < 5.0) { const g = Math.exp(-d2 * 1.25); if (g > tVal) tVal = g; }
+          for (let k = 0; k < colTobi.length; k++) {
+            const tb = colTobi[k], dx = (xMm - tb.x) / tb.rx, dy = (h - tb.y) / tb.ry, d2 = dx * dx + dy * dy;
+            if (d2 < 5.0) { const g = Math.exp(-d2 * 1.30); if (g > tVal) tVal = g; }
           }
 
           const upperCap = h > 0.66 ? clamp((h - 0.66) / 0.18, 0, 1) : 0;
-          clusterField[idx] = clamp(cVal * (1.0 - 0.92 * upperCap), 0, 1.2);
-          valleyField[idx] = clamp(vVal + upperCap * 1.45, 0, 1.8);
-          pocketField[idx] = clamp(pVal, 0, 1.2);
+          clusterField[idx] = clamp(cVal * (1.0 - 0.92 * upperCap), 0, 1.25);
+          valleyField[idx] = clamp(vVal + upperCap * 1.45, 0, 1.9);
+          pocketField[idx] = clamp(pVal, 0, 1.25);
           tobiyakiField[idx] = clamp(tVal, 0, 1.0);
         }
       }
@@ -567,13 +627,14 @@
 
     const gridScaleX = (NX / 560.0) * (NX / 560.0);
     const gridScaleY = (NY / 80.0) * (NY / 80.0);
-    const D_WX = 0.010 * gridScaleX;
-    const D_WY = 0.036 * gridScaleY;
-    const D_VX = 0.14 * gridScaleX;
-    const advWScale = 0.06 * (NY / 80.0);
+    // 横拡散をさらに引き締めて細密ピッチの丁子・足・谷の輪郭が潰れないように保持
+    const D_WX = 0.0055 * gridScaleX;
+    const D_WY = 0.032 * gridScaleY;
+    const D_VX = 0.085 * gridScaleX;
+    const advWScale = 0.055 * (NY / 80.0);
     const advVScale = 0.42 * (NY / 80.0);
-    const kAlphaX = 1.6 * 0.14 * gridScaleX;
-    const kAlphaY = 4.2 * 0.22 * gridScaleY;
+    const kAlphaX = 0.85 * 0.14 * gridScaleX;
+    const kAlphaY = 3.8 * 0.22 * gridScaleY;
     const edgeRowStart = Math.floor(NY * 0.92);
     const iyCore = Math.floor(NY * 0.24);
     const ixCore0 = Math.floor(NX * 0.20);
@@ -1016,9 +1077,9 @@
       const nieGain = (isHiRes ? 64 : 44) * (1.0 + 0.65 * overheat);
       const boost = visMode === "nioi" ? 1.55 : 1.0;
       const shinogiTol = isHiRes ? 0.0040 : 0.0080;
-      const warpXScale = isHiRes ? 0.85 : 0.35;
-      const warpYRing = isHiRes ? 0.38 : 0.16;
-      const warpYNoise = isHiRes ? 0.25 : 0.0;
+      const warpXScale = isHiRes ? 0.62 : 0.28;
+      const warpYRing = isHiRes ? 0.34 : 0.14;
+      const warpYNoise = isHiRes ? 0.22 : 0.0;
       const invH = 1.0 / (H - 1);
       const maxFx = srcW - 1, maxFy = srcH - 1;
       const inv255 = 1 / 255, inv127 = 1 / 127;
@@ -1740,11 +1801,57 @@
       secCtx.fillText(`${Physics.state.edgeTemp.toFixed(1)}℃`, 60, 120);
     }
 
+    const MIN_ZOOM = 1.0;
+    const MAX_ZOOM = 10.0;
+
+    function clampPan() {
+      if (zoomLevel <= 1.01) {
+        panX = 0; panY = 0;
+        return;
+      }
+      const maxPanX = viewW * 0.55 * zoomLevel;
+      const maxPanY = viewH * 0.65 * zoomLevel;
+      panX = clamp(panX, -maxPanX, maxPanX);
+      panY = clamp(panY, -maxPanY, maxPanY);
+    }
+
+    function zoomAt(targetZoom, focalX, focalY) {
+      const oldZ = zoomLevel;
+      const newZ = clamp(targetZoom, MIN_ZOOM, MAX_ZOOM);
+      if (newZ <= 1.01) {
+        zoomLevel = 1.0;
+        panX = 0;
+        panY = 0;
+        return zoomLevel;
+      }
+      const ratio = newZ / oldZ;
+      const anchorX = viewW * 0.5;
+      const anchorY = getSwordYCenter();
+      panX = (focalX - anchorX) * (1 - ratio) + panX * ratio;
+      panY = (focalY - anchorY) * (1 - ratio) + panY * ratio;
+      zoomLevel = newZ;
+      clampPan();
+      return zoomLevel;
+    }
+
     return {
-      canvas,
-      setZoom: (z) => { zoomLevel = z; if (z <= 1.01) { panX = 0; panY = 0; } },
+      canvas, MIN_ZOOM, MAX_ZOOM,
+      setZoom: (z) => {
+        const newZ = clamp(z, MIN_ZOOM, MAX_ZOOM);
+        if (newZ <= 1.01) {
+          zoomLevel = 1.0; panX = 0; panY = 0;
+        } else {
+          const ratio = newZ / zoomLevel;
+          panX *= ratio;
+          panY = 0;
+          zoomLevel = newZ;
+          clampPan();
+        }
+        return zoomLevel;
+      },
+      zoomAt,
       getZoom: () => zoomLevel,
-      addPan: (dx, dy) => { if (zoomLevel > 1.01) { panX += dx; panY += dy; } },
+      addPan: (dx, dy) => { if (zoomLevel > 1.01) { panX += dx; panY += dy; clampPan(); } },
       setShowSection: (v) => { showSection = v; },
       clearBubbles, drawMainScene, drawSectionInset
     };
@@ -2117,10 +2224,30 @@
       el.btnSpeed.textContent = `速度 ${speedStops[speedIdx].toFixed(1)}x`;
     });
 
+    function updateZoomLabel() {
+      const z = Renderer.getZoom();
+      for (let i = 0; i < zoomStops.length; i++) {
+        if (Math.abs(z - zoomStops[i].z) < 0.06) {
+          zoomIdx = i;
+          el.btnZoom.textContent = zoomStops[i].label;
+          return;
+        }
+      }
+      el.btnZoom.textContent = `拡大観察 (${z.toFixed(1)}x)`;
+    }
+
     el.btnZoom.addEventListener("click", () => {
-      zoomIdx = (zoomIdx + 1) % zoomStops.length;
+      const curZ = Renderer.getZoom();
+      let nextIdx = 0;
+      for (let i = 0; i < zoomStops.length; i++) {
+        if (zoomStops[i].z > curZ + 0.15) {
+          nextIdx = i;
+          break;
+        }
+      }
+      zoomIdx = nextIdx;
       Renderer.setZoom(zoomStops[zoomIdx].z);
-      el.btnZoom.textContent = zoomStops[zoomIdx].label;
+      updateZoomLabel();
     });
 
     el.btnSection.addEventListener("click", () => {
@@ -2149,19 +2276,91 @@
       });
     });
 
-    // 拡大時ドラッグ／スワイプパン操作
-    let dragging = false, lastX = 0, lastY = 0;
+    // ピンチイン・ピンチアウト（2本指）＋ ドラッグ／スワイプパン ＋ ホイール／トラックパッドズーム
+    const activePointers = new Map();
+    let prevPinchDist = 0, prevPinchMidX = 0, prevPinchMidY = 0;
+
+    function getCanvasLocalPoint(clientX, clientY) {
+      const rect = Renderer.canvas.getBoundingClientRect();
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function syncPinchBaseline() {
+      if (activePointers.size < 2) {
+        prevPinchDist = 0;
+        return;
+      }
+      const it = activePointers.values();
+      const p1 = it.next().value;
+      const p2 = it.next().value;
+      prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      prevPinchMidX = (p1.x + p2.x) * 0.5;
+      prevPinchMidY = (p1.y + p2.y) * 0.5;
+    }
+
     Renderer.canvas.addEventListener("pointerdown", (e) => {
-      dragging = true; lastX = e.clientX; lastY = e.clientY;
-      Renderer.canvas.setPointerCapture(e.pointerId);
+      const pt = getCanvasLocalPoint(e.clientX, e.clientY);
+      activePointers.set(e.pointerId, pt);
+      try { Renderer.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      if (activePointers.size >= 2) syncPinchBaseline();
     });
+
     Renderer.canvas.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      Renderer.addPan(e.clientX - lastX, e.clientY - lastY);
-      lastX = e.clientX; lastY = e.clientY;
+      const prev = activePointers.get(e.pointerId);
+      if (!prev) return;
+      const pt = getCanvasLocalPoint(e.clientX, e.clientY);
+      const dx = pt.x - prev.x;
+      const dy = pt.y - prev.y;
+      activePointers.set(e.pointerId, pt);
+
+      if (activePointers.size === 1) {
+        Renderer.addPan(dx, dy);
+      } else if (activePointers.size >= 2) {
+        const it = activePointers.values();
+        const p1 = it.next().value;
+        const p2 = it.next().value;
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        const midX = (p1.x + p2.x) * 0.5;
+        const midY = (p1.y + p2.y) * 0.5;
+        if (prevPinchDist > 6 && dist > 6) {
+          Renderer.addPan(midX - prevPinchMidX, midY - prevPinchMidY);
+          Renderer.zoomAt(Renderer.getZoom() * (dist / prevPinchDist), midX, midY);
+          updateZoomLabel();
+        }
+        prevPinchDist = dist;
+        prevPinchMidX = midX;
+        prevPinchMidY = midY;
+      }
     });
-    Renderer.canvas.addEventListener("pointerup", () => { dragging = false; });
-    Renderer.canvas.addEventListener("pointercancel", () => { dragging = false; });
+
+    function onPointerEnd(e) {
+      activePointers.delete(e.pointerId);
+      syncPinchBaseline();
+    }
+    Renderer.canvas.addEventListener("pointerup", onPointerEnd);
+    Renderer.canvas.addEventListener("pointercancel", onPointerEnd);
+    Renderer.canvas.addEventListener("lostpointercapture", onPointerEnd);
+
+    // iOS / iPadOS Safari のページ全体ピンチ拡大を抑止
+    const preventNativePinch = (e) => { e.preventDefault(); };
+    Renderer.canvas.addEventListener("gesturestart", preventNativePinch, { passive: false });
+    Renderer.canvas.addEventListener("gesturechange", preventNativePinch, { passive: false });
+    Renderer.canvas.addEventListener("gestureend", preventNativePinch, { passive: false });
+    Renderer.canvas.addEventListener("touchmove", (e) => {
+      if (e.touches && e.touches.length >= 2) e.preventDefault();
+    }, { passive: false });
+
+    // デスクトップ（トラックパッドのピンチ／マウスホイール）でカーソル位置中心にズーム
+    Renderer.canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const pt = getCanvasLocalPoint(e.clientX, e.clientY);
+      const rawDelta = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
+      const clampedDelta = Math.max(-120, Math.min(120, rawDelta));
+      const sensitivity = e.ctrlKey ? 0.012 : 0.0022;
+      const factor = Math.exp(-clampedDelta * sensitivity);
+      Renderer.zoomAt(Renderer.getZoom() * factor, pt.x, pt.y);
+      updateZoomLabel();
+    }, { passive: false });
 
     // メインループ（requestAnimationFrame 最優先予約・Worker計算中も描画/パン/ズームは60fps維持）
     let lastTs = performance.now();
