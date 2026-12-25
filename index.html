@@ -25,31 +25,43 @@
   }
   .diag-banner {
     display: none; background: #7f1d1d; color: #fecaca;
-    font-size: 12px; padding: 6px 12px; border-bottom: 1px solid #ef4444;
+    font-size: 14px; padding: 8px 14px; border-bottom: 1px solid #ef4444;
     z-index: 50;
   }
   header.hud-bar {
-    flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center;
-    justify-content: space-between; gap: 8px;
-    padding: 8px 14px; background: var(--panel);
+    flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 16px; background: var(--panel);
     border-bottom: 1px solid var(--border); z-index: 20;
   }
-  .title-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .app-title { font-size: 14px; font-weight: 700; letter-spacing: 0.03em; }
+  .title-group {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+  }
+  .title-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .app-title { font-size: 19px; font-weight: 800; letter-spacing: 0.03em; }
   .badge {
-    font-size: 11px; padding: 2px 8px; border-radius: 999px;
-    background: rgba(56, 189, 248, 0.14); color: #7dd3fc;
-    border: 1px solid rgba(56, 189, 248, 0.35); white-space: nowrap;
+    font-size: 13px; font-weight: 600; padding: 4px 11px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.40); white-space: nowrap;
   }
-  .badge.ok { background: rgba(34, 197, 94, 0.14); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
-  .badge.busy { background: rgba(250, 204, 21, 0.16); color: #fde047; border-color: rgba(250, 204, 21, 0.4); }
-  .metrics-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .badge.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.42); }
+  .badge.busy { background: rgba(250, 204, 21, 0.18); color: #fde047; border-color: rgba(250, 204, 21, 0.45); }
+  .metrics-grid {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px; width: 100%;
+  }
   .metric {
-    background: rgba(10, 15, 25, 0.72); border: 1px solid var(--border);
-    border-radius: 6px; padding: 3px 8px; min-width: 78px;
+    background: rgba(10, 15, 25, 0.78); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; min-width: 0;
   }
-  .metric-label { font-size: 10px; color: var(--muted); line-height: 1.1; }
-  .metric-val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .metric-label {
+    font-size: 12px; color: var(--muted); line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .metric-val {
+    font-size: 18px; font-weight: 800; line-height: 1.25; margin-top: 2px;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
   .metric-val.accent { color: #7dd3fc; }
   main.viewport-stage {
     position: relative; flex: 1 1 auto; min-height: 260px; width: 100%;
@@ -60,66 +72,94 @@
     touch-action: none; user-select: none; -webkit-user-select: none;
   }
   .section-inset {
-    position: absolute; left: 12px; bottom: 12px;
-    width: 148px; padding: 8px; border-radius: 10px;
-    background: rgba(11, 16, 26, 0.86); border: 1px solid var(--border);
+    position: absolute; left: 14px; bottom: 14px;
+    width: 214px; padding: 10px 12px; border-radius: 12px;
+    background: rgba(11, 16, 26, 0.90); border: 1px solid rgba(120, 150, 195, 0.30);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
     pointer-events: none; z-index: 10;
   }
-  .section-title { font-size: 10px; color: var(--muted); margin-bottom: 4px; text-align: center; }
-  #sectionCanvas { display: block; width: 130px; height: 132px; margin: 0 auto; }
+  .section-title {
+    font-size: 13px; font-weight: 700; color: #cbd5e1;
+    margin-bottom: 6px; text-align: center; letter-spacing: 0.02em;
+  }
+  #sectionCanvas { display: block; width: 190px; height: 174px; margin: 0 auto; }
   footer.control-dock {
     flex: 0 0 auto; background: var(--panel); border-top: 1px solid var(--border);
-    padding: 8px 14px max(30px, calc(var(--safe-bottom) + 24px)) 14px;
-    display: flex; flex-direction: column; gap: 8px; z-index: 20;
+    padding: 10px 16px max(24px, calc(var(--safe-bottom) + 18px)) 16px;
+    display: flex; flex-direction: column; gap: 10px; z-index: 20;
   }
   .sliders-row {
     display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
   }
   .slider-card {
-    background: rgba(9, 14, 23, 0.75); border: 1px solid var(--border);
-    border-radius: 8px; padding: 6px 10px;
+    background: rgba(9, 14, 23, 0.80); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 14px;
   }
   .slider-head {
-    display: flex; justify-content: space-between; align-items: center;
-    font-size: 11px; margin-bottom: 2px;
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 4px;
   }
-  .slider-head .val { color: #7dd3fc; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .slider-head .val {
+    font-size: 18px; color: #7dd3fc; font-weight: 800;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
   input[type="range"] {
-    width: 100%; height: 32px; margin: 0; background: transparent;
+    width: 100%; height: 36px; margin: 0; background: transparent;
     -webkit-appearance: none; appearance: none; cursor: pointer;
   }
   input[type="range"]::-webkit-slider-runnable-track {
-    height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.28);
+    height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.30);
   }
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none; appearance: none;
-    width: 22px; height: 22px; border-radius: 50%; margin-top: -8px;
-    background: #38bdf8; border: 2px solid #e0f2fe; box-shadow: 0 0 8px rgba(56,189,248,0.6);
+    width: 28px; height: 28px; border-radius: 50%; margin-top: -10px;
+    background: #38bdf8; border: 2.5px solid #e0f2fe; box-shadow: 0 0 10px rgba(56,189,248,0.65);
   }
   input[type="range"]::-moz-range-track {
-    height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.28);
+    height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.30);
   }
   input[type="range"]::-moz-range-thumb {
-    width: 22px; height: 22px; border-radius: 50%;
-    background: #38bdf8; border: 2px solid #e0f2fe;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: #38bdf8; border: 2.5px solid #e0f2fe;
   }
   .buttons-row {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
   }
-  .btn-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .modes-row {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  }
   button {
-    font-family: inherit; font-size: 12px; font-weight: 600;
-    padding: 7px 11px; border-radius: 7px; cursor: pointer;
-    border: 1px solid var(--border); background: rgba(24, 34, 52, 0.9);
-    color: var(--text); transition: background 0.15s, border-color 0.15s;
+    font-family: inherit; font-size: 15px; font-weight: 700;
+    min-height: 44px; padding: 8px 15px; border-radius: 9px; cursor: pointer;
+    border: 1px solid rgba(120, 150, 195, 0.28); background: rgba(24, 34, 52, 0.94);
+    color: var(--text); transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    white-space: nowrap;
   }
+  .modes-row button { min-height: 42px; padding: 8px 10px; }
   button:active { transform: translateY(1px); }
   button.primary { background: #dc2626; border-color: #f87171; color: #fff; }
   button.sample { background: #0284c7; border-color: #38bdf8; color: #fff; }
-  button.active { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; color: #e0f2fe; }
+  button.active { background: rgba(56, 189, 248, 0.26); border-color: #38bdf8; color: #e0f2fe; box-shadow: inset 0 0 0 1px rgba(56,189,248,0.35); }
+  @media (max-width: 960px) {
+    .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .app-title { font-size: 17px; }
+    button { font-size: 14px; padding: 8px 12px; }
+  }
+  @media (max-height: 760px) {
+    header.hud-bar { padding: 7px 14px; gap: 6px; }
+    .metric { padding: 4px 8px; }
+    .metric-val { font-size: 16px; }
+    footer.control-dock { padding: 8px 14px max(16px, calc(var(--safe-bottom) + 12px)) 14px; gap: 7px; }
+    .slider-card { padding: 6px 12px; }
+    input[type="range"] { height: 32px; }
+    button { min-height: 38px; padding: 6px 13px; font-size: 14px; }
+    .modes-row button { min-height: 36px; }
+  }
   @media (max-width: 720px) {
     .sliders-row { grid-template-columns: 1fr; gap: 6px; }
-    .section-inset { transform: scale(0.84); transform-origin: left bottom; }
+    .modes-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .section-inset { transform: scale(0.76); transform-origin: left bottom; }
   }
 </style>
 </head>
@@ -128,9 +168,11 @@
 
   <header class="hud-bar">
     <div class="title-group">
-      <span class="app-title">日本刀ずぶ焼き（裸焼き）シミュレータ</span>
-      <span id="resBadge" class="badge">r4.28 560×80×8層→1400×160</span>
-      <span id="phaseBadge" class="badge ok">素延べ待機中</span>
+      <div class="title-left">
+        <span class="app-title">日本刀ずぶ焼き（裸焼き）シミュレータ</span>
+        <span id="resBadge" class="badge">r4.28 560×80×8層→1400×160</span>
+        <span id="phaseBadge" class="badge ok">素延べ待機中</span>
+      </div>
     </div>
     <div class="metrics-grid">
       <div class="metric">
@@ -163,8 +205,8 @@
   <main class="viewport-stage">
     <canvas id="mainCanvas"></canvas>
     <div id="sectionInset" class="section-inset">
-      <div class="section-title">甲伏せ複合断面 (2D熱分布)</div>
-      <canvas id="sectionCanvas" width="130" height="132"></canvas>
+      <div class="section-title">甲伏せ複合断面 (8層)</div>
+      <canvas id="sectionCanvas" width="380" height="348"></canvas>
     </div>
   </main>
 
@@ -193,12 +235,14 @@
       <div class="btn-group">
         <button id="btnSpeed">速度 1.0x</button>
         <button id="btnZoom">全体俯瞰 (1.0x)</button>
-        <button id="modeNatural" class="active">自然研磨</button>
-        <button id="modeNioi">匂口・沸強調</button>
-        <button id="modeTemp">温度・組織</button>
-        <button id="modeVapor">蒸気膜・沸騰</button>
         <button id="btnSection" class="active">断面図 ON</button>
       </div>
+    </div>
+    <div class="modes-row">
+      <button id="modeNatural" class="active">自然研磨</button>
+      <button id="modeNioi">匂口・沸強調</button>
+      <button id="modeTemp">温度・組織</button>
+      <button id="modeVapor">蒸気膜・沸騰</button>
     </div>
   </footer>
 
@@ -2060,23 +2104,26 @@
     const bubVy = new Float32Array(MAX_BUBBLES);
     const bubR = new Float32Array(MAX_BUBBLES);
     const bubLife = new Float32Array(MAX_BUBBLES);
+    const subSegIdx = new Int16Array(512);
     let bubCursor = 0;
+    let lastSubmergedRatio = 0;
 
     function clearBubbles() {
       bubActive.fill(0);
       activeBubbleCount = 0;
+      lastSubmergedRatio = 0;
       sceneDirty = true;
     }
 
-    function spawnBubble(x, y, layer) {
+    function spawnBubble(x, y, layer, minY) {
       for (let tries = 0; tries < 8; tries++) {
         const i = (bubCursor++) % MAX_BUBBLES;
         if (!bubActive[i] || tries === 7) {
           if (!bubActive[i]) activeBubbleCount++;
           bubActive[i] = 1;
           bubLayer[i] = layer;
-          bubX[i] = x + (Math.random() - 0.5) * 14;
-          bubY[i] = y + (Math.random() - 0.5) * 10;
+          bubX[i] = x + (Math.random() - 0.5) * 10;
+          bubY[i] = Math.max(minY, y + (Math.random() - 0.5) * 6);
           bubVx[i] = (Math.random() - 0.5) * (layer === 2 ? 32 : 18);
           bubVy[i] = -(45 + Math.random() * (layer === 0 ? 55 : layer === 1 ? 95 : 140));
           bubR[i] = layer === 0 ? (0.8 + Math.random() * 1.1) : layer === 1 ? (1.7 + Math.random() * 2.0) : (3.2 + Math.random() * 2.8);
@@ -2106,8 +2153,8 @@
     }
 
     function getSwordYCenter() {
-      const yAir = viewH * 0.30;
-      const yWater = viewH * 0.72;
+      const yAir = viewH * 0.27;
+      const yWater = viewH * 0.76;
       const ph = Physics.state.phase;
       const pt = Physics.state.phaseTime;
       if (ph === "SUBMERGING") return yAir + (yWater - yAir) * easeInOutCubic(clamp(pt / 0.85, 0, 1));
@@ -2116,21 +2163,41 @@
       return yAir;
     }
 
-    function updateAndDrawBubbles(dt, waterY, bladeCenterX, bladeCenterY, bladePxLen) {
+    function updateAndDrawBubbles(dt, waterY, topPts, botPts) {
       const ph = Physics.state.phase;
       const subFactor = clamp((100 - Physics.state.waterTemp) / 72, 0.4, 1.4);
 
-      // 3倍増量発生レート（入水バースト＋急冷連続発生）
-      if (ph === "SUBMERGING" || ph === "QUENCHING") {
+      // 刀身各セグメントの実画面座標で水没判定し、実際に水面下に入った部位からのみ沸騰泡を発生
+      const nPts = topPts.length;
+      let subCount = 0;
+      let pierceCount = 0;
+      for (let i = 0; i < nPts; i++) {
+        const bY = botPts[i][1];
+        if (bY >= waterY) {
+          subSegIdx[subCount++] = i;
+          if (topPts[i][1] < waterY) pierceCount++;
+        }
+      }
+      lastSubmergedRatio = subCount / Math.max(1, nPts);
+
+      // 3倍増量発生レート（実水没セグメント限定・水面突入時バースト＋水中急冷連続発生）
+      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0) {
         const tempIntensity = clamp((Physics.state.edgeTemp + Physics.state.muneTemp - 110) / 700, 0.08, 1.3);
-        const burst = ph === "SUBMERGING" ? 2.4 : 1.0;
-        const count = Math.floor(42 * tempIntensity * subFactor * burst);
+        const pierceRatio = pierceCount / Math.max(1, nPts);
+        const burst = 1.0 + 1.55 * pierceRatio;
+        const count = Math.floor(42 * tempIntensity * subFactor * lastSubmergedRatio * burst);
+        const minBubbleY = waterY + 1.5;
         for (let k = 0; k < count; k++) {
-          const rx = bladeCenterX + (Math.random() - 0.5) * bladePxLen * 0.96;
-          const ry = Math.max(waterY + 4, bladeCenterY + (Math.random() - 0.5) * 26);
+          const idx = subSegIdx[Math.floor(Math.random() * subCount)];
+          const tPt = topPts[idx], bPt = botPts[idx];
+          const totalDy = bPt[1] - tPt[1];
+          const fracStart = totalDy > 0.5 ? clamp((waterY - tPt[1]) / totalDy, 0, 1) : 0;
+          const frac = fracStart + Math.random() * (1.0 - fracStart);
+          const rx = tPt[0] + (bPt[0] - tPt[0]) * frac;
+          const ry = Math.max(minBubbleY, tPt[1] + totalDy * frac);
           const r = Math.random();
           const layer = r < 0.52 ? 0 : (r < 0.86 ? 1 : 2);
-          spawnBubble(rx, ry, layer);
+          spawnBubble(rx, ry, layer, minBubbleY);
         }
       }
 
@@ -2179,23 +2246,26 @@
       ctx.fillStyle = "#0b0f17";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const waterY = viewH * 0.50;
+      const waterY = viewH * 0.55;
       const wg = ctx.createLinearGradient(0, waterY, 0, viewH);
       wg.addColorStop(0, "rgba(14, 58, 92, 0.42)");
       wg.addColorStop(1, "rgba(6, 22, 38, 0.85)");
       ctx.fillStyle = wg;
       ctx.fillRect(0, waterY, viewW, viewH - waterY);
 
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.32)";
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.36)";
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(0, waterY);
       ctx.lineTo(viewW, waterY);
       ctx.stroke();
 
-      ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
-      ctx.font = "11px sans-serif";
-      ctx.fillText(`水面 (水温 ${Physics.state.waterTemp}℃ / 水揚げ条件: 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃)`, 14, waterY - 6);
+      ctx.save();
+      ctx.fillStyle = "rgba(186, 206, 232, 0.86)";
+      ctx.font = "600 14px -apple-system, BlinkMacSystemFont, \"Hiragino Sans\", sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`水面 (水温 ${Physics.state.waterTemp}℃ / 水揚げ条件: 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃)`, viewW - 16, waterY - 8);
+      ctx.restore();
 
       // 座標変換（全体俯瞰〜7.5x見本画角アップ＋パン）
       const totalMm = NAKAGO_LEN + BLADE_LEN;
@@ -2402,28 +2472,28 @@
       ctx.stroke();
       ctx.restore();
 
-      // 3倍増量沸騰泡の更新・バッチ描画
-      const midPt = worldToScreen(BLADE_LEN * 0.5, 14);
-      updateAndDrawBubbles(dt, waterY, midPt[0], midPt[1], BLADE_LEN * pxPerMm);
+      // 3倍増量沸騰泡の更新・バッチ描画（実水没セグメント座標ベース）
+      updateAndDrawBubbles(dt, waterY, topPts, botPts);
     }
 
     function drawSectionInset() {
       if (!showSection) return;
-      const W = secCanvas.width, H = secCanvas.height;
+      const W = 190, H = 174;
+      secCtx.setTransform(2, 0, 0, 2, 0, 0);
       secCtx.clearRect(0, 0, W, H);
 
-      const cx = 34, topY = 10, botY = H - 10, shY = topY + (botY - topY) * 0.28;
-      const halfMune = 12, halfShin = 16;
+      const cx = 36, topY = 12, botY = 154, shY = topY + (botY - topY) * 0.28;
+      const halfMune = 15, halfShin = 21;
 
       // 断面外形パス（庵棟・鎬筋・刃先）
       function traceBladeSection() {
         secCtx.beginPath();
-        secCtx.moveTo(cx, topY - 4);
-        secCtx.lineTo(cx + halfMune, topY + 6);
+        secCtx.moveTo(cx, topY - 6);
+        secCtx.lineTo(cx + halfMune, topY + 8);
         secCtx.lineTo(cx + halfShin, shY);
         secCtx.lineTo(cx, botY);
         secCtx.lineTo(cx - halfShin, shY);
-        secCtx.lineTo(cx - halfMune, topY + 6);
+        secCtx.lineTo(cx - halfMune, topY + 8);
         secCtx.closePath();
       }
 
@@ -2440,15 +2510,15 @@
       secCtx.clip();
 
       const rows = Geometry.NY;
-      const rowH = (botY - (topY - 4)) / rows;
+      const rowH = (botY - (topY - 6)) / rows;
       for (let iy = 0; iy < rows; iy++) {
-        const py = (topY - 4) + iy * rowH;
+        const py = (topY - 6) + iy * rowH;
         const ny = iy / (rows - 1);
         let halfW;
-        if (py < topY + 6) {
-          halfW = halfMune * clamp((py - (topY - 4)) / 10.0, 0.08, 1.0);
+        if (py < topY + 8) {
+          halfW = halfMune * clamp((py - (topY - 6)) / 14.0, 0.08, 1.0);
         } else if (ny <= 0.28) {
-          const p = (py - (topY + 6)) / Math.max(1, shY - (topY + 6));
+          const p = (py - (topY + 8)) / Math.max(1, shY - (topY + 8));
           halfW = halfMune + (halfShin - halfMune) * clamp(p, 0, 1);
         } else {
           const p = (py - shY) / Math.max(1, botY - shY);
@@ -2484,35 +2554,50 @@
 
       // 外形輪郭＆心鉄（0.60%C）境界
       traceBladeSection();
-      secCtx.strokeStyle = "rgba(220,235,255,0.72)";
-      secCtx.lineWidth = 1.2;
+      secCtx.strokeStyle = "rgba(220,235,255,0.78)";
+      secCtx.lineWidth = 1.4;
       secCtx.stroke();
 
       secCtx.beginPath();
-      secCtx.moveTo(cx, topY + 6);
-      secCtx.lineTo(cx + 6.5, shY + 4);
-      secCtx.lineTo(cx, botY - 34);
-      secCtx.lineTo(cx - 6.5, shY + 4);
+      secCtx.moveTo(cx, topY + 8);
+      secCtx.lineTo(cx + 8.5, shY + 5);
+      secCtx.lineTo(cx, botY - 40);
+      secCtx.lineTo(cx - 8.5, shY + 5);
       secCtx.closePath();
-      secCtx.strokeStyle = "rgba(148,163,184,0.60)";
-      secCtx.setLineDash([2, 2]);
+      secCtx.strokeStyle = "rgba(148,163,184,0.65)";
+      secCtx.lineWidth = 1.1;
+      secCtx.setLineDash([2.5, 2.5]);
       secCtx.stroke();
       secCtx.setLineDash([]);
 
-      // 部位別温度・8層硬化層ラベル＆Ms点
-      secCtx.fillStyle = "#cbd5e1";
-      secCtx.font = "10px sans-serif";
-      secCtx.fillText(`棟 ${st.muneTemp.toFixed(1)}℃`, 56, 20);
-      secCtx.fillText(`心鉄(0.60%C)`, 56, 46);
-      secCtx.fillText(`${st.coreTemp.toFixed(1)}℃`, 56, 58);
+      // 部位別温度・8層硬化層ラベル＆Ms点（2x DPR鮮明大文字）
+      const fontStack = '-apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
+      const tx = 66;
+      secCtx.fillStyle = "#e2e8f0";
+      secCtx.font = `700 12.5px ${fontStack}`;
+      secCtx.fillText(`棟 ${st.muneTemp.toFixed(1)}℃`, tx, 22);
+
+      secCtx.fillStyle = "#94a3b8";
+      secCtx.font = `600 11.5px ${fontStack}`;
+      secCtx.fillText(`心鉄 (0.60%C)`, tx, 48);
+      secCtx.fillStyle = "#f8fafc";
+      secCtx.font = `700 14px ${fontStack}`;
+      secCtx.fillText(`${st.coreTemp.toFixed(1)}℃`, tx, 65);
+
       secCtx.fillStyle = "#7dd3fc";
-      secCtx.fillText(`Ms ${Physics.getMsTemp(st.carbon).toFixed(0)}℃`, 56, 79);
-      secCtx.fillStyle = "#cbd5e1";
-      secCtx.fillText(`刃先(${st.carbon.toFixed(2)}%C)`, 56, 98);
-      secCtx.fillText(`${st.edgeTemp.toFixed(1)}℃`, 56, 110);
+      secCtx.font = `700 13px ${fontStack}`;
+      secCtx.fillText(`Ms ${Physics.getMsTemp(st.carbon).toFixed(0)}℃`, tx, 90);
+
+      secCtx.fillStyle = "#94a3b8";
+      secCtx.font = `600 11.5px ${fontStack}`;
+      secCtx.fillText(`刃先 (${st.carbon.toFixed(2)}%C)`, tx, 115);
+      secCtx.fillStyle = "#f8fafc";
+      secCtx.font = `700 14px ${fontStack}`;
+      secCtx.fillText(`${st.edgeTemp.toFixed(1)}℃`, tx, 132);
+
       secCtx.fillStyle = showMartCase ? "#e2e8f0" : "#94a3b8";
-      secCtx.font = "9px sans-serif";
-      secCtx.fillText(showMartCase ? "8層焼入深さ(白:M)" : "8層2D温度分布", 56, 126);
+      secCtx.font = `600 11.5px ${fontStack}`;
+      secCtx.fillText(showMartCase ? "8層焼入深さ (白:M)" : "8層2D温度分布", tx, 160);
     }
 
     const MIN_ZOOM = 1.0;
@@ -2591,6 +2676,7 @@
       markDirty: () => { sceneDirty = true; },
       isDirty: () => sceneDirty,
       hasActiveBubbles: () => activeBubbleCount > 0,
+      getSubmergedRatio: () => lastSubmergedRatio,
       getVisibleTileRequest,
       clearBubbles, drawMainScene, drawSectionInset
     };
@@ -3363,6 +3449,7 @@
             const T = 25 + (st.heatTemp - 25) * p;
             Physics.temp.fill(T);
             Physics.tempSurf.fill(T);
+            Physics.secTemp.fill(T);
             st.edgeTemp = st.muneTemp = st.coreTemp = T;
             Optics.renderStandardSync(false);
             if (p >= 1) {
@@ -3372,8 +3459,9 @@
             }
           } else if (st.phase === "SUBMERGING") {
             st.phaseTime += dt;
-            if (st.phaseTime > 0.35) {
-              Physics.computePhysicsStep(dt * 0.5);
+            const subR = Renderer.getSubmergedRatio();
+            if (subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44)) {
+              Physics.computePhysicsStep(dt * Math.max(0.25, subR * 0.75));
               Optics.renderStandardSync(false);
             }
             if (st.phaseTime >= 0.85) {
