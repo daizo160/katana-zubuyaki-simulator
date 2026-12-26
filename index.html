@@ -767,10 +767,12 @@
       const mExpSkin = 0.0115 * (0.78 + 0.55 * (carbon - 0.50));
       const mExpCore = 0.0115 * (0.78 + 0.55 * (0.60 - 0.50));
       const mExpMid = 0.5 * (mExpSkin + mExpCore);
-      // 水温（サブクール度）連動のCCT遷移勾配・横拡散幅・暗帯幅・棟角破膜強度
-      const cctSlope = clamp((9.0 + 6.8 * (subFactor - 1.0)) - 1.8 * overheat, 3.6, 12.2);
-      const diffScale = clamp(1.0 + 1.35 * (1.0 - subFactor), 0.62, 1.95);
-      const troSigma = clamp(0.12 + 0.06 * (1.0 - subFactor), 0.095, 0.165);
+      // 水温（サブクール度）連動のCCT遷移勾配・横拡散幅・暗帯幅・匂口パルス・棟角破膜強度
+      const warmFrac = clamp((1.0 - subFactor) / 0.52, 0.0, 1.0);
+      const cctSlope = clamp((9.0 + 6.8 * Math.max(0, subFactor - 1.0) - 6.2 * warmFrac) - 1.8 * overheat, 2.4, 12.2);
+      const diffScale = clamp(1.0 - 0.95 * Math.max(0, subFactor - 1.0) + 3.20 * warmFrac * warmFrac + 1.25 * warmFrac, 0.62, 4.8);
+      const troSigma = clamp(0.12 - 0.03 * Math.max(0, subFactor - 1.0) + 0.14 * warmFrac, 0.095, 0.26);
+      const pulseGain = 3.2 * clamp(subFactor * subFactor * (1.0 - 0.55 * warmFrac), 0.14, 1.45);
       const muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm, 0.12, 1.35);
       return {
         heatTemp, waterTemp, carbon, subFactor, austFrac, austCore, overheat, heatNorm,
@@ -778,7 +780,7 @@
         hConvBase, RcritBase, RcritMid, RcritCore, MsSkin, MsMid, MsCore,
         mExpSkin, mExpMid, mExpCore,
         capStart, shinogiBreak, kaeriReach,
-        cctSlope, diffScale, troSigma, muneCornerGain,
+        cctSlope, diffScale, troSigma, pulseGain, muneCornerGain,
         tobiMult: clamp((subFactor - 0.90) * 0.95 + Math.max(0, heatNorm) * 1.15 + 0.12, 0, 1.35),
         valMult: clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm, 0.72, 2.2),
         pktMult: clamp(1.38 - 0.18 * heatNorm, 0.85, 1.8),
@@ -843,6 +845,7 @@
       const Tleid = p.Tleid, hScale = p.heightScale, tobiMult = p.tobiMult;
       const valMult = p.valMult, pktMult = p.pktMult, capStart = p.capStart, shBreak = p.shinogiBreak;
       const muneCornerGain = p.muneCornerGain;
+      const pulseGain = p.pulseGain;
       const austFrac = p.austFrac, RcritBase = p.RcritBase;
 
       let anyLayerActive = false;
@@ -937,7 +940,7 @@
 
           if (T0 > 300.0 && T0 < 770.0) {
             const gx = wR - wL, gy = wD - wU;
-            const fp = frontPulse[idx] + Math.sqrt(gx * gx + gy * gy) * sdt * 3.2;
+            const fp = frontPulse[idx] + Math.sqrt(gx * gx + gy * gy) * sdt * pulseGain;
             frontPulse[idx] = fp < 2.2 ? fp : 2.2;
             const pkt = pocketField[idx];
             if (pkt > 0.10 && nv > 0.18) {
@@ -1548,6 +1551,19 @@
       if (fy < 0) fy = 0; else if (fy > maxFy) fy = maxFy;
 
       let M = isHiRes ? sampleBicubic(martArr, srcW, srcH, fx, fy) : sampleBilinear(martArr, srcW, srcH, fx, fy);
+      if (warmSoft > 0.08 && ny >= sNorm) {
+        // 温水時：緩やかな冷却勾配による微細パーライト・トルースタイト混在帯の等方的な霞散乱
+        const rx = 0.85 * warmSoft * (srcW * (1 / 560));
+        const ry = 2.25 * warmSoft * (srcH * (1 / 80));
+        const mBlur = 0.25 * (
+          sampleBilinear(martArr, srcW, srcH, fx - rx < 0 ? 0 : fx - rx, fy) +
+          sampleBilinear(martArr, srcW, srcH, fx + rx > maxFx ? maxFx : fx + rx, fy) +
+          sampleBilinear(martArr, srcW, srcH, fx, fy - ry < 0 ? 0 : fy - ry) +
+          sampleBilinear(martArr, srcW, srcH, fx, fy + ry > maxFy ? maxFy : fy + ry)
+        );
+        const bW = 0.65 * warmSoft;
+        M = M * (1.0 - bW) + mBlur * bW;
+      }
       if (M < 0) M = 0; else if (M > 1) M = 1;
 
       if (ny < sNorm) {
@@ -1571,7 +1587,7 @@
             if (nNoise > nieThresh) nieSpark = (nNoise - nieThresh) * nieInv * nieGain * (0.35 + 0.85 * coreBand);
           }
           const isMuneCornerPx = !isKissaki && ny < 0.078;
-          const yakibaSh = (isKissaki ? 138 : (isMuneCornerPx ? 114 : 118)) + (hadaTex - 0.5) * 14;
+          const yakibaSh = (isKissaki ? 138 : (isMuneCornerPx ? 114 : 118)) - 14.0 * warmSoft + (hadaTex - 0.5) * 14;
           const muneScale = isMuneCornerPx ? 0.88 : 1.0;
           const nioiLum = ((tightCore * tightGain + delicateMist * mistGain + wideHaze) * boost + nieSpark * boost) * muneScale;
           const lum = mirror * (1.0 - microM) + yakibaSh * microM + nioiLum;
@@ -1594,12 +1610,13 @@
         const polishStreak = Math.sin(ny * 460.0 + xMm * 0.45) * 2.2 + (fNoise - 0.5) * (isHiRes ? 8.5 : 5.0);
         const jiNie = (isHiRes && M < 0.25 && fNoise > 0.966) ? (fNoise - 0.966) * 320.0 : 0;
 
-        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 - tro * (21.0 - 4.0 * warmSoft) + polishStreak + jiNie;
+        const troWeight = 21.0 * (1.0 - 0.75 * warmSoft);
+        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 - tro * troWeight + polishStreak + jiNie;
         const darkPocket = trap * 0.78 < 1.0 ? trap * 0.78 : 1.0;
 
         const depthFactor = clamp(D * 1.15, 0, 1);
         const skinHadaShow = (1.0 - 0.55 * depthFactor) * (hadaTex - 0.5) * 18.0;
-        const yakibaLum = (isKissaki ? 148 : 120) + depthFactor * 22.0 + skinHadaShow - darkPocket * 34 + polishStreak * 0.65;
+        const yakibaLum = (isKissaki ? 148 : 120) - 18.0 * warmSoft + depthFactor * (22.0 - 8.0 * warmSoft) + skinHadaShow - darkPocket * (34 * (1.0 - 0.35 * warmSoft)) + polishStreak * 0.65;
 
         const microM = clamp(M + (hadaTex - 0.5) * 0.14 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.05 * (4.0 * M * (1.0 - M)), 0, 1);
         const coreBand = 4.0 * microM * (1.0 - microM);
@@ -1621,14 +1638,16 @@
             nieSpark = (nNoise - nieThresh) * nieInv * nieGain * (0.35 + 0.85 * nieZone);
           }
         }
-        const sunagashi = (coreBand > 0.22 && hadaTex > 0.63) ? (hadaTex - 0.63) * (48 * (1.0 - 0.45 * warmSoft)) * tightCore : 0;
+        const sunagashi = (coreBand > 0.22 && hadaTex > 0.63) ? (hadaTex - 0.63) * (48 * (1.0 - 0.78 * warmSoft)) * tightCore : 0;
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
         const utsLum = utsVeil * 36.0 * utsBoost;
 
         const effM = clamp(microM * (1.0 - 0.30 * darkPocket), 0, 1);
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
-        const nioiLum = (tightCore * tightGain + delicateMist * mistGain + wideHaze + cloudLayer * 24 + innerPetal * 24 + sunagashi) * boost + nieSpark * boost;
+        const cloudGain = 24.0 * (1.0 - 0.80 * warmSoft);
+        const petalGain = 24.0 * (1.0 - 0.80 * warmSoft);
+        const nioiLum = (tightCore * tightGain + delicateMist * mistGain + wideHaze + cloudLayer * cloudGain + innerPetal * petalGain + sunagashi) * boost + nieSpark * boost;
         lum += nioiLum + utsLum;
 
         if (isYokote) lum += 16;
@@ -1674,12 +1693,13 @@
       const subFactorOpt = clamp(100.0 - wTemp, 25.0, 95.0) / 72.0;
       const coldSharp = clamp((subFactorOpt - 1.0) / 0.32, 0, 1);
       const warmSoft = clamp((1.0 - subFactorOpt) / 0.52, 0, 1);
-      const tightGain = 54.0 * (1.0 + 0.16 * coldSharp - 0.68 * warmSoft);
-      const mistGain = 18.0 * (1.0 - 0.38 * coldSharp + 1.05 * warmSoft);
-      const hazeGain = 28.0 * warmSoft;
-      const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.032 * warmSoft, 0.78, 0.96);
+      const warmFade = (1.0 - warmSoft) * (1.0 - warmSoft);
+      const tightGain = 54.0 * (1.0 + 0.18 * coldSharp) * warmFade;
+      const mistGain = 18.0 * (1.0 - 0.38 * coldSharp - 0.42 * warmSoft);
+      const hazeGain = 11.0 * warmSoft;
+      const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.045 * warmSoft, 0.78, 0.97);
       const nieInv = 1.0 / (1.0 - nieThresh);
-      const nieGain = (isHiRes ? 68 : 46) * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp - 0.48 * warmSoft);
+      const nieGain = (isHiRes ? 68 : 46) * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp) * (0.12 + 0.88 * warmFade);
       const boost = 1.26;
       const utsBoost = 1.55;
       const shinogiTol = isHiRes ? 0.0032 : 0.0075;
@@ -1723,12 +1743,13 @@
       const subFactorOpt = clamp(100.0 - wTemp, 25.0, 95.0) / 72.0;
       const coldSharp = clamp((subFactorOpt - 1.0) / 0.32, 0, 1);
       const warmSoft = clamp((1.0 - subFactorOpt) / 0.52, 0, 1);
-      const tightGain = 54.0 * (1.0 + 0.16 * coldSharp - 0.68 * warmSoft);
-      const mistGain = 18.0 * (1.0 - 0.38 * coldSharp + 1.05 * warmSoft);
-      const hazeGain = 28.0 * warmSoft;
-      const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.032 * warmSoft, 0.78, 0.96);
+      const warmFade = (1.0 - warmSoft) * (1.0 - warmSoft);
+      const tightGain = 54.0 * (1.0 + 0.18 * coldSharp) * warmFade;
+      const mistGain = 18.0 * (1.0 - 0.38 * coldSharp - 0.42 * warmSoft);
+      const hazeGain = 11.0 * warmSoft;
+      const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.045 * warmSoft, 0.78, 0.97);
       const nieInv = 1.0 / (1.0 - nieThresh);
-      const nieGain = 72 * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp - 0.48 * warmSoft);
+      const nieGain = 72 * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp) * (0.12 + 0.88 * warmFade);
       const boost = 1.26;
       const utsBoost = 1.55;
       const shinogiTol = 0.0024;
