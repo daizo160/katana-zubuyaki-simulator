@@ -42,6 +42,12 @@
     gap: 10px; flex-wrap: wrap;
   }
   .title-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .title-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rank-open-btn {
+    min-height: 40px; padding: 5px 13px; font-size: 14.5px; border-radius: 9px;
+    background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.52);
+    color: #fde68a;
+  }
   .mode-switch {
     display: inline-flex; align-items: center; gap: 4px; padding: 3px;
     border-radius: 10px; background: rgba(9, 14, 23, 0.85);
@@ -160,7 +166,88 @@
     font-size: 14.5px; line-height: 1.5; color: #e2e8f0;
     background: rgba(30, 41, 59, 0.52); border-radius: 8px; padding: 8px 12px;
   }
-  .eval-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .eval-actions { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .eval-rank-box {
+    background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(251, 191, 36, 0.34);
+    border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .eval-rank-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 13px; font-weight: 700; color: #fde68a;
+  }
+  .eval-rank-form { display: flex; gap: 8px; align-items: center; }
+  .eval-rank-input {
+    flex: 1 1 auto; min-width: 0; height: 42px; padding: 0 12px;
+    border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.38);
+    background: rgba(7, 11, 19, 0.92); color: #f8fafc;
+    font-family: inherit; font-size: 15px; font-weight: 600; outline: none;
+  }
+  .eval-rank-input:focus {
+    border-color: #fbbf24; box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.24);
+  }
+  .eval-rank-input::placeholder { color: #64748b; font-weight: 500; }
+  .rank-submit-btn {
+    min-height: 42px; padding: 7px 14px; font-size: 14.5px;
+    background: linear-gradient(135deg, #d97706, #b45309);
+    border-color: rgba(252, 211, 77, 0.75); color: #fffbeb;
+  }
+  .rank-submit-btn.done {
+    background: rgba(22, 163, 74, 0.25); border-color: rgba(74, 222, 128, 0.6); color: #bbf7d0;
+  }
+  .eval-rank-status {
+    font-size: 12.5px; color: #94a3b8; line-height: 1.35; min-height: 16px;
+  }
+  .eval-rank-status.ok { color: #86efac; font-weight: 700; }
+  .eval-rank-status.err { color: #fca5a5; font-weight: 700; }
+  .ranking-modal {
+    position: fixed; inset: 0; z-index: 60; display: none;
+    align-items: center; justify-content: center;
+    padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+    background: rgba(3, 7, 15, 0.74); backdrop-filter: blur(4px);
+  }
+  .ranking-modal.open { display: flex; }
+  .ranking-card {
+    width: 680px; max-width: 100%; max-height: 88dvh;
+    display: flex; flex-direction: column; gap: 10px;
+    border-radius: 15px; padding: 14px 18px;
+    background: rgba(11, 16, 26, 0.97);
+    border: 1px solid rgba(251, 191, 36, 0.36);
+    box-shadow: 0 20px 54px rgba(0, 0, 0, 0.75);
+  }
+  .ranking-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .ranking-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ranking-title { font-size: 19px; font-weight: 900; color: #fef3c7; letter-spacing: 0.02em; }
+  .ranking-head-btns { display: flex; gap: 6px; align-items: center; }
+  .ranking-head-btns button { min-height: 36px; padding: 5px 12px; font-size: 13.5px; }
+  .ranking-status { font-size: 13px; color: var(--muted); }
+  .ranking-list {
+    flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
+  }
+  .ranking-row {
+    display: grid; grid-template-columns: 44px minmax(0, 1.3fr) auto auto auto;
+    align-items: center; gap: 8px;
+    padding: 8px 11px; border-radius: 10px;
+    background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(120, 150, 195, 0.18);
+    font-size: 14px;
+  }
+  .ranking-row.top-1 { background: rgba(245, 158, 11, 0.14); border-color: rgba(251, 191, 36, 0.45); }
+  .ranking-row.top-2 { background: rgba(148, 163, 184, 0.14); border-color: rgba(203, 213, 225, 0.38); }
+  .ranking-row.top-3 { background: rgba(180, 83, 9, 0.16); border-color: rgba(251, 146, 60, 0.40); }
+  .ranking-row.is-me { box-shadow: inset 0 0 0 1.5px #38bdf8; }
+  .ranking-pos { font-size: 16px; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
+  .ranking-name { font-weight: 800; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ranking-score-cell { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+  .ranking-score { font-size: 17px; font-weight: 900; color: #fde68a; font-variant-numeric: tabular-nums; }
+  .ranking-grade { font-size: 12.5px; font-weight: 800; }
+  .ranking-meta { font-size: 12px; color: #94a3b8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ranking-date { font-size: 11.5px; color: #64748b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ranking-empty {
+    text-align: center; padding: 28px 12px; color: var(--muted); font-size: 14px; line-height: 1.6;
+  }
   .section-inset {
     position: absolute; left: 14px; bottom: 14px;
     width: 244px; padding: 10px 12px; border-radius: 12px;
@@ -346,6 +433,9 @@
     }
     .title-group { flex-wrap: nowrap; gap: 6px; }
     .title-left { min-width: 0; gap: 6px; flex-wrap: nowrap; }
+    .title-right { gap: 5px; flex-wrap: nowrap; flex: 0 0 auto; }
+    .rank-open-btn { min-height: 32px; padding: 3px 8px; font-size: 13px; border-radius: 7px; }
+    .rank-btn-text { display: none; }
     .title-full { display: none; }
     .app-title { font-size: 15.5px; white-space: nowrap; }
     #phaseBadge { display: none; }
@@ -366,6 +456,20 @@
     .forge-guide-hint { font-size: 11px; line-height: 1.28; }
     .sliders-row, .sliders-row.game-3col { grid-template-columns: 1fr; gap: 7px; }
     .reset-full { display: none; }
+    .eval-rank-form { flex-direction: column; align-items: stretch; gap: 6px; }
+    .eval-rank-input { width: 100%; font-size: 16px; }
+    .rank-submit-btn { width: 100%; }
+    .ranking-card { padding: 12px 12px; }
+    .ranking-title { font-size: 16.5px; }
+    .ranking-row {
+      grid-template-columns: 34px minmax(0, 1fr) auto;
+      grid-template-rows: auto auto; gap: 2px 8px; padding: 7px 9px;
+    }
+    .ranking-pos { grid-row: 1 / span 2; font-size: 15px; }
+    .ranking-name { font-size: 14px; }
+    .ranking-score-cell { justify-self: end; }
+    .ranking-meta { grid-column: 2; font-size: 11px; }
+    .ranking-date { grid-column: 3; justify-self: end; font-size: 10.5px; }
   }
   /* スマートフォン横画面専用（<=520px 高さ） */
   @media (max-height: 520px) {
@@ -374,6 +478,9 @@
     }
     .title-group { flex-wrap: nowrap; gap: 8px; }
     .title-left { min-width: 0; gap: 6px; flex-wrap: nowrap; }
+    .title-right { gap: 6px; flex-wrap: nowrap; flex: 0 0 auto; }
+    .rank-open-btn { min-height: 28px; padding: 2px 9px; font-size: 12px; border-radius: 7px; }
+    .rank-btn-text { display: inline; }
     .title-full { display: none; }
     .app-title { font-size: 14.5px; white-space: nowrap; }
     #phaseBadge { display: inline-flex; font-size: 11px; padding: 2px 8px; }
@@ -399,6 +506,7 @@
     .secondary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
     .eval-bars { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     #evalTempCanvas { height: 86px; }
+    .ranking-card { max-height: 92dvh; padding: 10px 14px; gap: 7px; }
   }
 </style>
 </head>
@@ -412,9 +520,12 @@
         <span id="resBadge" class="badge">r4.28 560×80×8層→1400×160</span>
         <span id="phaseBadge" class="badge forge">炉前待機中</span>
       </div>
-      <div class="mode-switch">
-        <button id="btnModeGame" class="active">火床ゲーム</button>
-        <button id="btnModeSim">シミュレータ</button>
+      <div class="title-right">
+        <button id="btnOpenRanking" class="rank-open-btn" title="ずぶ焼きランキング (Top 20)">🏆<span class="rank-btn-text"> ランキング</span></button>
+        <div class="mode-switch">
+          <button id="btnModeGame" class="active">火床ゲーム</button>
+          <button id="btnModeSim">シミュレータ</button>
+        </div>
       </div>
     </div>
     <div class="metrics-grid">
@@ -483,7 +594,18 @@
           <canvas id="evalTempCanvas" width="600" height="136"></canvas>
         </div>
         <div id="evalTips" class="eval-tips"></div>
+        <div id="evalRankBox" class="eval-rank-box">
+          <div class="eval-rank-head">
+            <span>🏆 ランキングに記録を残す（刀工名を入力）</span>
+          </div>
+          <div class="eval-rank-form">
+            <input id="rankNameInput" class="eval-rank-input" type="text" maxlength="16" placeholder="刀工名を入力（最大16文字）" autocomplete="nickname">
+            <button id="btnRankSubmit" class="rank-submit-btn">🏆 ランキング登録</button>
+          </div>
+          <div id="rankSubmitStatus" class="eval-rank-status"></div>
+        </div>
         <div class="eval-actions">
+          <button id="btnOpenRankingFromEval">📊 ランキングを見る</button>
           <button id="btnEvalRetry" class="primary">🔥 もう一度焼く</button>
         </div>
       </div>
@@ -536,6 +658,23 @@
     </div>
   </footer>
 
+  <div id="rankingModal" class="ranking-modal" role="dialog" aria-modal="true" aria-label="ずぶ焼きランキング">
+    <div class="ranking-card">
+      <div class="ranking-head">
+        <div class="ranking-title-wrap">
+          <span class="ranking-title">🏆 ずぶ焼きランキング Top 20</span>
+          <span id="rankingSourceBadge" class="badge">ローカル保存</span>
+        </div>
+        <div class="ranking-head-btns">
+          <button id="btnRankingRefresh">↻ 更新</button>
+          <button id="btnRankingClose">✕ 閉じる</button>
+        </div>
+      </div>
+      <div id="rankingStatus" class="ranking-status">同点は温度ムラ（±℃）が少ない順で上位となります。</div>
+      <div id="rankingList" class="ranking-list"></div>
+    </div>
+  </div>
+
 <script>
 (() => {
   "use strict";
@@ -545,6 +684,168 @@
     diagBanner.style.display = "block";
     diagBanner.textContent = "診断エラー: " + msg;
   }
+
+  // ========================================================================
+  // 0. Supabase ランキング設定＆RESTクライアント（未設定時は localStorage フォールバック）
+  //    ※ テーブル作成は supabase/schema.sql を Supabase SQL Editor で実行してください
+  //    ※ anonKey には公開用 anon / publishable キーのみ設定（service_role キーは厳禁）
+  // ========================================================================
+  const SUPABASE_CONFIG = Object.assign(
+    {
+      url: "",     // 例: "https://xxxxxxxxxxxx.supabase.co"
+      anonKey: "", // 例: "eyJhbGciOi..." または "sb_publishable_..."
+      table: "rankings"
+    },
+    (typeof window !== "undefined" && window.__KATANA_SUPABASE__) || {}
+  );
+
+  const Ranking = (() => {
+    const LS_RANK_KEY = "katana_zubuyaki_rankings_v1";
+    const LS_NAME_KEY = "katana_zubuyaki_player_name_v1";
+    const VALID_GRADES = new Set(["最上作", "上々作", "上作", "中作", "失敗作", "刃切れ (失敗)"]);
+
+    function isRemoteEnabled() {
+      const u = String(SUPABASE_CONFIG.url || "").trim();
+      const k = String(SUPABASE_CONFIG.anonKey || "").trim();
+      return /^https?:\/\/.+/i.test(u) && k.length >= 16;
+    }
+
+    function getRestEndpoint() {
+      const base = String(SUPABASE_CONFIG.url || "").trim().replace(/\/+$/, "");
+      const table = encodeURIComponent(SUPABASE_CONFIG.table || "rankings");
+      return `${base}/rest/v1/${table}`;
+    }
+
+    function buildHeaders(extra) {
+      const k = String(SUPABASE_CONFIG.anonKey || "").trim();
+      return Object.assign(
+        {
+          apikey: k,
+          Authorization: `Bearer ${k}`
+        },
+        extra || {}
+      );
+    }
+
+    function loadSavedName() {
+      try { return localStorage.getItem(LS_NAME_KEY) || ""; } catch (_) { return ""; }
+    }
+
+    function saveName(name) {
+      try { localStorage.setItem(LS_NAME_KEY, name); } catch (_) {}
+    }
+
+    function sanitizeName(raw) {
+      return String(raw || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 16);
+    }
+
+    function sortRows(rows) {
+      return rows.slice().sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const sa = Number.isFinite(Number(a.temp_std)) ? Number(a.temp_std) : 999;
+        const sb = Number.isFinite(Number(b.temp_std)) ? Number(b.temp_std) : 999;
+        if (sa !== sb) return sa - sb;
+        return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+      });
+    }
+
+    function readLocalRows() {
+      try {
+        const raw = localStorage.getItem(LS_RANK_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function writeLocalRows(rows) {
+      try { localStorage.setItem(LS_RANK_KEY, JSON.stringify(rows.slice(0, 100))); } catch (_) {}
+    }
+
+    function buildPayload(playerName, ev, waterTemp, carbon) {
+      const name = sanitizeName(playerName);
+      if (!name) throw new Error("刀工名を入力してください（1〜16文字）");
+      const score = Math.max(0, Math.min(100, Math.round(Number(ev.total) || 0)));
+      const grade = VALID_GRADES.has(ev.grade) ? ev.grade : "失敗作";
+      const meanT = Math.max(20, Math.min(1050, Math.round((Number(ev.stats && ev.stats.meanT) || 25) * 10) / 10));
+      const stdT = Math.max(0, Math.min(400, Math.round((Number(ev.stats && ev.stats.stdT) || 0) * 10) / 10));
+      const wTemp = Math.max(5, Math.min(65, Math.round((Number(waterTemp) || 28) * 10) / 10));
+      const carb = Math.max(0.50, Math.min(0.99, Math.round((Number(carbon) || 0.78) * 100) / 100));
+      const sori = Math.max(-30, Math.min(70, Math.round((Number(ev.stats && ev.stats.soriMm) || 0) * 10) / 10));
+      return {
+        player_name: name,
+        score,
+        grade,
+        mean_temp: meanT,
+        temp_std: stdT,
+        water_temp: wTemp,
+        carbon: carb,
+        sori_mm: sori
+      };
+    }
+
+    async function fetchWithTimeout(url, options, timeoutMs) {
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 10000) : null;
+      try {
+        return await fetch(url, ctrl ? Object.assign({}, options, { signal: ctrl.signal }) : options);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    async function fetchTop(limit) {
+      const lim = Math.max(1, Math.min(50, limit || 20));
+      if (!isRemoteEnabled()) {
+        return { source: "local", rows: sortRows(readLocalRows()).slice(0, lim) };
+      }
+      const query = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${lim}`;
+      const res = await fetchWithTimeout(`${getRestEndpoint()}?${query}`, {
+        method: "GET",
+        headers: buildHeaders({ Accept: "application/json" })
+      }, 10000);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`Supabase取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
+      }
+      const rows = await res.json();
+      return { source: "supabase", rows: Array.isArray(rows) ? rows : [] };
+    }
+
+    async function submitScore(playerName, ev, waterTemp, carbon) {
+      const payload = buildPayload(playerName, ev, waterTemp, carbon);
+      saveName(payload.player_name);
+      if (!isRemoteEnabled()) {
+        const row = Object.assign(
+          { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, created_at: new Date().toISOString() },
+          payload
+        );
+        const merged = sortRows(readLocalRows().concat([row]));
+        writeLocalRows(merged);
+        return { source: "local", row };
+      }
+      const res = await fetchWithTimeout(getRestEndpoint(), {
+        method: "POST",
+        headers: buildHeaders({
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Prefer: "return=representation"
+        }),
+        body: JSON.stringify(payload)
+      }, 10000);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`Supabase登録エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
+      }
+      const data = await res.json().catch(() => []);
+      const row = Array.isArray(data) && data.length > 0 ? data[0] : payload;
+      return { source: "supabase", row };
+    }
+
+    return { isRemoteEnabled, loadSavedName, sanitizeName, fetchTop, submitScore };
+  })();
 
   // ========================================================================
   // 1. 共有ジオメトリ定数・曲線関数（メインスレッド ＆ Web Worker 共通）
@@ -4122,7 +4423,19 @@
       drawerBackdrop: document.getElementById("drawerBackdrop"),
       controlDrawer: document.getElementById("controlDrawer"),
       btnToggleDrawer: document.getElementById("btnToggleDrawer"),
-      btnDrawerClose: document.getElementById("btnDrawerClose")
+      btnDrawerClose: document.getElementById("btnDrawerClose"),
+      btnOpenRanking: document.getElementById("btnOpenRanking"),
+      evalRankBox: document.getElementById("evalRankBox"),
+      rankNameInput: document.getElementById("rankNameInput"),
+      btnRankSubmit: document.getElementById("btnRankSubmit"),
+      rankSubmitStatus: document.getElementById("rankSubmitStatus"),
+      btnOpenRankingFromEval: document.getElementById("btnOpenRankingFromEval"),
+      rankingModal: document.getElementById("rankingModal"),
+      rankingSourceBadge: document.getElementById("rankingSourceBadge"),
+      btnRankingRefresh: document.getElementById("btnRankingRefresh"),
+      btnRankingClose: document.getElementById("btnRankingClose"),
+      rankingStatus: document.getElementById("rankingStatus"),
+      rankingList: document.getElementById("rankingList")
     };
 
     const zoomStops = [
@@ -4149,6 +4462,11 @@
       el.btnSection.classList.remove("active");
     }
     let drawerOpen = false;
+    let rankingModalOpen = false;
+    let rankSubmitting = false;
+    let submittedEvalRef = null;
+    let lastSubmittedId = null;
+    el.rankNameInput.value = Ranking.loadSavedName();
     let keyLeftDown = false;
     let keyRightDown = false;
     let keyUpDown = false;
@@ -4398,6 +4716,178 @@
       }
     }
 
+    const GRADE_COLORS = {
+      "最上作": "#fbbf24",
+      "上々作": "#38bdf8",
+      "上作": "#4ade80",
+      "中作": "#fb923c",
+      "失敗作": "#f87171",
+      "刃切れ (失敗)": "#ef4444"
+    };
+
+    function formatRankDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mi = String(d.getMinutes()).padStart(2, "0");
+      return `${mm}/${dd} ${hh}:${mi}`;
+    }
+
+    function syncRankSourceBadge(source) {
+      const isRemote = source === "supabase" || (source === undefined && Ranking.isRemoteEnabled());
+      el.rankingSourceBadge.textContent = isRemote ? "Supabase グローバル" : "ローカル保存（Supabase未設定）";
+      el.rankingSourceBadge.className = isRemote ? "badge ok" : "badge busy";
+    }
+
+    function syncRankFormForEval(ev) {
+      const alreadyDone = ev && submittedEvalRef === ev;
+      el.evalRankBox.style.display = "flex";
+      el.btnRankSubmit.disabled = !!alreadyDone;
+      el.btnRankSubmit.classList.toggle("done", !!alreadyDone);
+      el.btnRankSubmit.textContent = alreadyDone ? "✓ 登録済み" : "🏆 ランキング登録";
+      if (!alreadyDone) {
+        el.rankSubmitStatus.className = "eval-rank-status";
+        el.rankSubmitStatus.textContent = Ranking.isRemoteEnabled()
+          ? "名前を入力するとグローバルランキング（Top 20）へ登録されます。"
+          : "※ Supabase 未設定のため、現在はブラウザ内ローカルランキングに保存されます。";
+      }
+    }
+
+    function renderRankingRows(rows) {
+      el.rankingList.textContent = "";
+      if (!rows || rows.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "ranking-empty";
+        empty.textContent = "まだ記録がありません。火床ゲームで焼き入れを完了して最初の記録を登録しましょう！";
+        el.rankingList.appendChild(empty);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const rowEl = document.createElement("div");
+        let cls = "ranking-row";
+        if (i === 0) cls += " top-1";
+        else if (i === 1) cls += " top-2";
+        else if (i === 2) cls += " top-3";
+        if (lastSubmittedId && r.id === lastSubmittedId) cls += " is-me";
+        rowEl.className = cls;
+
+        const posEl = document.createElement("div");
+        posEl.className = "ranking-pos";
+        posEl.textContent = i === 0 ? "🥇" : (i === 1 ? "🥈" : (i === 2 ? "🥉" : `#${i + 1}`));
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "ranking-name";
+        nameEl.textContent = String(r.player_name || "無銘");
+
+        const scoreWrap = document.createElement("div");
+        scoreWrap.className = "ranking-score-cell";
+        const scEl = document.createElement("span");
+        scEl.className = "ranking-score";
+        scEl.textContent = `${Math.round(Number(r.score) || 0)}点`;
+        const grEl = document.createElement("span");
+        grEl.className = "ranking-grade";
+        const gTxt = String(r.grade || "");
+        grEl.textContent = gTxt;
+        grEl.style.color = GRADE_COLORS[gTxt] || "#cbd5e1";
+        scoreWrap.appendChild(scEl);
+        scoreWrap.appendChild(grEl);
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "ranking-meta";
+        const stdVal = Number.isFinite(Number(r.temp_std)) ? Number(r.temp_std).toFixed(1) : "-";
+        const wVal = Number.isFinite(Number(r.water_temp)) ? Math.round(Number(r.water_temp)) : "-";
+        const cVal = Number.isFinite(Number(r.carbon)) ? Number(r.carbon).toFixed(2) : "-";
+        metaEl.textContent = `ムラ±${stdVal}℃ ・ ${wVal}℃ / ${cVal}%C`;
+
+        const dateEl = document.createElement("div");
+        dateEl.className = "ranking-date";
+        dateEl.textContent = formatRankDate(r.created_at);
+
+        rowEl.appendChild(posEl);
+        rowEl.appendChild(nameEl);
+        rowEl.appendChild(scoreWrap);
+        rowEl.appendChild(metaEl);
+        rowEl.appendChild(dateEl);
+        frag.appendChild(rowEl);
+      }
+      el.rankingList.appendChild(frag);
+    }
+
+    async function refreshRankingList() {
+      syncRankSourceBadge();
+      el.btnRankingRefresh.disabled = true;
+      el.rankingStatus.textContent = "ランキングを読み込み中...";
+      try {
+        const res = await Ranking.fetchTop(20);
+        syncRankSourceBadge(res.source);
+        renderRankingRows(res.rows);
+        el.rankingStatus.textContent = res.source === "supabase"
+          ? `グローバル Top ${res.rows.length}（同点は温度ムラ ±℃ が少ない順）`
+          : `ローカル Top ${res.rows.length}（Supabase URL / anonKey 設定で全員共有へ自動切替）`;
+      } catch (err) {
+        el.rankingStatus.textContent = `読み込み失敗: ${err && err.message ? err.message : String(err)}`;
+      } finally {
+        el.btnRankingRefresh.disabled = false;
+      }
+    }
+
+    function openRankingModal() {
+      setDrawerOpen(false);
+      rankingModalOpen = true;
+      el.rankingModal.classList.add("open");
+      refreshRankingList();
+    }
+
+    function closeRankingModal() {
+      rankingModalOpen = false;
+      el.rankingModal.classList.remove("open");
+    }
+
+    async function handleRankSubmit() {
+      const ev = Physics.state.lastEval;
+      if (!ev || rankSubmitting || submittedEvalRef === ev) return;
+      const name = Ranking.sanitizeName(el.rankNameInput.value);
+      if (!name) {
+        el.rankSubmitStatus.className = "eval-rank-status err";
+        el.rankSubmitStatus.textContent = "刀工名を入力してください（1〜16文字）。";
+        el.rankNameInput.focus();
+        return;
+      }
+      el.rankNameInput.value = name;
+      rankSubmitting = true;
+      el.btnRankSubmit.disabled = true;
+      el.btnRankSubmit.textContent = "登録中...";
+      el.rankSubmitStatus.className = "eval-rank-status";
+      el.rankSubmitStatus.textContent = "ランキングへ送信しています...";
+      try {
+        const res = await Ranking.submitScore(name, ev, Physics.state.waterTemp, Physics.state.carbon);
+        submittedEvalRef = ev;
+        lastSubmittedId = res.row && res.row.id ? res.row.id : null;
+        let rankHint = "";
+        try {
+          const top = await Ranking.fetchTop(20);
+          const idx = lastSubmittedId ? top.rows.findIndex((r) => r.id === lastSubmittedId) : -1;
+          if (idx >= 0) rankHint = `（現在 Top 20 中 ${idx + 1} 位！）`;
+        } catch (_) {}
+        el.btnRankSubmit.classList.add("done");
+        el.btnRankSubmit.textContent = "✓ 登録済み";
+        el.rankSubmitStatus.className = "eval-rank-status ok";
+        el.rankSubmitStatus.textContent = `✓ 「${name}」で登録しました${rankHint}`;
+      } catch (err) {
+        el.btnRankSubmit.disabled = false;
+        el.btnRankSubmit.textContent = "🏆 ランキング登録";
+        el.rankSubmitStatus.className = "eval-rank-status err";
+        el.rankSubmitStatus.textContent = `登録エラー: ${err && err.message ? err.message : String(err)}`;
+      } finally {
+        rankSubmitting = false;
+      }
+    }
+
     function openEvalModal(ev) {
       if (!ev) return;
       el.evalGrade.textContent = ev.grade;
@@ -4410,6 +4900,7 @@
       el.evalHealth.textContent = `${ev.scores.health} / 15`;
       el.evalTempSummary.textContent = `本体平均 ${Math.round(ev.stats.meanT)}℃ / 適温率 ${Math.round(ev.stats.inWinRatio * 100)}% / 切先 ${Math.round(ev.stats.kissakiMeanT)}℃`;
       el.evalTips.textContent = ev.tips.join(" ");
+      syncRankFormForEval(ev);
       el.evalModal.classList.add("open");
       renderEvalTempGraph(ev);
       el.btnShowEval.style.display = "inline-block";
@@ -5095,12 +5586,30 @@
       });
     });
 
+    el.btnOpenRanking.addEventListener("click", openRankingModal);
+    el.btnOpenRankingFromEval.addEventListener("click", openRankingModal);
+    el.btnRankingClose.addEventListener("click", closeRankingModal);
+    el.btnRankingRefresh.addEventListener("click", refreshRankingList);
+    el.rankingModal.addEventListener("click", (e) => {
+      if (e.target === el.rankingModal) closeRankingModal();
+    });
+    el.btnRankSubmit.addEventListener("click", handleRankSubmit);
+    el.rankNameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleRankSubmit();
+      }
+    });
+
     // キーボード操作（火床ゲーム：↑↓←→・WASD で火床移動＆距離調整、Space/Enter で加熱開始・焼き入れ！）
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Escape" && drawerOpen) {
-        setDrawerOpen(false);
-        return;
+      if (e.code === "Escape") {
+        if (rankingModalOpen) { closeRankingModal(); return; }
+        if (el.evalModal.classList.contains("open")) { closeEvalModal(); return; }
+        if (drawerOpen) { setDrawerOpen(false); return; }
       }
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || rankingModalOpen) return;
       if (!Physics.state.gameMode) return;
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
         keyLeftDown = true;
@@ -5115,8 +5624,6 @@
         keyDownDown = true;
         if (Renderer.isForgeStage()) e.preventDefault();
       } else if (e.code === "Space" || e.code === "Enter") {
-        const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
-        if (tag === "INPUT") return;
         if (Physics.state.phase === "FORGE_HEATING") {
           e.preventDefault();
           triggerForgeQuenchAction();
