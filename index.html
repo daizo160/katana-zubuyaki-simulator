@@ -321,6 +321,7 @@
     const kissakiUArr = new Float32Array(NX);
     const nearShinogiArr = new Float32Array(N);
     const muneEdgeBoostArr = new Float32Array(N);
+    const muneCornerArr = new Float32Array(N);
     const isMuneInteriorArr = new Uint8Array(N);
     const isCore2Row = new Uint8Array(NY);
     const isCore3Row = new Uint8Array(NY);
@@ -379,9 +380,14 @@
         isMuneArr[idx] = isMune;
         isKissakiArr[idx] = isKissaki ? 1 : 0;
         hNormArr[idx] = (1.0 - ny) / hiraSpan;
-        nearShinogiArr[idx] = isMune ? 1.80 : (ny < sNorm + 0.048 ? 1.55 : 1.0);
-        muneEdgeBoostArr[idx] = isKissaki ? 0.0 : ((ny < 0.055 && !isMune) ? 0.28 : (ny < 0.042 ? 0.14 : 0.0));
-        isMuneInteriorArr[idx] = (isMune && ny > 0.042) ? 1 : 0;
+        // 庵棟の峰〜左右棟角帯（ny < 0.082）：棟斜面と棟角の2面同時抜熱・角部破膜プロファイル
+        const muneCorner = (!isKissaki && isMune && ny < 0.082)
+          ? (ny < 0.036 ? 1.0 - 0.16 * (ny / 0.036) : 0.84 * Math.pow(clamp(1.0 - (ny - 0.036) / 0.046, 0, 1), 1.35))
+          : 0.0;
+        muneCornerArr[idx] = muneCorner;
+        nearShinogiArr[idx] = isMune ? (1.80 - 0.80 * muneCorner) : (ny < sNorm + 0.048 ? 1.55 : 1.0);
+        muneEdgeBoostArr[idx] = isKissaki ? 0.0 : ((ny < 0.055 && !isMune) ? 0.28 : (muneCorner > 0 ? 0.08 * muneCorner : 0.0));
+        isMuneInteriorArr[idx] = (isMune && ny > 0.078) ? 1 : 0;
       }
     }
 
@@ -453,6 +459,7 @@
     const valleyField = new Float32Array(N);
     const pocketField = new Float32Array(N);
     const tobiyakiField = new Float32Array(N);
+    const muneNoiseCol = new Float32Array(NX);
     const spineY = new Float32Array(NX);
 
     let currentSeed = -1;
@@ -590,6 +597,10 @@
         const xMm = (ix / (NX - 1)) * BLADE_LEN;
         const sNorm = shinogiNormYArr[ix];
         const hiraSpan = Math.max(0.08, 1.0 - sNorm);
+        // 棟角の長手方向蒸気破膜ゆらぎ（単調な直線を避け、自然な濃淡・飛び棟焼きを形成）
+        const mn1 = fbm(xMm * 0.028, 2.3, seed + 419);
+        const mn2 = fbm(xMm * 0.092, 6.1, seed + 523);
+        muneNoiseCol[ix] = clamp(0.18 + 0.88 * clamp((0.68 * mn1 + 0.32 * mn2 - 0.22) / 0.56, 0, 1), 0.14, 1.0);
 
         colLobes.length = 0;
         for (let k = 0; k < lobes.length; k++) {
@@ -756,12 +767,18 @@
       const mExpSkin = 0.0115 * (0.78 + 0.55 * (carbon - 0.50));
       const mExpCore = 0.0115 * (0.78 + 0.55 * (0.60 - 0.50));
       const mExpMid = 0.5 * (mExpSkin + mExpCore);
+      // 水温（サブクール度）連動のCCT遷移勾配・横拡散幅・暗帯幅・棟角破膜強度
+      const cctSlope = clamp((9.0 + 6.8 * (subFactor - 1.0)) - 1.8 * overheat, 3.6, 12.2);
+      const diffScale = clamp(1.0 + 1.35 * (1.0 - subFactor), 0.62, 1.95);
+      const troSigma = clamp(0.12 + 0.06 * (1.0 - subFactor), 0.095, 0.165);
+      const muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm, 0.12, 1.35);
       return {
         heatTemp, waterTemp, carbon, subFactor, austFrac, austCore, overheat, heatNorm,
         heightScale, Tleid, hNucBase, hFilmBase, hDiff: hNucBase - hFilmBase,
         hConvBase, RcritBase, RcritMid, RcritCore, MsSkin, MsMid, MsCore,
         mExpSkin, mExpMid, mExpCore,
         capStart, shinogiBreak, kaeriReach,
+        cctSlope, diffScale, troSigma, muneCornerGain,
         tobiMult: clamp((subFactor - 0.90) * 0.95 + Math.max(0, heatNorm) * 1.15 + 0.12, 0, 1.35),
         valMult: clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm, 0.72, 2.2),
         pktMult: clamp(1.38 - 0.18 * heatNorm, 0.85, 1.8),
@@ -793,7 +810,7 @@
       const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * cctSlope))) * p.austFrac;
       mart[idx] = fM0 * (0.04 + 0.96 * muneKeep);
       if (!isMune) {
-        const dTro = (ratioPure - 0.80) / 0.12;
+        const dTro = (ratioPure - 0.80) / p.troSigma;
         const tro = Math.exp(-dTro * dTro) * (1.0 - fM0) * p.austFrac;
         troostite[idx] = tro;
         const dUts = (ratioPure - 0.52) / 0.145;
@@ -815,12 +832,17 @@
       const muneConv = muneCollapse > 0.01 ? p.hConvBase * (0.42 + 1.05 * muneCollapse) : 0;
       const muneTimeOpen = tSim > 3.4;
       const invNyMax = 1.0 / (NY - 1);
-      const cctSlope = 9.0 - 2.0 * p.overheat;
+      const cctSlope = p.cctSlope;
       const tCap = p.tCap;
-      const sKX = sdt * kAlphaX, sKY = sdt * kAlphaY;
+      const diffScale = p.diffScale;
+      const dWXEff = D_WX * diffScale;
+      const dWYEff = D_WY * (1.0 + 0.55 * (diffScale - 1.0));
+      const sKX = sdt * kAlphaX * diffScale;
+      const sKY = sdt * kAlphaY * (1.0 + 0.45 * (diffScale - 1.0));
       const hFilmBase = p.hFilmBase, hDiff = p.hDiff, hConvBase = p.hConvBase;
       const Tleid = p.Tleid, hScale = p.heightScale, tobiMult = p.tobiMult;
       const valMult = p.valMult, pktMult = p.pktMult, capStart = p.capStart, shBreak = p.shinogiBreak;
+      const muneCornerGain = p.muneCornerGain;
       const austFrac = p.austFrac, RcritBase = p.RcritBase;
 
       let anyLayerActive = false;
@@ -847,12 +869,14 @@
           const isMune = isMuneArr[idx];
           const isKissaki = isKissakiArr[idx];
           const h = hNormArr[idx];
+          const mc = muneCornerArr[idx];
 
           const wL = aW[iL], wR = aW[iR], wU = aW[iU], wD = aW[iD];
-          const lapW = D_WX * (wL + wR - 2 * w) + D_WY * (wU + wD - 2 * w);
+          const lapW = dWXEff * (wL + wR - 2 * w) + dWYEff * (wU + wD - 2 * w);
 
           let cField, vBlock, muneSuppress;
           let kissakiOpen = 0.0;
+          let mcOpen = 0.0;
           if (isKissaki) {
             const tipTurn = kTipTurnCol[ix];
             const kaeriW = kKaeriWCol[ix];
@@ -882,7 +906,16 @@
             const effCap = dynCap * (1.0 - 0.92 * spireAllow);
             cField = rawC * (1.0 - 0.90 * effCap) * hScale + tobiyakiField[idx] * tobiMult;
             vBlock = (valleyField[idx] + effCap * 1.45) * valMult + pocketField[idx] * pktMult;
-            muneSuppress = isMune ? muneBlanket * (2.4 - 2.15 * spireAllow) : 0.0;
+            if (mc > 0) {
+              // 庵棟の角部：エッジ破膜による局所核沸騰励起（長手ゆらぎ付き）
+              const mcLocal = mc * muneNoiseCol[ix] * muneCornerGain;
+              mcOpen = clamp(mcLocal * 1.45, 0, 1.0);
+              const mcDrive = mcLocal * 2.15;
+              if (mcDrive > cField) cField = mcDrive;
+              vBlock *= (1.0 - 0.88 * mcOpen);
+            }
+            const openEff = spireAllow > mcOpen ? spireAllow : mcOpen;
+            muneSuppress = isMune ? muneBlanket * (2.4 - 2.22 * openEff) : 0.0;
           }
 
           let subCoolDrive = 0.20;
@@ -915,10 +948,23 @@
 
           let hEff = hFilmBase + hDiff * (nw * (0.28 + 0.72 * Math.sqrt(nw)));
           if (isMune) {
-            const localOpen = isKissaki ? clamp(kissakiOpen * 1.75, 0, 1) : clamp((clusterField[idx] - 0.24) * 2.4, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0);
+            let localOpen;
+            if (isKissaki) {
+              localOpen = clamp(kissakiOpen * 1.75, 0, 1);
+            } else {
+              const spireOpen = clamp((clusterField[idx] - 0.24) * 2.4, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0);
+              localOpen = spireOpen > mcOpen ? spireOpen : mcOpen;
+            }
             hEff *= (muneCoolFactor + (1.0 - muneCoolFactor) * localOpen);
-            if (muneConv > 0 && (T0 < 490.0 || muneTimeOpen)) {
-              if (muneConv > hEff) hEff = muneConv;
+            // 庵棟の角部2面同時抜熱（棟斜面＋鎬地側のコーナーS/V比増大）
+            if (mc > 0) hEff *= (1.0 + 0.95 * mc);
+            if (muneConv > 0) {
+              if (T0 < 490.0) {
+                if (muneConv > hEff) hEff = muneConv;
+              } else if (muneTimeOpen) {
+                const gentleConv = hConvBase * 0.24;
+                if (gentleConv > hEff) hEff = gentleConv;
+              }
             }
           }
           if (T0 < 380.0) {
@@ -969,7 +1015,7 @@
           let fl = noseFlags[idx];
           if ((fl & 0xF0) !== 0xF0) {
             if (nT0 >= 680.0 && nT1 >= 680.0 && nT2 >= 680.0 && nT3 >= 680.0) {
-              if (!isMune || isKissaki) anyLayerActive = true;
+              if (!isMune || isKissaki || mc > 0.02) anyLayerActive = true;
             } else {
               const hadaMod = 1.0 + 0.18 * (hadaField[idx] - 0.5);
               let depthChanged = false;
@@ -978,7 +1024,7 @@
                 if (nT0 < 480.0) {
                   fl |= 0x10; depthChanged = true;
                   if ((fl & 0x01) && austFrac > 0.02) finishLayer0CCT(idx, ix, isMune, isKissaki, kissakiOpen, hadaMod, p, cctSlope);
-                } else if ((!isMune || isKissaki) && noseT0[idx] < 3.0) {
+                } else if ((!isMune || isKissaki || mc > 0.02) && noseT0[idx] < 3.0) {
                   anyLayerActive = true;
                 }
               }
@@ -1047,7 +1093,7 @@
       const muneCoolFactor = 1.0 - 0.58 * muneBlanket;
       const muneConv = muneCollapse > 0.01 ? p.hConvBase * (0.42 + 1.05 * muneCollapse) : 0;
       const invNyMax = 1.0 / (NY - 1);
-      const cctSlope = 9.0 - 2.0 * p.overheat;
+      const cctSlope = p.cctSlope;
       const tCap = p.tCap;
       const hFilmBase = p.hFilmBase, hDiff = p.hDiff, hConvBase = p.hConvBase;
       const austFrac = p.austFrac, RcritBase = p.RcritBase;
@@ -1065,11 +1111,20 @@
           const T0 = aT0[idx], T1 = aT1[idx], T2 = aT2[idx], T3 = aT3[idx];
           const nw = aW[idx];
           const isMune = isMuneArr[idx];
+          const mc = muneCornerArr[idx];
 
           let hEff = hFilmBase + hDiff * (nw * (0.28 + 0.72 * Math.sqrt(nw)));
           if (isMune) {
             hEff *= muneCoolFactor;
-            if (muneConv > hEff) hEff = muneConv;
+            if (mc > 0) hEff *= (1.0 + 0.95 * mc);
+            if (muneConv > 0) {
+              if (T0 < 490.0) {
+                if (muneConv > hEff) hEff = muneConv;
+              } else {
+                const gentleConv = hConvBase * 0.24;
+                if (gentleConv > hEff) hEff = gentleConv;
+              }
+            }
           }
           if (T0 < 380.0) {
             let lf = (380.0 - T0) * (1 / 280.0); if (lf > 1) lf = 1;
@@ -1438,12 +1493,13 @@
       }
     }
 
-    // 共通ピクセルシェーディング（8層表層 mart + 8層硬化深さ martDepth + CCT暗帯/映り を直接描画）
+    // 共通ピクセルシェーディング（8層表層 mart + 8層硬化深さ martDepth + CCT暗帯/映り ＋ 水温連動匂口・棟焼き）
     function shadePixel(
       data, o, px, py, ny, sNorm, isKissaki, isYokote, xMm,
       fxBase, fyBase, hadaTex, hadaRing, fNoise,
       srcW, srcH, martArr, depthArr, troArr, utsArr, tempSurfArr, wetArr, vaporArr, pulseArr, trapArr,
       isHiRes, visMode, seed, overheat, nieThresh, nieInv, nieGain, boost, utsBoost,
+      coldSharp, warmSoft, tightGain, mistGain, hazeGain,
       shinogiTol, warpXScale, warpYRing, warpYNoise, maxFx, maxFy
     ) {
       let r = 90, g = 96, b = 106;
@@ -1498,24 +1554,26 @@
         const relSh = ny / (sNorm > 0.01 ? sNorm : 0.01);
         const invR = 1.0 - relSh;
         const mirror = 7 + 14 * invR * invR * Math.sqrt(invR > 0 ? invR : 0) + 3 * relSh * relSh * relSh * relSh + (fNoise - 0.5) * 2.4;
-        if (!isKissaki && ny < 0.044) {
-          const muneYaki = M * 34;
-          r = mirror + muneYaki;
-          g = mirror + 2 + muneYaki * 1.02;
-          b = mirror + 6 + muneYaki * 1.08;
-        } else if (M > 0.055) {
-          const mVis = clamp((M - 0.055) / 0.945, 0, 1);
+        if (M > 0.045) {
+          const mVis = clamp((M - 0.045) / 0.955, 0, 1);
           const microM = clamp(mVis + (hadaTex - 0.5) * 0.14 * (4.0 * mVis * (1.0 - mVis)), 0, 1);
           const coreBand = 4.0 * microM * (1.0 - microM);
-          const tightCore = coreBand * coreBand * (0.86 + 0.28 * hadaTex);
+          const cb2 = coreBand * coreBand;
+          const coreShape = warmSoft > 0.01
+            ? (cb2 * (1.0 - warmSoft) + coreBand * Math.sqrt(coreBand) * warmSoft)
+            : (coldSharp > 0.01 ? cb2 * (1.0 - 0.65 * coldSharp + 0.65 * coldSharp * coreBand) : cb2);
+          const tightCore = coreShape * (0.86 + 0.28 * hadaTex);
           const delicateMist = coreBand * (1.0 - microM) * (0.82 + 0.28 * hadaTex);
+          const wideHaze = hazeGain > 0.1 ? (Math.sqrt(coreBand) * (0.48 + 0.52 * (1.0 - microM)) * (0.78 + 0.40 * hadaTex) * hazeGain) : 0;
           let nieSpark = 0;
           if (coreBand > 0.18) {
             const nNoise = fastHash(px, py, seed + 503);
             if (nNoise > nieThresh) nieSpark = (nNoise - nieThresh) * nieInv * nieGain * (0.35 + 0.85 * coreBand);
           }
-          const yakibaSh = (isKissaki ? 138 : 118) + (hadaTex - 0.5) * 12;
-          const nioiLum = (tightCore * 56 + delicateMist * 18) * boost + nieSpark * boost;
+          const isMuneCornerPx = !isKissaki && ny < 0.078;
+          const yakibaSh = (isKissaki ? 138 : (isMuneCornerPx ? 114 : 118)) + (hadaTex - 0.5) * 14;
+          const muneScale = isMuneCornerPx ? 0.88 : 1.0;
+          const nioiLum = ((tightCore * tightGain + delicateMist * mistGain + wideHaze) * boost + nieSpark * boost) * muneScale;
           const lum = mirror * (1.0 - microM) + yakibaSh * microM + nioiLum;
           r = lum - 2;
           g = lum + 1;
@@ -1536,7 +1594,7 @@
         const polishStreak = Math.sin(ny * 460.0 + xMm * 0.45) * 2.2 + (fNoise - 0.5) * (isHiRes ? 8.5 : 5.0);
         const jiNie = (isHiRes && M < 0.25 && fNoise > 0.966) ? (fNoise - 0.966) * 320.0 : 0;
 
-        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 - tro * 21.0 + polishStreak + jiNie;
+        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 - tro * (21.0 - 4.0 * warmSoft) + polishStreak + jiNie;
         const darkPocket = trap * 0.78 < 1.0 ? trap * 0.78 : 1.0;
 
         const depthFactor = clamp(D * 1.15, 0, 1);
@@ -1545,8 +1603,13 @@
 
         const microM = clamp(M + (hadaTex - 0.5) * 0.14 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.05 * (4.0 * M * (1.0 - M)), 0, 1);
         const coreBand = 4.0 * microM * (1.0 - microM);
-        const tightCore = coreBand * coreBand * (0.86 + 0.28 * hadaTex);
+        const cb2 = coreBand * coreBand;
+        const coreShape = warmSoft > 0.01
+          ? (cb2 * (1.0 - warmSoft) + coreBand * Math.sqrt(coreBand) * warmSoft)
+          : (coldSharp > 0.01 ? cb2 * (1.0 - 0.65 * coldSharp + 0.65 * coldSharp * coreBand) : cb2);
+        const tightCore = coreShape * (0.86 + 0.28 * hadaTex);
         const delicateMist = coreBand * (1.0 - microM) * (0.85 + 0.30 * hadaTex);
+        const wideHaze = hazeGain > 0.1 ? (Math.sqrt(coreBand) * (0.48 + 0.52 * (1.0 - microM)) * (0.78 + 0.40 * hadaTex) * hazeGain) : 0;
         const innerPetal = microM * clamp(pulse * 0.62, 0, 1.0) * (1.10 - 0.42 * depthFactor) * (0.78 + 0.42 * hadaTex);
         const cloudLayer = clamp(pulse * 0.32 * (0.18 + 0.82 * coreBand), 0, 0.72);
 
@@ -1558,14 +1621,14 @@
             nieSpark = (nNoise - nieThresh) * nieInv * nieGain * (0.35 + 0.85 * nieZone);
           }
         }
-        const sunagashi = (coreBand > 0.22 && hadaTex > 0.63) ? (hadaTex - 0.63) * 48 * tightCore : 0;
+        const sunagashi = (coreBand > 0.22 && hadaTex > 0.63) ? (hadaTex - 0.63) * (48 * (1.0 - 0.45 * warmSoft)) * tightCore : 0;
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
         const utsLum = utsVeil * 36.0 * utsBoost;
 
         const effM = clamp(microM * (1.0 - 0.30 * darkPocket), 0, 1);
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
-        const nioiLum = (tightCore * 54 + delicateMist * 18 + cloudLayer * 24 + innerPetal * 24 + sunagashi) * boost + nieSpark * boost;
+        const nioiLum = (tightCore * tightGain + delicateMist * mistGain + wideHaze + cloudLayer * 24 + innerPetal * 24 + sunagashi) * boost + nieSpark * boost;
         lum += nioiLum + utsLum;
 
         if (isYokote) lum += 16;
@@ -1600,16 +1663,23 @@
       data[o + 3] = 255;
     }
 
-    function renderRows(data, yStart, yEnd, src, isHiRes, visMode, seed, heatTemp) {
+    function renderRows(data, yStart, yEnd, src, isHiRes, visMode, seed, heatTemp, waterTemp) {
       if (visMode !== "vapor") ensureHadaCache(seed, src);
       const srcW = src.NX, srcH = src.NY;
       const martArr = src.mart, depthArr = src.martDepth, troArr = src.troostite, utsArr = src.utsuri;
       const tempSurfArr = src.tempSurf, wetArr = src.wet, vaporArr = src.vapor;
       const pulseArr = src.frontPulse, trapArr = src.vaporTrap;
       const overheat = clamp((heatTemp - 825.0) / 75.0, 0, 1);
-      const nieThresh = 0.892 - 0.055 * overheat;
+      const wTemp = (waterTemp === undefined || waterTemp === null) ? 28.0 : waterTemp;
+      const subFactorOpt = clamp(100.0 - wTemp, 25.0, 95.0) / 72.0;
+      const coldSharp = clamp((subFactorOpt - 1.0) / 0.32, 0, 1);
+      const warmSoft = clamp((1.0 - subFactorOpt) / 0.52, 0, 1);
+      const tightGain = 54.0 * (1.0 + 0.16 * coldSharp - 0.68 * warmSoft);
+      const mistGain = 18.0 * (1.0 - 0.38 * coldSharp + 1.05 * warmSoft);
+      const hazeGain = 28.0 * warmSoft;
+      const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.032 * warmSoft, 0.78, 0.96);
       const nieInv = 1.0 / (1.0 - nieThresh);
-      const nieGain = (isHiRes ? 68 : 46) * (1.0 + 0.65 * overheat);
+      const nieGain = (isHiRes ? 68 : 46) * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp - 0.48 * warmSoft);
       const boost = 1.26;
       const utsBoost = 1.55;
       const shinogiTol = isHiRes ? 0.0032 : 0.0075;
@@ -1634,6 +1704,7 @@
             hadaTexCache[ci] * inv255, hadaRingCache[ci] * inv127, fineNoiseCache[ci] * inv255,
             srcW, srcH, martArr, depthArr, troArr, utsArr, tempSurfArr, wetArr, vaporArr, pulseArr, trapArr,
             isHiRes, visMode, seed, overheat, nieThresh, nieInv, nieGain, boost, utsBoost,
+            coldSharp, warmSoft, tightGain, mistGain, hazeGain,
             shinogiTol, warpXScale, warpYRing, warpYNoise, maxFx, maxFy
           );
         }
@@ -1641,16 +1712,23 @@
     }
 
     // 拡大時専用：視野範囲 [u0, u1] だけをネイティブ Retina 1:1 解像度で直接レンダリング（引き伸ばしボケ完全ゼロ）
-    function renderTile(data, tileW, tileH, u0, u1, src, visMode, seed, heatTemp) {
+    function renderTile(data, tileW, tileH, u0, u1, src, visMode, seed, heatTemp, waterTemp) {
       ensureTileCols(tileW);
       const srcW = src.NX, srcH = src.NY;
       const martArr = src.mart, depthArr = src.martDepth, troArr = src.troostite, utsArr = src.utsuri;
       const tempSurfArr = src.tempSurf, wetArr = src.wet, vaporArr = src.vapor;
       const pulseArr = src.frontPulse, trapArr = src.vaporTrap, hadaField = src.hadaField;
       const overheat = clamp((heatTemp - 825.0) / 75.0, 0, 1);
-      const nieThresh = 0.892 - 0.055 * overheat;
+      const wTemp = (waterTemp === undefined || waterTemp === null) ? 28.0 : waterTemp;
+      const subFactorOpt = clamp(100.0 - wTemp, 25.0, 95.0) / 72.0;
+      const coldSharp = clamp((subFactorOpt - 1.0) / 0.32, 0, 1);
+      const warmSoft = clamp((1.0 - subFactorOpt) / 0.52, 0, 1);
+      const tightGain = 54.0 * (1.0 + 0.16 * coldSharp - 0.68 * warmSoft);
+      const mistGain = 18.0 * (1.0 - 0.38 * coldSharp + 1.05 * warmSoft);
+      const hazeGain = 28.0 * warmSoft;
+      const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.032 * warmSoft, 0.78, 0.96);
       const nieInv = 1.0 / (1.0 - nieThresh);
-      const nieGain = 72 * (1.0 + 0.65 * overheat);
+      const nieGain = 72 * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp - 0.48 * warmSoft);
       const boost = 1.26;
       const utsBoost = 1.55;
       const shinogiTol = 0.0024;
@@ -1699,6 +1777,7 @@
             fxBase, fyBase, hadaTex, hadaRing, fNoise,
             srcW, srcH, martArr, depthArr, troArr, utsArr, tempSurfArr, wetArr, vaporArr, pulseArr, trapArr,
             true, visMode, seed, overheat, nieThresh, nieInv, nieGain, boost, utsBoost,
+            coldSharp, warmSoft, tightGain, mistGain, hazeGain,
             shinogiTol, warpXScale, warpYRing, warpYNoise, maxFx, maxFy
           );
         }
@@ -1954,7 +2033,7 @@
       cancelHiRes();
       clearTile();
       const src = usePreview ? Physics.previewKernel : Physics.fullKernel;
-      stdKernel.renderRows(stdImg.data, 0, STD_H, src, false, visMode, Physics.state.seed, Physics.state.heatTemp);
+      stdKernel.renderRows(stdImg.data, 0, STD_H, src, false, visMode, Physics.state.seed, Physics.state.heatTemp, Physics.state.waterTemp);
       stdCtx.putImageData(stdImg, 0, 0);
       activeCanvas = stdCanvas;
     }
@@ -1998,13 +2077,14 @@
       const src = Physics.fullKernel;
       const seed = Physics.state.seed;
       const heatTemp = Physics.state.heatTemp;
+      const waterTemp = Physics.state.waterTemp;
 
       function chunk() {
         if (myGen !== hiResGen) return;
         const t0 = performance.now();
         while (curY < HI_H && performance.now() - t0 < 12.0) {
           const nextY = Math.min(HI_H, curY + 12);
-          hiKernel.renderRows(hiResImg.data, curY, nextY, src, true, visMode, seed, heatTemp);
+          hiKernel.renderRows(hiResImg.data, curY, nextY, src, true, visMode, seed, heatTemp, waterTemp);
           curY = nextY;
         }
         if (onProgress) onProgress(Math.round((curY / HI_H) * 100));
@@ -2717,7 +2797,7 @@
           if (msg.cmd === "runPreview") {
             const diag = prev.runFullBatch(msg.seed, msg.heatTemp, msg.waterTemp, msg.carbon);
             const rgba = new Uint8ClampedArray(1400 * 160 * 4);
-            stdOpt.renderRows(rgba, 0, 160, prev, false, msg.visMode, msg.seed, msg.heatTemp);
+            stdOpt.renderRows(rgba, 0, 160, prev, false, msg.visMode, msg.seed, msg.heatTemp, msg.waterTemp);
             const spineC = new Float32Array(prev.spineY);
             self.postMessage(
               { type: "previewDone", gen: msg.gen, diag, rgba, spineY: spineC },
@@ -2736,6 +2816,7 @@
       const hiOpt = createFastOpticsKernel(4096, 512);
       let lastSeed = -1;
       let lastHeat = 810;
+      let lastWater = 28;
 
       self.onmessage = function(ev) {
         const msg = ev.data;
@@ -2744,13 +2825,14 @@
             const gen = msg.gen;
             lastSeed = msg.seed;
             lastHeat = msg.heatTemp;
+            lastWater = msg.waterTemp;
             const diag = full.runFullBatch(msg.seed, msg.heatTemp, msg.waterTemp, msg.carbon, (pct) => {
               self.postMessage({ type: "progress", gen, pct: Math.min(70, Math.round(pct * 0.72)) });
             });
             self.postMessage({ type: "progress", gen, pct: 76 });
 
             const rgba = new Uint8ClampedArray(4096 * 512 * 4);
-            hiOpt.renderRows(rgba, 0, 512, full, true, msg.visMode, msg.seed, msg.heatTemp);
+            hiOpt.renderRows(rgba, 0, 512, full, true, msg.visMode, msg.seed, msg.heatTemp, msg.waterTemp);
 
             const tempC = new Float32Array(full.temp);
             const tempSurfC = new Float32Array(full.tempSurf);
@@ -2794,13 +2876,14 @@
               full.hadaField.set(msg.fields.hadaField);
               lastSeed = msg.seed;
               lastHeat = msg.heatTemp;
+              if (msg.waterTemp !== undefined) lastWater = msg.waterTemp;
             }
             const rgba = new Uint8ClampedArray(4096 * 512 * 4);
-            hiOpt.renderRows(rgba, 0, 512, full, true, msg.visMode, lastSeed, lastHeat);
+            hiOpt.renderRows(rgba, 0, 512, full, true, msg.visMode, lastSeed, lastHeat, lastWater);
             self.postMessage({ type: "hiResDone", gen, rgba }, [rgba.buffer]);
           } else if (msg.cmd === "renderTile") {
             const rgba = new Uint8ClampedArray(msg.tileW * msg.tileH * 4);
-            hiOpt.renderTile(rgba, msg.tileW, msg.tileH, msg.u0, msg.u1, full, msg.visMode, lastSeed, lastHeat);
+            hiOpt.renderTile(rgba, msg.tileW, msg.tileH, msg.u0, msg.u1, full, msg.visMode, lastSeed, lastHeat, lastWater);
             self.postMessage({
               type: "tileDone", gen: msg.gen, tileGen: msg.tileGen,
               tileW: msg.tileW, tileH: msg.tileH, u0: msg.u0, u1: msg.u1, rgba
@@ -2930,7 +3013,8 @@
           gen: myGen,
           visMode: Optics.getVisMode(),
           seed: st.seed,
-          heatTemp: st.heatTemp
+          heatTemp: st.heatTemp,
+          waterTemp: st.waterTemp
         };
         if (syncFieldsToWorker) {
           payload.fields = {
