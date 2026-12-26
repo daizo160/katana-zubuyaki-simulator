@@ -308,7 +308,7 @@
         <span class="sweet">▲ 朱赤〜柿色：重花丁子 適温</span>
         <span>黄橙：過熱</span>
       </div>
-      <div class="forge-guide-hint">火床(40cm)を左右ドラッグ / ←→キーで往復し、元〜切先を均一な朱〜柿色に揃えて入水！</div>
+      <div class="forge-guide-hint">火床(40cm)を上下左右ドラッグ / ↑↓←→キーで操作（下げると弱火・休め）。元〜切先を均一な朱〜柿色に揃えて入水！</div>
     </div>
     <div id="evalModal" class="eval-modal">
       <div class="eval-card">
@@ -949,13 +949,17 @@
     const ixCore0 = Math.floor(NX * 0.20);
     const ixCore1 = Math.floor(NX * 0.80);
 
-    // 火床（幅 40cm = 400mm）によるリアルタイム部分加熱 PDE（8層陰解法 Thomas 法＋放射/対流放冷＋長手/幅熱伝導）
-    function stepForgeHeating(dt, forgeCenterMm, forgeWidthMm) {
+    // 火床（幅 40cm = 400mm）によるリアルタイム部分加熱 PDE（左右位置＋上下距離による火力調整対応）
+    function stepForgeHeating(dt, forgeCenterMm, forgeWidthMm, forgeDistNorm) {
       const subSteps = Math.max(1, Math.ceil(dt / 0.018));
       const sdt = clamp(dt / subSteps, 0.001, 0.02);
+      const dNorm = clamp(forgeDistNorm === undefined ? 0.35 : forgeDistNorm, 0.0, 1.0);
+      // 距離に応じた火力倍率（0.0=至近強火 1.40x / 0.35=標準中火 ~1.04x / 0.70=弱火 ~0.55x / 1.0=遠火休め 0.05x）
+      const distPower = 0.05 + 1.35 * (1.0 - dNorm) * (1.0 + 0.35 * dNorm);
       const halfW = forgeWidthMm * 0.5;
       const flatR = halfW * 0.78;
-      const outerR = halfW * 1.10;
+      // 遠火になるほど輻射熱が少しふわっと広がる
+      const outerR = halfW * (1.06 + 0.16 * dNorm);
       const invFade = 1.0 / Math.max(1.0, outerR - flatR);
       for (let ix = 0; ix < NX; ix++) {
         const dx = Math.abs(xMmArr[ix] - forgeCenterMm);
@@ -974,11 +978,14 @@
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
       const EPS_SIGMA = 1.08e-8; // 炉前環境の穏やかな放射放冷（810℃で約 -3.2 ℃/s、見極めやすくムラは残る）
-      const H_FORGE = 1040.0;
+      const H_FORGE = 1040.0 * distPower;
       const H_AIR = 6.8;
       const sKXf = sdt * 1.85 * gridScaleX;
       const sKYf = sdt * 12.5 * gridScaleY;
       const invNyMax = 1.0 / (NY - 1);
+      // 至近では刃先側がわずかに先行、遠火では完全に均一な包み込み輻射
+      const nearBiasAmp = 0.08 * Math.pow(clamp(1.0 - dNorm * 1.45, 0.0, 1.0), 1.3);
+      const yBiasBase = 1.0 - 0.5 * nearBiasAmp;
 
       for (let s = 0; s < subSteps; s++) {
         const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
@@ -990,8 +997,7 @@
           const rowUp = (iy > 0 ? iy - 1 : 0) * NX;
           const rowDn = (iy < NY - 1 ? iy + 1 : NY - 1) * NX;
           const ny = iy * invNyMax;
-          // 炭火から少し離した遠赤外線包み込み加熱（刃先側がほんのわずかに先行しつつ棟まで均一に赤まる）
-          const yBias = 0.99 + 0.02 * ny;
+          const yBias = yBiasBase + nearBiasAmp * ny;
 
           for (let ix = 0; ix < NX; ix++) {
             const idx = row + ix;
@@ -2525,6 +2531,7 @@
       phaseTime: 0,
       simTime: 0,
       forgeCenterMm: 350.0,
+      forgeDistNorm: 0.35, // 0.0=至近(強火) ～ 1.0=遠火(休め・徐冷)
       forgeHeatTime: 0.0,
       effHeatForOptics: 810.0,
       lastEval: null,
@@ -2567,6 +2574,10 @@
 
     function setForgeCenter(mm) {
       state.forgeCenterMm = clamp(mm, -160.0, 860.0);
+    }
+
+    function setForgeDist(d) {
+      state.forgeDistNorm = clamp(d, 0.0, 1.0);
     }
 
     function getOpticsHeatTemp() {
@@ -2626,7 +2637,7 @@
     // 火床ゲーム：リアルタイム部分加熱ステップ
     function stepForgeHeating(dt) {
       state.forgeHeatTime += dt;
-      fullKernel.stepForgeHeating(dt, state.forgeCenterMm, Geometry.FORGE_WIDTH_MM);
+      fullKernel.stepForgeHeating(dt, state.forgeCenterMm, Geometry.FORGE_WIDTH_MM, state.forgeDistNorm);
     }
 
     // 火床ゲーム：現在の部分加熱ムラをそのまま入水へ引き継ぎ
@@ -2740,7 +2751,7 @@
       get secTemp() { return fullKernel.secTemp; },
       get secMart() { return fullKernel.secMart; },
       get initHeatCol() { return fullKernel.initHeatCol; },
-      state, getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter,
+      state, getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
       resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
       runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
@@ -2961,6 +2972,9 @@
     let lastPxPerMm = 1.0;
     let lastOriginX = 450.0;
     let lastCxWorld = 250.0;
+    let lastForgeMinY = 210.0;
+    let lastForgeMaxY = 390.0;
+    let lastForgeBedY = 270.0;
     let forgeAnimTime = 0.0;
 
     // 火床（40cm）用の軽量火の粉・炎パーティクルプール
@@ -3006,34 +3020,36 @@
       }
     }
 
-    function spawnEmber(cx, bedY, halfW, isHeating) {
+    function spawnEmber(cx, bedY, halfW, isHeating, intensity) {
       const i = (embCursor++) % MAX_EMBERS;
       embActive[i] = 1;
       const spread = (Math.random() * 2 - 1) * halfW * 0.94;
       embX[i] = cx + spread;
       embY[i] = bedY + 4 + Math.random() * 10;
-      embVx[i] = (Math.random() - 0.5) * (isHeating ? 26 : 12);
-      embVy[i] = -(isHeating ? (52 + Math.random() * 88) : (22 + Math.random() * 38));
-      const ml = isHeating ? (0.45 + Math.random() * 0.85) : (0.35 + Math.random() * 0.55);
+      embVx[i] = (Math.random() - 0.5) * (isHeating ? (14 + 16 * intensity) : 10);
+      embVy[i] = -(isHeating ? (28 + (30 + Math.random() * 75) * intensity) : (20 + Math.random() * 32));
+      const ml = isHeating ? (0.42 + Math.random() * 0.78) : (0.35 + Math.random() * 0.55);
       embLife[i] = ml;
       embMaxLife[i] = ml;
-      embSize[i] = isHeating ? (1.3 + Math.random() * 2.4) : (1.0 + Math.random() * 1.4);
+      embSize[i] = isHeating ? (1.1 + Math.random() * (1.2 + 1.4 * intensity)) : (1.0 + Math.random() * 1.4);
     }
 
-    function drawForgeBed(dt, cx, bedY, widthPx, isHeating) {
+    function drawForgeBed(dt, cx, bedY, widthPx, isHeating, distNorm, swordBottomY) {
       forgeAnimTime += Math.max(0.008, dt);
       const halfW = widthPx * 0.5;
       const leftX = cx - halfW;
       const rightX = cx + halfW;
       const bedH = 44;
+      const proximity = 1.0 - distNorm; // 1.0=至近(強火), 0.0=最遠(休め)
+      const heatGlowScale = isHeating ? (0.35 + 0.75 * proximity) : 0.45;
 
-      // 1. 炭火の輻射グロー（刀身の下側から立ち上がる熱気）
+      // 1. 炭火の輻射グロー（距離に応じて強弱＆広がりが変化）
       ctx.save();
-      const glowR = Math.max(widthPx * 0.72, 130);
-      const glow = ctx.createRadialGradient(cx, bedY + 6, widthPx * 0.08, cx, bedY - 22, glowR);
+      const glowR = Math.max(widthPx * (0.68 + 0.18 * distNorm), 130);
+      const glow = ctx.createRadialGradient(cx, bedY + 6, widthPx * 0.08, cx, bedY - 18, glowR);
       if (isHeating) {
-        glow.addColorStop(0, "rgba(255, 118, 24, 0.36)");
-        glow.addColorStop(0.42, "rgba(220, 56, 12, 0.16)");
+        glow.addColorStop(0, `rgba(255, 118, 24, ${(0.18 + 0.24 * proximity).toFixed(2)})`);
+        glow.addColorStop(0.45, `rgba(220, 56, 12, ${(0.08 + 0.11 * proximity).toFixed(2)})`);
         glow.addColorStop(1, "rgba(20, 8, 4, 0)");
       } else {
         glow.addColorStop(0, "rgba(215, 76, 18, 0.20)");
@@ -3043,21 +3059,24 @@
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // 2. 40cm 加熱範囲の左右ガイドライン（刀身へ軽く示す破線）
-      ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.34)" : "rgba(251, 146, 60, 0.20)";
+      // 2. 40cm 加熱範囲の左右ガイドライン（刀身下端から火床まで距離を視覚化）
+      const guideTopY = Math.min(bedY - 24, swordBottomY - 6);
+      ctx.strokeStyle = isHeating
+        ? `rgba(251, 146, 60, ${(0.14 + 0.26 * proximity).toFixed(2)})`
+        : "rgba(251, 146, 60, 0.20)";
       ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(leftX, bedY - 98);
+      ctx.moveTo(leftX, guideTopY);
       ctx.lineTo(leftX, bedY);
-      ctx.moveTo(rightX, bedY - 98);
+      ctx.moveTo(rightX, guideTopY);
       ctx.lineTo(rightX, bedY);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 3. ゆらめく炎の舌（ほどよい距離から刀身全体へ輻射熱を届ける炭火）
+      // 3. ゆらめく炎の舌（近づけるほど力強く、遠ざけるほど穏やか）
       const flameN = 15;
-      const flameBaseH = isHeating ? 26 : 12;
+      const flameBaseH = isHeating ? (14 + 20 * proximity) : 12;
       for (let f = 0; f < flameN; f++) {
         const u = (f + 0.5) / flameN;
         const fx = leftX + u * widthPx;
@@ -3066,8 +3085,8 @@
         const fh = flameBaseH * (0.45 + 0.65 * edgeFade) * wave;
         const fw = (widthPx / flameN) * 0.92;
         const fg = ctx.createRadialGradient(fx, bedY + 2, 1, fx, bedY - fh * 0.35, Math.max(8, fh));
-        fg.addColorStop(0, isHeating ? "rgba(255, 224, 128, 0.72)" : "rgba(255, 160, 72, 0.35)");
-        fg.addColorStop(0.45, isHeating ? "rgba(255, 108, 22, 0.44)" : "rgba(220, 68, 16, 0.20)");
+        fg.addColorStop(0, isHeating ? `rgba(255, 224, 128, ${(0.36 + 0.40 * proximity).toFixed(2)})` : "rgba(255, 160, 72, 0.35)");
+        fg.addColorStop(0.45, isHeating ? `rgba(255, 108, 22, ${(0.22 + 0.26 * proximity).toFixed(2)})` : "rgba(220, 68, 16, 0.20)");
         fg.addColorStop(1, "rgba(180, 30, 0, 0)");
         ctx.fillStyle = fg;
         ctx.beginPath();
@@ -3103,7 +3122,7 @@
         const cxC = leftX + u * widthPx;
         const cyC = ry + 11 + ((c * 17) % 13);
         const pulse = 0.5 + 0.5 * Math.sin(forgeAnimTime * (3.2 + (c % 4)) + c * 1.7);
-        const bright = isHeating ? (0.65 + 0.35 * pulse) : (0.32 + 0.20 * pulse);
+        const bright = isHeating ? ((0.48 + 0.24 * proximity) + 0.28 * pulse) : (0.32 + 0.20 * pulse);
         const cw = (widthPx / nCoals) * 0.92;
         const ch = 7 + (c % 3) * 2.5;
         ctx.fillStyle = `rgb(${Math.round(130 + 125 * bright)},${Math.round(28 + 135 * bright * bright)},${Math.round(8 + 48 * bright * bright * bright)})`;
@@ -3113,8 +3132,8 @@
       }
 
       // 5. 火の粉パーティクル更新＆描画
-      const spawnCnt = isHeating ? 4 : 1;
-      for (let k = 0; k < spawnCnt; k++) spawnEmber(cx, bedY, halfW, isHeating);
+      const spawnCnt = isHeating ? Math.max(1, Math.round(1 + 3.5 * heatGlowScale)) : 1;
+      for (let k = 0; k < spawnCnt; k++) spawnEmber(cx, bedY, halfW, isHeating, heatGlowScale);
       for (let i = 0; i < MAX_EMBERS; i++) {
         if (!embActive[i]) continue;
         embLife[i] -= dt;
@@ -3131,22 +3150,33 @@
         ctx.fill();
       }
 
-      // 6. 下部の操作ハンドル＆40cm幅表示
-      const pillY = ry + rh + 12;
-      const pillW = Math.min(230, Math.max(150, widthPx * 0.65));
-      ctx.fillStyle = isHeating ? "rgba(234, 88, 12, 0.24)" : "rgba(30, 41, 59, 0.86)";
-      ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.72)" : "rgba(148, 163, 184, 0.45)";
+      // 6. 下部の操作ハンドル＆火加減ラベル（温度数値ゼロ）
+      let fireLabel = "中火";
+      if (distNorm < 0.20) fireLabel = "強火・近";
+      else if (distNorm < 0.58) fireLabel = "中火";
+      else if (distNorm < 0.86) fireLabel = "弱火・遠";
+      else fireLabel = "休め・徐冷";
+
+      const pillY = ry + rh + 10;
+      const pillW = Math.min(260, Math.max(185, widthPx * 0.72));
+      const isRest = distNorm >= 0.86;
+      ctx.fillStyle = isHeating
+        ? (isRest ? "rgba(30, 58, 95, 0.72)" : "rgba(234, 88, 12, 0.26)")
+        : "rgba(30, 41, 59, 0.86)";
+      ctx.strokeStyle = isHeating
+        ? (isRest ? "rgba(125, 211, 252, 0.65)" : "rgba(251, 146, 60, 0.72)")
+        : "rgba(148, 163, 184, 0.45)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.roundRect(cx - pillW * 0.5, pillY, pillW, 24, 12);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = isHeating ? "#ffedd5" : "#e2e8f0";
+      ctx.fillStyle = isHeating ? (isRest ? "#bae6fd" : "#ffedd5") : "#e2e8f0";
       ctx.font = `700 12px ${FONT_STACK}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("◀  火床 40cm（左右ドラッグ）  ▶", cx, pillY + 12.5);
+      ctx.fillText(`↕ ◀ 火床 40cm（${fireLabel}） ▶`, cx, pillY + 12.5);
       ctx.restore();
     }
 
@@ -3170,7 +3200,7 @@
     }
 
     function getSwordYCenter() {
-      if (isForgeStage()) return viewH * 0.44;
+      if (isForgeStage()) return viewH * 0.38;
       const yAir = viewH * 0.27;
       const yWater = viewH * 0.76;
       const ph = Physics.state.phase;
@@ -3307,12 +3337,26 @@
       lastOriginX = originX;
       lastCxWorld = cxWorld;
 
-      // 火床ゲーム中：刀身の下側にほどよい距離をとって幅 40cm (400mm) の炭火火床を描画
+      // 火床ゲーム中：刀身の下側に上下・左右可動な幅 40cm (400mm) の炭火火床を描画
       if (inForge) {
         const forgeCenterX = originX + (Physics.state.forgeCenterMm - cxWorld) * pxPerMm;
         const forgeWidthPx = Geometry.FORGE_WIDTH_MM * pxPerMm;
-        const forgeBedY = Math.min(viewH - 86, swordY + Math.max(36, W0_MM * 0.95 * pxPerMm) + 28);
-        drawForgeBed(dt, forgeCenterX, forgeBedY, forgeWidthPx, Physics.state.phase === "FORGE_HEATING");
+        const swordBottomY = originY + W0_MM * pxPerMm;
+        const minY = swordBottomY + 14;
+        const maxY = Math.max(minY + 52, viewH - 82);
+        const forgeBedY = minY + (maxY - minY) * Physics.state.forgeDistNorm;
+        lastForgeMinY = minY;
+        lastForgeMaxY = maxY;
+        lastForgeBedY = forgeBedY;
+        drawForgeBed(
+          dt,
+          forgeCenterX,
+          forgeBedY,
+          forgeWidthPx,
+          Physics.state.phase === "FORGE_HEATING",
+          Physics.state.forgeDistNorm,
+          swordBottomY
+        );
       }
 
       // 局所接線傾き（反り曲線に厳密直交する法線ベクトル算出用）
@@ -3679,6 +3723,8 @@
       isDirty: () => sceneDirty,
       isForgeStage,
       screenXToBladeMm: (sx) => lastCxWorld + (sx - lastOriginX) / Math.max(0.05, lastPxPerMm),
+      screenYToForgeDist: (sy) => clamp((sy - 22 - lastForgeMinY) / Math.max(1, lastForgeMaxY - lastForgeMinY), 0, 1),
+      getForgeVerticalMetrics: () => ({ minY: lastForgeMinY, maxY: lastForgeMaxY, bedY: lastForgeBedY }),
       getPxPerMm: () => lastPxPerMm,
       hasActiveBubbles: () => activeBubbleCount > 0,
       getSubmergedRatio: () => lastSubmergedRatio,
@@ -3762,6 +3808,8 @@
     let userWantsSection = true;
     let keyLeftDown = false;
     let keyRightDown = false;
+    let keyUpDown = false;
+    let keyDownDown = false;
 
     let previewWorkerBusy = false;
     let pendingPreviewJob = null;
@@ -4519,6 +4567,7 @@
       Renderer.setZoom(1.0);
       updateZoomLabel();
       Physics.setForgeCenter(350.0);
+      Physics.setForgeDist(0.35);
       Physics.state.phase = "FORGE_HEATING";
       Physics.state.phaseTime = 0;
       el.resBadge.textContent = "r4.28 火床加熱中 (40cm)";
@@ -4548,7 +4597,10 @@
       resetOverlayVisModeToDefault();
       Renderer.setZoom(1.0);
       updateZoomLabel();
-      if (isGame) Physics.setForgeCenter(350.0);
+      if (isGame) {
+        Physics.setForgeCenter(350.0);
+        Physics.setForgeDist(0.35);
+      }
       Optics.renderStandardSync(false);
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
       Renderer.markDirty();
@@ -4594,6 +4646,7 @@
         Renderer.setZoom(1.0);
         updateZoomLabel();
         Physics.setForgeCenter(350.0);
+        Physics.setForgeDist(0.35);
       }
       Optics.renderStandardSync(false);
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
@@ -4686,7 +4739,7 @@
       });
     });
 
-    // キーボード操作（火床ゲーム：←/→・A/D で火床移動、Space/Enter で加熱開始・焼き入れ！）
+    // キーボード操作（火床ゲーム：↑↓←→・WASD で火床移動＆距離調整、Space/Enter で加熱開始・焼き入れ！）
     window.addEventListener("keydown", (e) => {
       if (!Physics.state.gameMode) return;
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
@@ -4694,6 +4747,12 @@
         if (Renderer.isForgeStage()) e.preventDefault();
       } else if (e.code === "ArrowRight" || e.code === "KeyD") {
         keyRightDown = true;
+        if (Renderer.isForgeStage()) e.preventDefault();
+      } else if (e.code === "ArrowUp" || e.code === "KeyW") {
+        keyUpDown = true;
+        if (Renderer.isForgeStage()) e.preventDefault();
+      } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+        keyDownDown = true;
         if (Renderer.isForgeStage()) e.preventDefault();
       } else if (e.code === "Space" || e.code === "Enter") {
         const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
@@ -4710,13 +4769,19 @@
     window.addEventListener("keyup", (e) => {
       if (e.code === "ArrowLeft" || e.code === "KeyA") keyLeftDown = false;
       if (e.code === "ArrowRight" || e.code === "KeyD") keyRightDown = false;
+      if (e.code === "ArrowUp" || e.code === "KeyW") keyUpDown = false;
+      if (e.code === "ArrowDown" || e.code === "KeyS") keyDownDown = false;
     });
-    window.addEventListener("blur", () => { keyLeftDown = false; keyRightDown = false; });
+    window.addEventListener("blur", () => {
+      keyLeftDown = false; keyRightDown = false;
+      keyUpDown = false; keyDownDown = false;
+    });
 
-    // ポインタ操作（火床ゲーム加熱中は火床ドラッグ、完了後／シミュレータは2本指ピンチ＋ドラッグパン）
+    // ポインタ操作（火床ゲーム加熱中は2D火床ドラッグ、完了後／シミュレータは2本指ピンチ＋ドラッグパン）
     const activePointers = new Map();
     let prevPinchDist = 0, prevPinchMidX = 0, prevPinchMidY = 0;
     let draggingForge = false;
+    let forgeDragDirectY = false;
 
     function getCanvasLocalPoint(clientX, clientY) {
       const rect = Renderer.canvas.getBoundingClientRect();
@@ -4742,7 +4807,10 @@
       try { Renderer.canvas.setPointerCapture(e.pointerId); } catch (_) {}
       if (Renderer.isForgeStage()) {
         draggingForge = true;
+        const fm = Renderer.getForgeVerticalMetrics();
+        forgeDragDirectY = pt.y >= fm.bedY - 26;
         Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
+        if (forgeDragDirectY) Physics.setForgeDist(Renderer.screenYToForgeDist(pt.y));
         Renderer.markDirty();
         return;
       }
@@ -4759,6 +4827,13 @@
 
       if (draggingForge && Renderer.isForgeStage()) {
         Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
+        if (forgeDragDirectY) {
+          Physics.setForgeDist(Renderer.screenYToForgeDist(pt.y));
+        } else {
+          const fm = Renderer.getForgeVerticalMetrics();
+          const span = Math.max(40, fm.maxY - fm.minY);
+          Physics.setForgeDist(Physics.state.forgeDistNorm + dy / span);
+        }
         Renderer.markDirty();
         return;
       }
@@ -4785,7 +4860,10 @@
 
     function onPointerEnd(e) {
       activePointers.delete(e.pointerId);
-      if (activePointers.size === 0) draggingForge = false;
+      if (activePointers.size === 0) {
+        draggingForge = false;
+        forgeDragDirectY = false;
+      }
       syncPinchBaseline();
       if (activePointers.size === 0) scheduleRetinaTile(130);
     }
@@ -4802,13 +4880,17 @@
       if (e.touches && e.touches.length >= 2) e.preventDefault();
     }, { passive: false });
 
-    // デスクトップ（トラックパッドのピンチ／マウスホイール）でカーソル位置中心にズーム
+    // デスクトップ（火床時は上下距離調整、鑑賞時はカーソル位置中心にズーム）
     Renderer.canvas.addEventListener("wheel", (e) => {
-      if (Renderer.isForgeStage()) return;
       e.preventDefault();
-      const pt = getCanvasLocalPoint(e.clientX, e.clientY);
       const rawDelta = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
       const clampedDelta = Math.max(-120, Math.min(120, rawDelta));
+      if (Renderer.isForgeStage()) {
+        Physics.setForgeDist(Physics.state.forgeDistNorm + clampedDelta * 0.0028);
+        Renderer.markDirty();
+        return;
+      }
+      const pt = getCanvasLocalPoint(e.clientX, e.clientY);
       const sensitivity = e.ctrlKey ? 0.012 : 0.0022;
       const factor = Math.exp(-clampedDelta * sensitivity);
       Renderer.zoomAt(Renderer.getZoom() * factor, pt.x, pt.y);
@@ -4835,6 +4917,11 @@
       if (inForge && (keyLeftDown !== keyRightDown)) {
         const dir = keyRightDown ? 1 : -1;
         Physics.setForgeCenter(st.forgeCenterMm + dir * 440.0 * rawDt);
+        Renderer.markDirty();
+      }
+      if (inForge && (keyUpDown !== keyDownDown)) {
+        const dir = keyDownDown ? 1 : -1;
+        Physics.setForgeDist(st.forgeDistNorm + dir * 0.95 * rawDt);
         Renderer.markDirty();
       }
 
