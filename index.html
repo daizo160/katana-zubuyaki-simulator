@@ -552,8 +552,8 @@
         thickMmArr[idx] = thick;
         const halfM = thick * 0.0005;
         invC0Arr[idx] = 1.0 / (RHO_CP * halfM * F0);
-        // 炉加熱用の実効熱容量（長手テーパー・切先薄肉化は忠実に効かせ、刃〜棟の極端な昇温差のみ炭囲い輻射で緩和）
-        const forgeEffThick = Math.max(0.65, (2.25 + 0.34 * thick) * (0.86 + 0.14 * taper) * (isKissaki ? (1.0 - 0.28 * Math.pow(u, 1.25)) : 1.0));
+        // 炉加熱用の実効熱容量（長手テーパー・切先薄肉化を残しつつ、炭火の包み込み輻射で刃先〜棟全体が均一に赤まる設定）
+        const forgeEffThick = Math.max(0.70, (2.40 + 0.03 * thick) * (0.88 + 0.12 * taper) * (isKissaki ? (1.0 - 0.16 * Math.pow(u, 1.25)) : 1.0));
         forgeInvC0Arr[idx] = 1.0 / (RHO_CP * (forgeEffThick * 0.0005) * F0);
         invL2Arr[idx] = ALPHA_Z / (halfM * halfM);
         const isMune = ny < sNorm ? 1 : 0;
@@ -969,15 +969,15 @@
         }
       }
 
-      const T_FURNACE = 1040.0;
+      const T_FURNACE = 980.0;
       const T_AMB = 25.0;
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
-      const EPS_SIGMA = 1.35e-8; // 炉前環境の実効放射放冷（810℃で約 -4.3 ℃/s、見極めとムラ維持を両立）
-      const H_FORGE = 1280.0;
-      const H_AIR = 8.5;
-      const sKXf = sdt * 1.45 * gridScaleX;
-      const sKYf = sdt * 4.8 * gridScaleY;
+      const EPS_SIGMA = 1.08e-8; // 炉前環境の穏やかな放射放冷（810℃で約 -3.2 ℃/s、見極めやすくムラは残る）
+      const H_FORGE = 1040.0;
+      const H_AIR = 6.8;
+      const sKXf = sdt * 1.85 * gridScaleX;
+      const sKYf = sdt * 12.5 * gridScaleY;
       const invNyMax = 1.0 / (NY - 1);
 
       for (let s = 0; s < subSteps; s++) {
@@ -990,8 +990,8 @@
           const rowUp = (iy > 0 ? iy - 1 : 0) * NX;
           const rowDn = (iy < NY - 1 ? iy + 1 : NY - 1) * NX;
           const ny = iy * invNyMax;
-          // 火床は刀身の下側（刃先側 ny=1）にあるため下側がやや強めに炙られる
-          const yBias = 0.84 + 0.22 * ny;
+          // 炭火から少し離した遠赤外線包み込み加熱（刃先側がほんのわずかに先行しつつ棟まで均一に赤まる）
+          const yBias = 0.99 + 0.02 * ny;
 
           for (let ix = 0; ix < NX; ix++) {
             const idx = row + ix;
@@ -3048,16 +3048,16 @@
       ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(leftX, bedY - 78);
+      ctx.moveTo(leftX, bedY - 98);
       ctx.lineTo(leftX, bedY);
-      ctx.moveTo(rightX, bedY - 78);
+      ctx.moveTo(rightX, bedY - 98);
       ctx.lineTo(rightX, bedY);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 3. ゆらめく炎の舌（刀身の下を舐める炭火の炎）
+      // 3. ゆらめく炎の舌（ほどよい距離から刀身全体へ輻射熱を届ける炭火）
       const flameN = 15;
-      const flameBaseH = isHeating ? 34 : 14;
+      const flameBaseH = isHeating ? 26 : 12;
       for (let f = 0; f < flameN; f++) {
         const u = (f + 0.5) / flameN;
         const fx = leftX + u * widthPx;
@@ -3170,7 +3170,7 @@
     }
 
     function getSwordYCenter() {
-      if (isForgeStage()) return viewH * 0.48;
+      if (isForgeStage()) return viewH * 0.44;
       const yAir = viewH * 0.27;
       const yWater = viewH * 0.76;
       const ph = Physics.state.phase;
@@ -3307,11 +3307,11 @@
       lastOriginX = originX;
       lastCxWorld = cxWorld;
 
-      // 火床ゲーム中：刀身のすぐ下（刃先直下）に幅 40cm (400mm) の炭火火床を描画
+      // 火床ゲーム中：刀身の下側にほどよい距離をとって幅 40cm (400mm) の炭火火床を描画
       if (inForge) {
         const forgeCenterX = originX + (Physics.state.forgeCenterMm - cxWorld) * pxPerMm;
         const forgeWidthPx = Geometry.FORGE_WIDTH_MM * pxPerMm;
-        const forgeBedY = Math.min(viewH - 86, swordY + Math.max(24, W0_MM * 0.85 * pxPerMm) + 12);
+        const forgeBedY = Math.min(viewH - 86, swordY + Math.max(36, W0_MM * 0.95 * pxPerMm) + 28);
         drawForgeBed(dt, forgeCenterX, forgeBedY, forgeWidthPx, Physics.state.phase === "FORGE_HEATING");
       }
 
