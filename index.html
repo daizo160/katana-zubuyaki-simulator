@@ -322,6 +322,8 @@
     const nearShinogiArr = new Float32Array(N);
     const muneEdgeBoostArr = new Float32Array(N);
     const muneCornerArr = new Float32Array(N);
+    const thickGradArr = new Float32Array(N);
+    const calmBaseArr = new Float32Array(N);
     const isMuneInteriorArr = new Uint8Array(N);
     const isCore2Row = new Uint8Array(NY);
     const isCore3Row = new Uint8Array(NY);
@@ -379,7 +381,11 @@
         const isMune = ny < sNorm ? 1 : 0;
         isMuneArr[idx] = isMune;
         isKissakiArr[idx] = isKissaki ? 1 : 0;
-        hNormArr[idx] = (1.0 - ny) / hiraSpan;
+        const hVal = (1.0 - ny) / hiraSpan;
+        hNormArr[idx] = hVal;
+        // 炉加熱時の肉厚依存温度遅れ係数（刃先 0.0 → 鎬・棟 1.0）および低温層流時の平坦な刃先冷却帯
+        thickGradArr[idx] = clamp((thick - 1.1) / 6.0, 0.0, 1.0);
+        calmBaseArr[idx] = isMune ? 0.0 : Math.exp(-Math.pow(Math.max(0.0, hVal - 0.07) / 0.115, 2)) * 0.88;
         // 庵棟の峰〜左右棟角帯（ny < 0.082）：棟斜面と棟角の2面同時抜熱・角部破膜プロファイル
         const muneCorner = (!isKissaki && isMune && ny < 0.082)
           ? (ny < 0.036 ? 1.0 - 0.16 * (ny / 0.036) : 0.84 * Math.pow(clamp(1.0 - (ny - 0.036) / 0.046, 0, 1), 1.35))
@@ -693,9 +699,17 @@
     function resetFields(T0, initVapor) {
       simTime = 0;
       noseActive = true;
-      t0.fill(T0); t1.fill(T0); t2.fill(T0); t3.fill(T0);
-      temp.fill(T0);
-      tempSurf.fill(T0);
+      if (T0 > 200.0) {
+        // 炉加熱時の肉厚依存温度遅れ（薄い刃先は狙い温度、厚い平地上部〜棟は最大18℃控えめ）
+        for (let idx = 0; idx < N; idx++) {
+          const initT = T0 - 18.0 * thickGradArr[idx];
+          t0[idx] = t1[idx] = t2[idx] = t3[idx] = temp[idx] = tempSurf[idx] = initT;
+        }
+      } else {
+        t0.fill(T0); t1.fill(T0); t2.fill(T0); t3.fill(T0);
+        temp.fill(T0);
+        tempSurf.fill(T0);
+      }
       wet.fill(0.0);
       vapor.fill(initVapor);
       mart.fill(0.0); mart1.fill(0.0); mart2.fill(0.0); mart3.fill(0.0);
@@ -743,23 +757,32 @@
       const dTsub = clamp(100.0 - waterTemp, 25.0, 95.0);
       const subFactor = dTsub / 72.0;
       const ac1 = 727.0;
-      const ac3 = 758.0 + (0.78 - carbon) * 95.0;
-      const austFrac = clamp((heatTemp - ac1) / Math.max(18.0, ac3 - ac1), 0.0, 1.0);
-      const austCore = clamp((heatTemp - ac1) / Math.max(18.0, (758.0 + 0.18 * 95.0) - ac1), 0.0, 1.0);
+      // 炭素の完全均一固溶完了温度（0.78%C で ~772℃）：低温域の未固溶セメンタイトを再現
+      const ac3 = 772.0 + (0.78 - carbon) * 95.0;
+      const acSpan = Math.max(18.0, ac3 - ac1);
+      const austFrac = clamp((heatTemp - ac1) / acSpan, 0.0, 1.0);
+      const austCore = clamp((heatTemp - ac1) / Math.max(18.0, (772.0 + 0.18 * 95.0) - ac1), 0.0, 1.0);
       const overheat = clamp((heatTemp - 825.0) / 75.0, 0.0, 1.0);
       const heatNorm = clamp((heatTemp - 810.0) / 90.0, -1.2, 1.1);
-      const heightScale = clamp(0.70 + 0.32 * subFactor + 0.34 * heatNorm - 0.24 * (1.0 - austFrac), 0.24, 1.48);
-      const Tleid = 405.0 + 185.0 * subFactor - 45.0 * heatNorm;
+      // 実刀のシビアな重花丁子適温窓（795〜835℃）：低温側では乱流が衰えて直刃へ収束、過熱側では谷が潰れて皆焼気味へ
+      const lowChill = clamp((800.0 - heatTemp) / 45.0, 0.0, 1.0);
+      const highExcess = clamp((heatTemp - 832.0) / 55.0, 0.0, 1.0);
+      const turbAmp = clamp(1.0 - 0.90 * Math.pow(lowChill, 1.25), 0.10, 1.0);
+      const heightScale = clamp(0.70 + 0.32 * subFactor + 0.34 * heatNorm - 0.24 * (1.0 - austFrac) - 0.22 * lowChill, 0.18, 1.52);
+      const Tleid = 405.0 + 185.0 * subFactor - 45.0 * Math.max(0.0, heatNorm);
       const hNucBase = 14500.0 * (0.62 + 0.44 * subFactor);
       const hFilmBase = 680.0 * (0.70 + 0.32 * subFactor);
       const hConvBase = 9000.0 * (0.78 + 0.28 * subFactor);
       const cDiff = carbon - 0.78;
-      const RcritBase = clamp(162.0 - 150.0 * cDiff - 46.0 * heatNorm, 80.0, 295.0);
-      const RcritCore = clamp(162.0 - 150.0 * (0.60 - 0.78) - 46.0 * heatNorm, 108.0, 340.0);
+      // 低温域の未固溶炭化物・超細粒による非線形 R_crit 急上昇 ＋ 高温域の結晶粒粗大化による R_crit 低下
+      const lowCarbPenalty = 145.0 * lowChill * lowChill;
+      const highGrainDrop = 34.0 * highExcess * highExcess;
+      const RcritBase = clamp(162.0 - 150.0 * cDiff - 46.0 * heatNorm + lowCarbPenalty - highGrainDrop, 64.0, 390.0);
+      const RcritCore = clamp(162.0 - 150.0 * (0.60 - 0.78) - 46.0 * heatNorm + lowCarbPenalty - highGrainDrop, 90.0, 440.0);
       const RcritMid = 0.5 * (RcritBase + RcritCore);
-      const capStart = clamp(0.74 + 0.36 * heatNorm + 0.14 * (subFactor - 1.0), 0.46, 1.16);
+      const capStart = clamp(0.74 + 0.36 * heatNorm + 0.14 * (subFactor - 1.0), 0.42, 1.18);
       const shinogiBreak = clamp((heatTemp - 828.0) / 52.0 + 0.28 * (subFactor - 1.0), 0.0, 1.2);
-      const kaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0), 0.18, 0.92);
+      const kaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0) - 0.22 * lowChill, 0.12, 0.92);
       syncKissakiKaeriCols(kaeriReach);
       const MsSkin = getMsTemp(carbon);
       const MsCore = getMsTemp(0.60);
@@ -773,17 +796,18 @@
       const diffScale = clamp(1.0 - 0.95 * Math.max(0, subFactor - 1.0) + 3.20 * warmFrac * warmFrac + 1.25 * warmFrac, 0.62, 4.8);
       const troSigma = clamp(0.12 - 0.03 * Math.max(0, subFactor - 1.0) + 0.14 * warmFrac, 0.095, 0.26);
       const pulseGain = 3.2 * clamp(subFactor * subFactor * (1.0 - 0.55 * warmFrac), 0.14, 1.45);
-      const muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm, 0.12, 1.35);
+      const muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm - 0.45 * lowChill, 0.06, 1.35);
       return {
-        heatTemp, waterTemp, carbon, subFactor, austFrac, austCore, overheat, heatNorm,
+        heatTemp, waterTemp, carbon, subFactor, acSpan, austFrac, austCore, overheat, heatNorm,
+        lowChill, highExcess, turbAmp,
         heightScale, Tleid, hNucBase, hFilmBase, hDiff: hNucBase - hFilmBase,
         hConvBase, RcritBase, RcritMid, RcritCore, MsSkin, MsMid, MsCore,
         mExpSkin, mExpMid, mExpCore,
         capStart, shinogiBreak, kaeriReach,
         cctSlope, diffScale, troSigma, pulseGain, muneCornerGain,
         tobiMult: clamp((subFactor - 0.90) * 0.95 + Math.max(0, heatNorm) * 1.15 + 0.12, 0, 1.35),
-        valMult: clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm, 0.72, 2.2),
-        pktMult: clamp(1.38 - 0.18 * heatNorm, 0.85, 1.8),
+        valMult: clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm - 0.68 * highExcess * highExcess, 0.32, 2.2),
+        pktMult: clamp(1.38 - 0.18 * heatNorm - 0.55 * highExcess * highExcess, 0.45, 1.8),
         tCap: heatTemp + 20.0
       };
     }
@@ -805,18 +829,21 @@
         effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - spireBridge);
         if (isMuneInteriorArr[idx]) muneKeep = clamp((spireBridge - 0.12) / 0.30, 0, 1);
       }
+      // 肉厚依存の炉加熱到達温度から局所オーステナイト化率を算出（810℃では全域1.0、低温時は平地上部ほど不足）
+      const localHeat = p.heatTemp - 18.0 * thickGradArr[idx];
+      const localAust = clamp((localHeat - 727.0) / p.acSpan, 0.0, 1.0);
       const rNose0 = 200.0 / (noseT0[idx] > 0.14 ? noseT0[idx] : 0.14);
       const rCrit0 = p.RcritBase * hadaMod * effNear;
       const ratioPure = rNose0 / (rCrit0 > 20.0 ? rCrit0 : 20.0);
       const ratio = ratioPure + muneEdgeBoostArr[idx];
-      const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * cctSlope))) * p.austFrac;
+      const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * cctSlope))) * localAust;
       mart[idx] = fM0 * (0.04 + 0.96 * muneKeep);
       if (!isMune) {
         const dTro = (ratioPure - 0.80) / p.troSigma;
-        const tro = Math.exp(-dTro * dTro) * (1.0 - fM0) * p.austFrac;
+        const tro = Math.exp(-dTro * dTro) * (1.0 - fM0) * localAust;
         troostite[idx] = tro;
         const dUts = (ratioPure - 0.52) / 0.145;
-        const uts = Math.exp(-dUts * dUts) * (1.0 - fM0) * (1.0 - 0.72 * tro) * p.austFrac;
+        const uts = Math.exp(-dUts * dUts) * (1.0 - fM0) * (1.0 - 0.72 * tro) * localAust;
         utsuri[idx] = uts * (0.62 + 0.76 * hadaField[idx]);
       }
     }
@@ -846,6 +873,7 @@
       const valMult = p.valMult, pktMult = p.pktMult, capStart = p.capStart, shBreak = p.shinogiBreak;
       const muneCornerGain = p.muneCornerGain;
       const pulseGain = p.pulseGain;
+      const turbAmp = p.turbAmp;
       const austFrac = p.austFrac, RcritBase = p.RcritBase;
 
       let anyLayerActive = false;
@@ -895,20 +923,26 @@
             if (isMune && kissakiOpen < 0.12) {
               cField = 0.0; vBlock = 1.85;
             } else {
-              const bodyCarry = isMune ? 0.0 : clusterField[idx] * hScale * (1.0 - 0.60 * tipTurn) * (centerIsland > 0 ? 0.20 : 1.0);
+              const rawCK = turbAmp < 0.999 ? (calmBaseArr[idx] * (1.0 - turbAmp) + clusterField[idx] * turbAmp) : clusterField[idx];
+              const bodyCarry = isMune ? 0.0 : rawCK * hScale * (1.0 - 0.60 * tipTurn) * (centerIsland > 0 ? 0.20 : 1.0);
               cField = Math.max(bodyCarry, boshiDrive, kaeriDrive, tipTurn * 1.55);
-              vBlock = valleyField[idx] * valMult * (1.0 - tipTurn) + pocketField[idx] * pktMult * (1.0 - tipTurn) + centerIsland;
+              vBlock = valleyField[idx] * valMult * (0.25 + 0.75 * turbAmp) * (1.0 - tipTurn) + pocketField[idx] * pktMult * turbAmp * (1.0 - tipTurn) + centerIsland;
             }
             muneSuppress = isMune ? muneBlanket * 2.4 * (1.0 - kissakiOpen) : 0.0;
           } else {
             const rawC = clusterField[idx];
+            // 低温域では蒸気乱流が育たず、肉厚勾配主導の平坦な直刃〜小乱れ（calmBaseArr）へ自然収束
+            const effRawC = turbAmp < 0.999 ? (calmBaseArr[idx] * (1.0 - turbAmp) + rawC * turbAmp) : rawC;
+            const effRawV = turbAmp < 0.999
+              ? (valleyField[idx] * (0.18 + 0.82 * turbAmp) + (h > 0.24 ? (1.0 - turbAmp) * 1.20 : 0.0))
+              : valleyField[idx];
             const dynCap = h > capStart ? clamp((h - capStart) / 0.18, 0, 1) : 0;
-            const spireAllow = (rawC > 0.24 && shBreak > 0.05)
-              ? clamp((rawC - 0.24) * 2.2, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0)
+            const spireAllow = (effRawC > 0.24 && shBreak > 0.05)
+              ? clamp((effRawC - 0.24) * 2.2, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0)
               : 0.0;
             const effCap = dynCap * (1.0 - 0.92 * spireAllow);
-            cField = rawC * (1.0 - 0.90 * effCap) * hScale + tobiyakiField[idx] * tobiMult;
-            vBlock = (valleyField[idx] + effCap * 1.45) * valMult + pocketField[idx] * pktMult;
+            cField = effRawC * (1.0 - 0.90 * effCap) * hScale + tobiyakiField[idx] * tobiMult * turbAmp;
+            vBlock = (effRawV + effCap * 1.45) * valMult + pocketField[idx] * pktMult * turbAmp;
             if (mc > 0) {
               // 庵棟の角部：エッジ破膜による局所核沸騰励起（長手ゆらぎ付き）
               const mcLocal = mc * muneNoiseCol[ix] * muneCornerGain;
