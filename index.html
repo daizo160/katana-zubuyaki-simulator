@@ -14,11 +14,15 @@
     --accent: #38bdf8;
     --danger: #ef4444;
     --ok: #22c55e;
+    --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+    overscroll-behavior: none;
     background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
     display: flex; flex-direction: column;
@@ -172,9 +176,14 @@
   footer.control-dock {
     flex: 0 0 auto; background: var(--panel); border-top: 1px solid var(--border);
     padding: 10px 18px max(22px, calc(var(--safe-bottom) + 16px)) 18px;
-    display: flex; flex-direction: column; gap: 10px; z-index: 20;
+    display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px 8px;
+    z-index: 20; touch-action: manipulation;
   }
+  .control-drawer { display: contents; }
+  .drawer-backdrop { display: none; }
+  .mobile-only { display: none; }
   .sliders-row {
+    grid-column: 1 / -1; order: 1;
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
   }
   .sliders-row.game-3col {
@@ -212,16 +221,20 @@
     width: 28px; height: 28px; border-radius: 50%;
     background: #38bdf8; border: 2.5px solid #e0f2fe;
   }
-  .buttons-row {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  .primary-actions {
+    grid-column: 1; order: 2;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   }
-  .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .secondary-actions {
+    grid-column: 2; order: 3; justify-self: end;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end;
+  }
   button {
     font-family: inherit; font-size: 16.5px; font-weight: 700;
     min-height: 46px; padding: 9px 16px; border-radius: 9px; cursor: pointer;
     border: 1px solid rgba(120, 150, 195, 0.28); background: rgba(24, 34, 52, 0.94);
     color: var(--text); transition: background 0.15s, border-color 0.15s, transform 0.08s;
-    white-space: nowrap;
+    white-space: nowrap; touch-action: manipulation;
   }
   button:disabled { opacity: 0.42; cursor: not-allowed; }
   button:active:not(:disabled) { transform: translateY(1px); }
@@ -259,11 +272,133 @@
     input[type="range"] { height: 32px; }
     button { min-height: 42px; padding: 7px 14px; font-size: 15px; }
   }
+  /* スマートフォン共通（縦画面 <=720px または 横画面 <=520px）：ボトムシートドロワー化で全ボタン常時操作可能 */
+  @media (max-width: 720px), (max-height: 520px) {
+    .mobile-only { display: inline-flex; align-items: center; justify-content: center; }
+    main.viewport-stage { min-height: 150px; }
+    #resBadge { display: none; }
+    footer.control-dock {
+      display: flex; flex-direction: column; align-items: stretch; gap: 0;
+      padding: 8px max(10px, var(--safe-right)) max(12px, calc(var(--safe-bottom) + 8px)) max(10px, var(--safe-left));
+    }
+    .primary-actions {
+      width: 100%; flex-wrap: nowrap; gap: 6px; order: 1;
+    }
+    .primary-actions #btnStart {
+      flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    }
+    .primary-actions button {
+      min-height: 44px; padding: 8px 11px; font-size: 14.5px;
+    }
+    .drawer-backdrop {
+      display: block; position: fixed; inset: 0; z-index: 40;
+      background: rgba(2, 6, 14, 0.58); opacity: 0; pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+    .control-drawer {
+      display: flex; flex-direction: column; gap: 10px;
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+      max-height: 82dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 12px max(14px, var(--safe-right)) max(22px, calc(var(--safe-bottom) + 16px)) max(14px, var(--safe-left));
+      background: rgba(13, 20, 32, 0.98);
+      border-top: 1px solid rgba(125, 211, 252, 0.36);
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.72);
+      transform: translateY(105%); pointer-events: none;
+      transition: transform 0.22s ease;
+    }
+    .control-drawer.open { transform: translateY(0); pointer-events: auto; }
+    .drawer-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 15px; font-weight: 800; color: #e2e8f0;
+      padding-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .drawer-close-btn {
+      min-height: 36px; padding: 5px 12px; font-size: 13.5px;
+    }
+    .secondary-actions {
+      width: 100%; justify-self: stretch; justify-content: stretch;
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    }
+    .secondary-actions button {
+      width: 100%; min-height: 44px; font-size: 14px; padding: 8px 8px;
+    }
+    .section-inset {
+      left: 8px; bottom: 8px;
+      transform: scale(0.68); transform-origin: left bottom;
+    }
+    .eval-modal { inset: 6px; }
+    .eval-card { padding: 12px 14px; gap: 7px; -webkit-overflow-scrolling: touch; }
+    .eval-grade { font-size: 23px; }
+    .eval-score { font-size: 19px; }
+    .eval-sub { font-size: 13px; }
+    .eval-bar-label { font-size: 11.5px; }
+    .eval-bar-num { font-size: 15.5px; }
+    .eval-graph-title { font-size: 12.5px; }
+    #evalTempCanvas { height: 106px; }
+    .eval-tips { font-size: 13px; line-height: 1.45; }
+  }
+  /* スマートフォン縦画面専用（<=720px） */
   @media (max-width: 720px) {
-    .sliders-row, .sliders-row.game-3col { grid-template-columns: 1fr; gap: 6px; }
-    .forge-guide-ticks { font-size: 12px; }
-    .forge-guide-hint { font-size: 12px; }
-    .section-inset { transform: scale(0.84); transform-origin: left bottom; }
+    header.hud-bar {
+      padding: max(6px, var(--safe-top)) 10px 6px 10px; gap: 5px;
+    }
+    .title-group { flex-wrap: nowrap; gap: 6px; }
+    .title-left { min-width: 0; gap: 6px; flex-wrap: nowrap; }
+    .title-full { display: none; }
+    .app-title { font-size: 15.5px; white-space: nowrap; }
+    #phaseBadge { display: none; }
+    .mode-switch { flex: 0 0 auto; padding: 2px; gap: 2px; }
+    .mode-switch button { min-height: 30px; padding: 3px 9px; font-size: 12.5px; }
+    .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+    .metric { padding: 3px 6px; border-radius: 7px; }
+    .metric-label { font-size: 10px; }
+    .metric-val { font-size: 14px; margin-top: 1px; }
+    .metric-val.masked { font-size: 12.5px; letter-spacing: 0.01em; }
+    .forge-guide {
+      top: 6px; padding: 5px 10px; gap: 3px; border-radius: 10px;
+      max-width: calc(100% - 14px);
+    }
+    .forge-guide-head { font-size: 12px; }
+    .forge-guide-bar-wrap, #fireColorBar { height: 12px; }
+    .forge-guide-ticks { font-size: 10.5px; gap: 4px; }
+    .forge-guide-hint { font-size: 11px; line-height: 1.28; }
+    .sliders-row, .sliders-row.game-3col { grid-template-columns: 1fr; gap: 7px; }
+    .reset-full { display: none; }
+  }
+  /* スマートフォン横画面専用（<=520px 高さ） */
+  @media (max-height: 520px) {
+    header.hud-bar {
+      padding: 4px max(12px, var(--safe-right)) 4px max(12px, var(--safe-left)); gap: 4px;
+    }
+    .title-group { flex-wrap: nowrap; gap: 8px; }
+    .title-left { min-width: 0; gap: 6px; flex-wrap: nowrap; }
+    .title-full { display: none; }
+    .app-title { font-size: 14.5px; white-space: nowrap; }
+    #phaseBadge { display: inline-flex; font-size: 11px; padding: 2px 8px; }
+    .mode-switch { padding: 2px; gap: 2px; }
+    .mode-switch button { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+    .metrics-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+    .metric { padding: 2px 6px; border-radius: 6px; }
+    .metric-label { font-size: 9.5px; }
+    .metric-val { font-size: 13px; margin-top: 0; }
+    .metric-val.masked { font-size: 11.5px; letter-spacing: 0; }
+    .forge-guide {
+      top: 4px; padding: 4px 12px; gap: 2px; border-radius: 9px;
+    }
+    .forge-guide-head { display: none; }
+    .forge-guide-bar-wrap, #fireColorBar { width: 340px; height: 11px; }
+    .forge-guide-ticks { width: 340px; font-size: 10.5px; }
+    .forge-guide-hint { display: none; }
+    footer.control-dock {
+      padding: 5px max(12px, var(--safe-right)) max(8px, calc(var(--safe-bottom) + 4px)) max(12px, var(--safe-left));
+    }
+    .primary-actions button { min-height: 38px; padding: 5px 12px; font-size: 13.5px; }
+    .sliders-row, .sliders-row.game-3col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .secondary-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .eval-bars { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #evalTempCanvas { height: 86px; }
   }
 </style>
 </head>
@@ -273,7 +408,7 @@
   <header class="hud-bar">
     <div class="title-group">
       <div class="title-left">
-        <span class="app-title">日本刀ずぶ焼き（裸焼き）シミュレータ</span>
+        <span class="app-title">日本刀ずぶ焼き<span class="title-full">（裸焼き）シミュレータ</span></span>
         <span id="resBadge" class="badge">r4.28 560×80×8層→1400×160</span>
         <span id="phaseBadge" class="badge forge">炉前待機中</span>
       </div>
@@ -360,38 +495,44 @@
   </main>
 
   <footer class="control-dock">
-    <div id="slidersRow" class="sliders-row game-3col">
-      <div id="heatSliderCard" class="slider-card" style="display:none;">
-        <div class="slider-head"><span>加熱温度</span><span id="heatVal" class="val">810 ℃</span></div>
-        <input id="heatSlider" type="range" min="700" max="900" step="5" value="810">
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+    <div id="controlDrawer" class="control-drawer">
+      <div class="drawer-head mobile-only">
+        <span>条件設定・表示切替</span>
+        <button id="btnDrawerClose" class="drawer-close-btn">✕ 閉じる</button>
       </div>
-      <div class="slider-card">
-        <div class="slider-head"><span>水槽水温</span><span id="waterVal" class="val">28 ℃</span></div>
-        <input id="waterSlider" type="range" min="5" max="65" step="1" value="28">
+      <div id="slidersRow" class="sliders-row game-3col">
+        <div id="heatSliderCard" class="slider-card" style="display:none;">
+          <div class="slider-head"><span>加熱温度</span><span id="heatVal" class="val">810 ℃</span></div>
+          <input id="heatSlider" type="range" min="700" max="900" step="5" value="810">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head"><span>水槽水温</span><span id="waterVal" class="val">28 ℃</span></div>
+          <input id="waterSlider" type="range" min="5" max="65" step="1" value="28">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head"><span>皮鉄炭素量</span><span id="carbonVal" class="val">0.78 %C</span></div>
+          <input id="carbonSlider" type="range" min="0.50" max="0.99" step="0.01" value="0.78">
+        </div>
+        <div class="slider-card">
+          <div class="slider-head"><span>事前反り (素延べ)</span><span id="preSoriVal" class="val">+0.0 mm</span></div>
+          <input id="preSoriSlider" type="range" min="-10" max="30" step="0.5" value="0">
+        </div>
       </div>
-      <div class="slider-card">
-        <div class="slider-head"><span>皮鉄炭素量</span><span id="carbonVal" class="val">0.78 %C</span></div>
-        <input id="carbonSlider" type="range" min="0.50" max="0.99" step="0.01" value="0.78">
-      </div>
-      <div class="slider-card">
-        <div class="slider-head"><span>事前反り (素延べ)</span><span id="preSoriVal" class="val">+0.0 mm</span></div>
-        <input id="preSoriSlider" type="range" min="-10" max="30" step="0.5" value="0">
-      </div>
-    </div>
-    <div class="buttons-row">
-      <div class="btn-group">
-        <button id="btnStart" class="primary">🔥 加熱開始</button>
-        <button id="btnShowEval" style="display:none;">📜 鑑定書</button>
-        <button id="btnReset">素延べリセット</button>
+      <div class="secondary-actions">
         <button id="btnSeed">シード変更</button>
-      </div>
-      <div class="btn-group">
         <button id="btnSpeed">速度 1.0x</button>
         <button id="btnZoom">全体俯瞰 (1.0x)</button>
         <button id="modeTemp" title="再クリックで通常表示（匂口・沸強調）へ戻す">温度・組織</button>
         <button id="modeVapor" title="再クリックで通常表示（匂口・沸強調）へ戻す">蒸気膜・沸騰</button>
         <button id="btnSection" class="active">断面図 ON</button>
       </div>
+    </div>
+    <div class="primary-actions">
+      <button id="btnStart" class="primary">🔥 加熱開始</button>
+      <button id="btnShowEval" style="display:none;">📜 鑑定書</button>
+      <button id="btnReset"><span class="reset-full">素延べ</span>リセット</button>
+      <button id="btnToggleDrawer" class="mobile-only">⚙ 設定</button>
     </div>
   </footer>
 
@@ -3211,25 +3352,30 @@
     let cachedCoalGrad = null;
     let cachedCoalHeating = null;
     let cachedCoalRy = -9999;
+    let cachedCoalRh = -1;
+    let lastForgeBedH = 44;
+    const forgeGuideEl = document.getElementById("forgeGuide");
 
     function drawForgeBed(dt, cx, bedY, widthPx, isHeating, distNorm, swordBottomY) {
       forgeAnimTime += Math.max(0.008, dt);
+      const compactForge = viewW < 520 || viewH < 320;
       const halfW = widthPx * 0.5;
       const leftX = cx - halfW;
       const rightX = cx + halfW;
-      const bedH = 44;
+      const bedH = compactForge ? 34 : 44;
+      lastForgeBedH = bedH;
       const proximity = 1.0 - distNorm; // 1.0=至近(強火), 0.0=最遠(休め)
       const heatGlowScale = isHeating ? (0.35 + 0.75 * proximity) : 0.45;
 
       // 1. 炭火の輻射グロー（事前ベイクスプライト＋alpha 調整で毎フレームグラデーション生成ゼロ）
       ctx.save();
-      const glowR = Math.max(widthPx * (0.68 + 0.18 * distNorm), 130);
+      const glowR = Math.max(widthPx * (0.68 + 0.18 * distNorm), compactForge ? 96 : 130);
       ctx.globalAlpha = isHeating ? (0.18 + 0.24 * proximity) : 0.20;
       ctx.drawImage(forgeGlowSprite, cx - glowR, (bedY - 12) - glowR, glowR * 2, glowR * 2);
       ctx.globalAlpha = 1.0;
 
       // 2. 40cm 加熱範囲の左右ガイドライン（刀身下端から火床まで距離を視覚化）
-      const guideTopY = Math.min(bedY - 24, swordBottomY - 6);
+      const guideTopY = Math.min(bedY - 18, swordBottomY - 4);
       ctx.strokeStyle = isHeating
         ? `rgba(251, 146, 60, ${(0.14 + 0.26 * proximity).toFixed(2)})`
         : "rgba(251, 146, 60, 0.20)";
@@ -3245,7 +3391,7 @@
 
       // 3. ゆらめく炎の舌（15本すべて事前ベイク炎スプライトの drawImage で描画・GCゼロ）
       const flameN = 15;
-      const flameBaseH = isHeating ? (14 + 20 * proximity) : 12;
+      const flameBaseH = (isHeating ? (14 + 20 * proximity) : 12) * (compactForge ? 0.78 : 1.0);
       const fw = (widthPx / flameN) * 0.92;
       ctx.globalAlpha = isHeating ? (0.36 + 0.40 * proximity) : 0.35;
       for (let f = 0; f < flameN; f++) {
@@ -3259,7 +3405,7 @@
       ctx.globalAlpha = 1.0;
 
       // 4. 火窪（ほど）の耐火レンガ枠
-      const framePad = 10;
+      const framePad = compactForge ? 7 : 10;
       const rx = leftX - framePad, ry = bedY, rw = widthPx + framePad * 2, rh = bedH;
       ctx.fillStyle = "#181414";
       ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.65)" : "rgba(148, 163, 184, 0.38)";
@@ -3268,11 +3414,12 @@
       ctx.fill();
       ctx.stroke();
 
-      // 内部の炭火床ベースグラデーション（縦位置・加熱状態が変わった時のみ再生成）
+      // 内部の炭火床ベースグラデーション（縦位置・高さ・加熱状態が変わった時のみ再生成）
       const qRy = Math.round(ry);
-      if (!cachedCoalGrad || cachedCoalHeating !== isHeating || cachedCoalRy !== qRy) {
+      if (!cachedCoalGrad || cachedCoalHeating !== isHeating || cachedCoalRy !== qRy || cachedCoalRh !== rh) {
         cachedCoalHeating = isHeating;
         cachedCoalRy = qRy;
+        cachedCoalRh = rh;
         cachedCoalGrad = ctx.createLinearGradient(0, qRy + 2, 0, qRy + rh - 4);
         cachedCoalGrad.addColorStop(0, isHeating ? "#ff7b1c" : "#9a3412");
         cachedCoalGrad.addColorStop(0.45, isHeating ? "#dc2626" : "#7c2d12");
@@ -3285,13 +3432,14 @@
       // 熾った松炭ブロック（24個・パレット参照で文字列生成ゼロ）
       const nCoals = 24;
       const cw = (widthPx / nCoals) * 0.92;
+      const coalScale = compactForge ? 0.76 : 1.0;
       for (let c = 0; c < nCoals; c++) {
         const u = (c + 0.5) / nCoals;
         const cxC = leftX + u * widthPx;
-        const cyC = ry + 11 + ((c * 17) % 13);
+        const cyC = ry + (compactForge ? 8 : 11) + (((c * 17) % 13) * coalScale);
         const pulse = 0.5 + 0.5 * Math.sin(forgeAnimTime * (3.2 + (c % 4)) + c * 1.7);
         const bright = clamp(isHeating ? ((0.48 + 0.24 * proximity) + 0.28 * pulse) : (0.32 + 0.20 * pulse), 0, 1);
-        const ch = 7 + (c % 3) * 2.5;
+        const ch = (7 + (c % 3) * 2.5) * coalScale;
         ctx.fillStyle = COAL_PALETTE[(bright * 31 + 0.5) | 0];
         ctx.beginPath();
         ctx.ellipse(cxC, cyC, cw * 0.6, ch * 0.55, ((c % 5) - 2) * 0.14, 0, Math.PI * 2);
@@ -3317,16 +3465,19 @@
         ctx.fill();
       }
 
-      // 6. 下部の操作ハンドル＆火加減ラベル（温度数値ゼロ）
+      // 6. 下部の操作ハンドル＆火加減ラベル（温度数値ゼロ・狭幅端末でも左右画面外へはみ出さないようクランプ）
       let fireLabel = "中火";
       if (distNorm < 0.20) fireLabel = "強火・近";
       else if (distNorm < 0.58) fireLabel = "中火";
       else if (distNorm < 0.86) fireLabel = "弱火・遠";
       else fireLabel = "休め・徐冷";
 
-      const pillY = ry + rh + 9;
-      const pillW = Math.min(320, Math.max(240, widthPx * 0.80));
-      const pillH = 30;
+      const pillY = ry + rh + (compactForge ? 6 : 9);
+      const pillH = compactForge ? 26 : 30;
+      const pillW = compactForge
+        ? Math.min(viewW - 16, Math.max(198, widthPx * 0.92))
+        : Math.min(320, Math.max(240, widthPx * 0.80));
+      const pillCx = clamp(cx, pillW * 0.5 + 8, viewW - pillW * 0.5 - 8);
       const isRest = distNorm >= 0.86;
       ctx.fillStyle = isHeating
         ? (isRest ? "rgba(30, 58, 95, 0.78)" : "rgba(234, 88, 12, 0.28)")
@@ -3335,22 +3486,22 @@
         ? (isRest ? "rgba(125, 211, 252, 0.68)" : "rgba(251, 146, 60, 0.75)")
         : "rgba(148, 163, 184, 0.48)";
       ctx.lineWidth = 1.3;
-      traceRoundRect(ctx, cx - pillW * 0.5, pillY, pillW, pillH, 15);
+      traceRoundRect(ctx, pillCx - pillW * 0.5, pillY, pillW, pillH, pillH * 0.5);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = isHeating ? (isRest ? "#bae6fd" : "#ffedd5") : "#e2e8f0";
-      ctx.font = `700 15px ${FONT_STACK}`;
+      ctx.font = `700 ${compactForge ? 13 : 15}px ${FONT_STACK}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`↕ ◀ 火床 40cm（${fireLabel}） ▶`, cx, pillY + pillH * 0.5 + 0.5);
+      ctx.fillText(`↕ ◀ 火床 40cm（${fireLabel}） ▶`, pillCx, pillY + pillH * 0.5 + 0.5);
       ctx.restore();
     }
 
     function ensureCanvasSize() {
       const rect = canvas.getBoundingClientRect();
-      const w = Math.max(300, Math.floor(rect.width || window.innerWidth || 900));
-      const h = Math.max(260, Math.floor(rect.height || 420));
+      const w = Math.max(280, Math.floor(rect.width || window.innerWidth || 900));
+      const h = Math.max(150, Math.floor(rect.height || 260));
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const pw = Math.floor(w * dpr), ph = Math.floor(h * dpr);
       if (canvas.width !== pw || canvas.height !== ph) {
@@ -3367,7 +3518,13 @@
     }
 
     function getSwordYCenter() {
-      if (isForgeStage()) return viewH * 0.38;
+      if (isForgeStage()) {
+        const guideBottom = (forgeGuideEl && forgeGuideEl.offsetHeight)
+          ? (forgeGuideEl.offsetTop + forgeGuideEl.offsetHeight)
+          : 0;
+        const minClear = guideBottom + (viewH < 320 ? 22 : 28);
+        return Math.max(viewH * (viewH < 320 ? 0.36 : 0.38), minClear);
+      }
       const yAir = viewH * 0.27;
       const yWater = viewH * 0.76;
       const ph = Physics.state.phase;
@@ -3486,15 +3643,19 @@
 
         ctx.save();
         ctx.fillStyle = "rgba(186, 206, 232, 0.88)";
-        ctx.font = `600 16px ${FONT_STACK}`;
+        const narrowWater = viewW < 540;
+        ctx.font = `600 ${narrowWater ? 13 : 16}px ${FONT_STACK}`;
         ctx.textAlign = "right";
-        ctx.fillText(`水面 (水温 ${Physics.state.waterTemp}℃ / 水揚げ条件: 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃)`, viewW - 16, waterY - 8);
+        const waterLabel = narrowWater
+          ? `水面 ${Physics.state.waterTemp}℃ / 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃`
+          : `水面 (水温 ${Physics.state.waterTemp}℃ / 水揚げ条件: 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃)`;
+        ctx.fillText(waterLabel, viewW - (narrowWater ? 10 : 16), waterY - 8);
         ctx.restore();
       }
 
-      // 座標変換（全体俯瞰〜10x拡大＋パン）
+      // 座標変換（全体俯瞰〜10x拡大＋パン・狭幅スマホは画面幅92%を使って見やすく表示）
       const totalMm = NAKAGO_LEN + BLADE_LEN;
-      const basePxPerMm = (viewW * 0.84) / totalMm;
+      const basePxPerMm = (viewW * (viewW < 640 ? 0.92 : 0.84)) / totalMm;
       const pxPerMm = basePxPerMm * zoomLevel;
       const swordY = getSwordYCenter();
       const cxWorld = (BLADE_LEN - NAKAGO_LEN) * 0.5;
@@ -3506,11 +3667,13 @@
 
       // 火床ゲーム中：刀身の下側に上下・左右可動な幅 40cm (400mm) の炭火火床を描画
       if (inForge) {
+        const compactForge = viewW < 520 || viewH < 320;
         const forgeCenterX = originX + (Physics.state.forgeCenterMm - cxWorld) * pxPerMm;
         const forgeWidthPx = Geometry.FORGE_WIDTH_MM * pxPerMm;
         const swordBottomY = originY + W0_MM * pxPerMm;
-        const minY = swordBottomY + 14;
-        const maxY = Math.max(minY + 52, viewH - 88);
+        const bedClear = compactForge ? 72 : 88;
+        const minY = swordBottomY + (compactForge ? 10 : 14);
+        const maxY = Math.max(minY + (compactForge ? 34 : 52), viewH - bedClear);
         const forgeBedY = minY + (maxY - minY) * Physics.state.forgeDistNorm;
         lastForgeMinY = minY;
         lastForgeMaxY = maxY;
@@ -3848,12 +4011,15 @@
       return zoomLevel;
     }
 
-    window.addEventListener("resize", () => { sceneDirty = true; });
+    const markViewportDirty = () => { sceneDirty = true; };
+    window.addEventListener("resize", markViewportDirty);
+    window.addEventListener("orientationchange", () => { setTimeout(markViewportDirty, 120); });
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", markViewportDirty);
 
     function getVisibleTileRequest() {
       if (zoomLevel < 2.15) return null;
       const totalMm = NAKAGO_LEN + BLADE_LEN;
-      const basePxPerMm = (viewW * 0.84) / totalMm;
+      const basePxPerMm = (viewW * (viewW < 640 ? 0.92 : 0.84)) / totalMm;
       const pxPerMm = basePxPerMm * zoomLevel;
       const span = Math.max(0.04, lastVisMaxU - lastVisMinU);
       const pad = span * 0.12;
@@ -3890,7 +4056,7 @@
       isDirty: () => sceneDirty,
       isForgeStage,
       screenXToBladeMm: (sx) => lastCxWorld + (sx - lastOriginX) / Math.max(0.05, lastPxPerMm),
-      screenYToForgeDist: (sy) => clamp((sy - 22 - lastForgeMinY) / Math.max(1, lastForgeMaxY - lastForgeMinY), 0, 1),
+      screenYToForgeDist: (sy) => clamp((sy - lastForgeBedH * 0.5 - lastForgeMinY) / Math.max(1, lastForgeMaxY - lastForgeMinY), 0, 1),
       getForgeVerticalMetrics: () => ({ minY: lastForgeMinY, maxY: lastForgeMaxY, bedY: lastForgeBedY }),
       getPxPerMm: () => lastPxPerMm,
       hasActiveBubbles: () => activeBubbleCount > 0,
@@ -3952,7 +4118,11 @@
       btnZoom: document.getElementById("btnZoom"),
       btnSection: document.getElementById("btnSection"),
       modeTemp: document.getElementById("modeTemp"),
-      modeVapor: document.getElementById("modeVapor")
+      modeVapor: document.getElementById("modeVapor"),
+      drawerBackdrop: document.getElementById("drawerBackdrop"),
+      controlDrawer: document.getElementById("controlDrawer"),
+      btnToggleDrawer: document.getElementById("btnToggleDrawer"),
+      btnDrawerClose: document.getElementById("btnDrawerClose")
     };
 
     const zoomStops = [
@@ -3972,7 +4142,13 @@
     let sectionDirty = true;
     let hudDirty = true;
     let airCoolAcc = 0;
-    let userWantsSection = true;
+    // スマホでは画面占有を避けるため断面図は初期 OFF（設定ドロワーからいつでも ON 可能）
+    let userWantsSection = !(window.innerWidth <= 720 || window.innerHeight <= 520);
+    if (!userWantsSection) {
+      el.btnSection.textContent = "断面図 OFF";
+      el.btnSection.classList.remove("active");
+    }
+    let drawerOpen = false;
     let keyLeftDown = false;
     let keyRightDown = false;
     let keyUpDown = false;
@@ -4284,7 +4460,7 @@
       } else if (ph === "FORGE_HEATING") {
         el.btnStart.disabled = false;
         el.btnStart.className = "quench-now";
-        el.btnStart.textContent = "💧 いま焼き入れ！（Space）";
+        el.btnStart.textContent = window.innerWidth <= 720 ? "💧 いま焼き入れ！" : "💧 いま焼き入れ！（Space）";
       } else if (isBusyQuench) {
         el.btnStart.disabled = true;
         el.btnStart.className = "";
@@ -4741,7 +4917,18 @@
       }
     }
 
+    function setDrawerOpen(open) {
+      drawerOpen = !!open;
+      el.controlDrawer.classList.toggle("open", drawerOpen);
+      el.drawerBackdrop.classList.toggle("open", drawerOpen);
+      el.btnToggleDrawer.classList.toggle("active", drawerOpen);
+    }
+    el.btnToggleDrawer.addEventListener("click", () => setDrawerOpen(!drawerOpen));
+    el.btnDrawerClose.addEventListener("click", () => setDrawerOpen(false));
+    el.drawerBackdrop.addEventListener("click", () => setDrawerOpen(false));
+
     function startForgeHeatingAction() {
+      setDrawerOpen(false);
       cancelActivePipeline();
       resetForgeViewState(true);
       Physics.state.phase = "FORGE_HEATING";
@@ -4756,6 +4943,7 @@
     function triggerForgeQuenchAction() {
       const st = Physics.state;
       if (!st.gameMode || st.phase !== "FORGE_HEATING") return;
+      setDrawerOpen(false);
       Physics.startForgeQuench();
       st.phase = "SUBMERGING";
       st.phaseTime = 0;
@@ -4768,6 +4956,7 @@
 
     function setGameMode(isGame) {
       if (Physics.state.gameMode === isGame) return;
+      setDrawerOpen(false);
       Physics.state.gameMode = isGame;
       cancelActivePipeline();
       resetForgeViewState(isGame);
@@ -4784,6 +4973,7 @@
     el.btnStart.addEventListener("click", () => {
       const st = Physics.state;
       if (!st.gameMode) {
+        setDrawerOpen(false);
         cancelActivePipeline();
         st.phase = "HEATING";
         st.phaseTime = 0;
@@ -4801,6 +4991,7 @@
     });
 
     el.btnShowEval.addEventListener("click", () => {
+      setDrawerOpen(false);
       if (Physics.state.lastEval) openEvalModal(Physics.state.lastEval);
     });
     el.btnEvalClose.addEventListener("click", closeEvalModal);
@@ -4810,6 +5001,7 @@
     });
 
     el.btnReset.addEventListener("click", () => {
+      setDrawerOpen(false);
       cancelActivePipeline();
       if (Physics.state.gameMode) resetForgeViewState(true);
       Optics.renderStandardSync(false);
@@ -4905,6 +5097,10 @@
 
     // キーボード操作（火床ゲーム：↑↓←→・WASD で火床移動＆距離調整、Space/Enter で加熱開始・焼き入れ！）
     window.addEventListener("keydown", (e) => {
+      if (e.code === "Escape" && drawerOpen) {
+        setDrawerOpen(false);
+        return;
+      }
       if (!Physics.state.gameMode) return;
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
         keyLeftDown = true;
@@ -4972,7 +5168,7 @@
       if (Renderer.isForgeStage()) {
         draggingForge = true;
         const fm = Renderer.getForgeVerticalMetrics();
-        forgeDragDirectY = pt.y >= fm.bedY - 26;
+        forgeDragDirectY = pt.y >= fm.bedY - 34;
         Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
         if (forgeDragDirectY) Physics.setForgeDist(Renderer.screenYToForgeDist(pt.y));
         Renderer.markDirty();
