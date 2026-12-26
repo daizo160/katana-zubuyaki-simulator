@@ -38,6 +38,22 @@
     gap: 10px; flex-wrap: wrap;
   }
   .title-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .mode-switch {
+    display: inline-flex; align-items: center; gap: 3px; padding: 3px;
+    border-radius: 10px; background: rgba(9, 14, 23, 0.85);
+    border: 1px solid rgba(120, 150, 195, 0.30);
+  }
+  .mode-switch button {
+    min-height: 32px; padding: 4px 12px; font-size: 13px; border-radius: 7px;
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+  }
+  .mode-switch button.active {
+    background: rgba(234, 88, 12, 0.28); border-color: rgba(251, 146, 60, 0.65);
+    color: #ffedd5; box-shadow: none;
+  }
+  .mode-switch button#btnModeSim.active {
+    background: rgba(56, 189, 248, 0.24); border-color: #38bdf8; color: #e0f2fe;
+  }
   .app-title { font-size: 19px; font-weight: 800; letter-spacing: 0.03em; }
   .badge {
     font-size: 13px; font-weight: 600; padding: 4px 11px; border-radius: 999px;
@@ -46,6 +62,7 @@
   }
   .badge.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.42); }
   .badge.busy { background: rgba(250, 204, 21, 0.18); color: #fde047; border-color: rgba(250, 204, 21, 0.45); }
+  .badge.forge { background: rgba(234, 88, 12, 0.22); color: #fdba74; border-color: rgba(251, 146, 60, 0.55); }
   .metrics-grid {
     display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 8px; width: 100%;
@@ -63,6 +80,7 @@
     font-variant-numeric: tabular-nums; white-space: nowrap;
   }
   .metric-val.accent { color: #7dd3fc; }
+  .metric-val.masked { color: #f59e0b; font-size: 15px; letter-spacing: 0.04em; }
   main.viewport-stage {
     position: relative; flex: 1 1 auto; min-height: 260px; width: 100%;
     overflow: hidden; background: var(--bg); touch-action: none;
@@ -71,6 +89,73 @@
     display: block; width: 100%; height: 100%;
     touch-action: none; user-select: none; -webkit-user-select: none;
   }
+  .forge-guide {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    display: none; flex-direction: column; align-items: center; gap: 4px;
+    padding: 7px 14px; border-radius: 11px; max-width: calc(100% - 24px);
+    background: rgba(10, 12, 18, 0.86); border: 1px solid rgba(251, 146, 60, 0.34);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); pointer-events: none; z-index: 12;
+  }
+  .forge-guide-head {
+    display: flex; align-items: center; gap: 8px; font-size: 12px; color: #e2e8f0;
+    font-weight: 700; white-space: nowrap;
+  }
+  .forge-guide-bar-wrap { position: relative; width: 360px; max-width: 84vw; height: 14px; }
+  #fireColorBar {
+    display: block; width: 100%; height: 14px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.20);
+  }
+  .forge-guide-ticks {
+    width: 360px; max-width: 84vw; display: flex; justify-content: space-between;
+    gap: 8px; font-size: 11px; color: #94a3b8; font-weight: 600; white-space: nowrap;
+  }
+  .forge-guide-ticks .sweet { color: #fb923c; font-weight: 800; }
+  .forge-guide-hint {
+    font-size: 11px; color: #cbd5e1; text-align: center; opacity: 0.9;
+  }
+  .eval-modal {
+    position: absolute; inset: 10px; display: none;
+    align-items: center; justify-content: center;
+    pointer-events: none; z-index: 30;
+  }
+  .eval-modal.open { display: flex; }
+  .eval-card {
+    pointer-events: auto; width: 580px; max-width: 100%; max-height: 100%;
+    overflow-y: auto; border-radius: 14px; padding: 11px 16px;
+    background: rgba(11, 16, 26, 0.94); border: 1px solid rgba(148, 163, 184, 0.36);
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.68);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .eval-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .eval-grade-wrap { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .eval-grade { font-size: 23px; font-weight: 900; letter-spacing: 0.04em; }
+  .eval-score { font-size: 20px; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; }
+  .eval-sub { font-size: 12.5px; color: #cbd5e1; font-weight: 600; }
+  .eval-bars {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  }
+  .eval-bar-item {
+    background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 8px;
+  }
+  .eval-bar-label { font-size: 10.5px; color: var(--muted); }
+  .eval-bar-num { font-size: 14px; font-weight: 800; color: #f1f5f9; font-variant-numeric: tabular-nums; }
+  .eval-graph-box {
+    background: rgba(8, 12, 20, 0.9); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 9px;
+  }
+  .eval-graph-title {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: #cbd5e1; margin-bottom: 3px; font-weight: 700;
+  }
+  #evalTempCanvas { display: block; width: 100%; height: 104px; }
+  .eval-tips {
+    font-size: 12px; line-height: 1.42; color: #e2e8f0;
+    background: rgba(30, 41, 59, 0.52); border-radius: 8px; padding: 6px 9px;
+  }
+  .eval-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   .section-inset {
     position: absolute; left: 14px; bottom: 14px;
     width: 214px; padding: 10px 12px; border-radius: 12px;
@@ -91,6 +176,9 @@
   .sliders-row {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
   }
+  .sliders-row.game-3col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .slider-card {
     background: rgba(9, 14, 23, 0.80); border: 1px solid var(--border);
     border-radius: 10px; padding: 8px 12px;
@@ -107,6 +195,7 @@
     width: 100%; height: 36px; margin: 0; background: transparent;
     -webkit-appearance: none; appearance: none; cursor: pointer;
   }
+  input[type="range"]:disabled { opacity: 0.42; cursor: not-allowed; }
   input[type="range"]::-webkit-slider-runnable-track {
     height: 8px; border-radius: 999px; background: rgba(148, 163, 184, 0.30);
   }
@@ -133,14 +222,21 @@
     color: var(--text); transition: background 0.15s, border-color 0.15s, transform 0.08s;
     white-space: nowrap;
   }
-  button:active { transform: translateY(1px); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button:active:not(:disabled) { transform: translateY(1px); }
   button.primary { background: #dc2626; border-color: #f87171; color: #fff; }
+  button.quench-now {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    border-color: #7dd3fc; color: #fff;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+  }
   button.active { background: rgba(56, 189, 248, 0.26); border-color: #38bdf8; color: #e0f2fe; box-shadow: inset 0 0 0 1px rgba(56,189,248,0.35); }
   @media (max-width: 960px) {
     .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .sliders-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .sliders-row, .sliders-row.game-3col { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .app-title { font-size: 17px; }
     button { font-size: 14px; padding: 8px 12px; }
+    .eval-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-height: 760px) {
     header.hud-bar { padding: 7px 14px; gap: 6px; }
@@ -152,7 +248,7 @@
     button { min-height: 40px; padding: 7px 13px; font-size: 14px; }
   }
   @media (max-width: 720px) {
-    .sliders-row { grid-template-columns: 1fr; gap: 6px; }
+    .sliders-row, .sliders-row.game-3col { grid-template-columns: 1fr; gap: 6px; }
     .section-inset { transform: scale(0.76); transform-origin: left bottom; }
   }
 </style>
@@ -165,7 +261,11 @@
       <div class="title-left">
         <span class="app-title">日本刀ずぶ焼き（裸焼き）シミュレータ</span>
         <span id="resBadge" class="badge">r4.28 560×80×8層→1400×160</span>
-        <span id="phaseBadge" class="badge ok">素延べ待機中</span>
+        <span id="phaseBadge" class="badge forge">炉前待機中</span>
+      </div>
+      <div class="mode-switch">
+        <button id="btnModeGame" class="active">火床ゲーム</button>
+        <button id="btnModeSim">シミュレータ</button>
       </div>
     </div>
     <div class="metrics-grid">
@@ -186,7 +286,7 @@
         <div id="coreTempVal" class="metric-val">25.0 ℃</div>
       </div>
       <div class="metric">
-        <div class="metric-label">冷却経過</div>
+        <div class="metric-label" id="timeLabel">加熱 / 冷却</div>
         <div id="timeVal" class="metric-val">0.00 s</div>
       </div>
       <div class="metric">
@@ -198,6 +298,47 @@
 
   <main class="viewport-stage">
     <canvas id="mainCanvas"></canvas>
+    <div id="forgeGuide" class="forge-guide">
+      <div class="forge-guide-head">火色見本（温度数値なし・色で見極め）</div>
+      <div class="forge-guide-bar-wrap">
+        <canvas id="fireColorBar" width="360" height="16"></canvas>
+      </div>
+      <div class="forge-guide-ticks">
+        <span>暗赤：低温</span>
+        <span class="sweet">▲ 朱赤〜柿色：重花丁子 適温</span>
+        <span>黄橙：過熱</span>
+      </div>
+      <div class="forge-guide-hint">火床(40cm)を左右ドラッグ / ←→キーで往復し、元〜切先を均一な朱〜柿色に揃えて入水！</div>
+    </div>
+    <div id="evalModal" class="eval-modal">
+      <div class="eval-card">
+        <div class="eval-top">
+          <div class="eval-grade-wrap">
+            <span id="evalGrade" class="eval-grade">最上作</span>
+            <span id="evalScore" class="eval-score">92 / 100点</span>
+          </div>
+          <button id="btnEvalClose">✕ 閉じて鑑賞</button>
+        </div>
+        <div id="evalSub" class="eval-sub">一文字の極み・見事な重花丁子</div>
+        <div class="eval-bars">
+          <div class="eval-bar-item"><div class="eval-bar-label">温度均一性</div><div id="evalUniform" class="eval-bar-num">32 / 35</div></div>
+          <div class="eval-bar-item"><div class="eval-bar-label">重花丁子・ムラ</div><div id="evalChoji" class="eval-bar-num">31 / 35</div></div>
+          <div class="eval-bar-item"><div class="eval-bar-label">帽子・返り</div><div id="evalBoshi" class="eval-bar-num">14 / 15</div></div>
+          <div class="eval-bar-item"><div class="eval-bar-label">健全性</div><div id="evalHealth" class="eval-bar-num">15 / 15</div></div>
+        </div>
+        <div class="eval-graph-box">
+          <div class="eval-graph-title">
+            <span>入水時の加熱温度プロファイル（答え合わせ）</span>
+            <span id="evalTempSummary">平均 810℃ / ムラ ±8℃</span>
+          </div>
+          <canvas id="evalTempCanvas" width="540" height="124"></canvas>
+        </div>
+        <div id="evalTips" class="eval-tips"></div>
+        <div class="eval-actions">
+          <button id="btnEvalRetry" class="primary">🔥 もう一度焼く</button>
+        </div>
+      </div>
+    </div>
     <div id="sectionInset" class="section-inset">
       <div class="section-title">甲伏せ複合断面 (8層)</div>
       <canvas id="sectionCanvas" width="380" height="348"></canvas>
@@ -205,8 +346,8 @@
   </main>
 
   <footer class="control-dock">
-    <div class="sliders-row">
-      <div class="slider-card">
+    <div id="slidersRow" class="sliders-row game-3col">
+      <div id="heatSliderCard" class="slider-card" style="display:none;">
         <div class="slider-head"><span>加熱温度</span><span id="heatVal" class="val">810 ℃</span></div>
         <input id="heatSlider" type="range" min="700" max="900" step="5" value="810">
       </div>
@@ -225,7 +366,8 @@
     </div>
     <div class="buttons-row">
       <div class="btn-group">
-        <button id="btnStart" class="primary">赤熱・入水</button>
+        <button id="btnStart" class="primary">🔥 加熱開始</button>
+        <button id="btnShowEval" style="display:none;">📜 鑑定書</button>
         <button id="btnReset">素延べリセット</button>
         <button id="btnSeed">シード変更</button>
       </div>
@@ -279,10 +421,40 @@
       return clamp(dKoshinogi / Math.max(0.4, w), 0.0, SHINOGI_BASE);
     }
 
+    const FORGE_WIDTH_MM = 400.0;
+
+    // 鋼の黒体放射カラー曲線（500℃暗赤 → 760℃赤 → 800〜835℃鮮やかな朱・柿色 → 860℃+黄橙〜白熱）
+    // 刀身シェーダーと火色見本バーで完全同一の数式を共有し、数字ゼロでも火色見極めが可能
+    function evalBlackbody(T, out) {
+      if (T <= 500.0) { out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0; return; }
+      const u = clamp((T - 500.0) * (1 / 420.0), 0, 1);
+      const a = clamp((T - 500.0) * (1 / 215.0), 0, 0.97);
+      const r = clamp(255.0 * Math.pow(clamp((T - 500.0) * (1 / 280.0), 0, 1), 0.58), 0, 255);
+      // 740℃でG≈42、800℃でG≈112、815℃でG≈140、850℃でG≈200、890℃でG≈242
+      const g = clamp(
+        T < 740.0
+          ? 42.0 * Math.pow(clamp((T - 540.0) * (1 / 200.0), 0, 1), 1.65)
+          : (T < 850.0
+            ? 42.0 + 158.0 * Math.pow((T - 740.0) * (1 / 110.0), 1.18)
+            : 200.0 + 52.0 * clamp((T - 850.0) * (1 / 55.0), 0, 1)),
+        0, 255
+      );
+      // 800℃でB≈16、830℃でB≈44、860℃でB≈98、905℃でB≈205
+      const b = clamp(
+        T < 775.0
+          ? 6.0 * clamp((T - 650.0) * (1 / 125.0), 0, 1)
+          : (T < 850.0
+            ? 6.0 + 72.0 * Math.pow((T - 775.0) * (1 / 75.0), 1.65)
+            : 78.0 + 140.0 * Math.pow(clamp((T - 850.0) * (1 / 60.0), 0, 1), 1.15)),
+        0, 255
+      );
+      out[0] = r; out[1] = g; out[2] = b; out[3] = a;
+    }
+
     return {
       NX: 560, NY: 80,
-      BLADE_LEN, NAKAGO_LEN, YOKOTE_X, MOTOHABA, SAKIHABA, SHINOGI_BASE,
-      clamp, getBladeWidthMm, getShinogiNormY
+      BLADE_LEN, NAKAGO_LEN, YOKOTE_X, MOTOHABA, SAKIHABA, SHINOGI_BASE, FORGE_WIDTH_MM,
+      clamp, getBladeWidthMm, getShinogiNormY, evalBlackbody
     };
   }
 
@@ -310,10 +482,12 @@
     const C23_2 = 9.95025,  L32_3 = 8.06777;
 
     // ジオメトリ＆物性定数の事前計算配列
+    const xMmArr = new Float32Array(NX);
     const widthMmArr = new Float32Array(NX);
     const shinogiNormYArr = new Float32Array(NX);
     const thickMmArr = new Float32Array(N);
     const invC0Arr = new Float32Array(N);
+    const forgeInvC0Arr = new Float32Array(N);
     const invL2Arr = new Float32Array(N);
     const isMuneArr = new Uint8Array(N);
     const isKissakiArr = new Uint8Array(N);
@@ -344,6 +518,7 @@
 
     for (let ix = 0; ix < NX; ix++) {
       const xMm = (ix / (NX - 1)) * BLADE_LEN;
+      xMmArr[ix] = xMm;
       const w = getBladeWidthMm(xMm);
       const sNorm = getShinogiNormY(xMm);
       widthMmArr[ix] = w;
@@ -377,6 +552,9 @@
         thickMmArr[idx] = thick;
         const halfM = thick * 0.0005;
         invC0Arr[idx] = 1.0 / (RHO_CP * halfM * F0);
+        // 炉加熱用の実効熱容量（長手テーパー・切先薄肉化は忠実に効かせ、刃〜棟の極端な昇温差のみ炭囲い輻射で緩和）
+        const forgeEffThick = Math.max(0.65, (2.25 + 0.34 * thick) * (0.86 + 0.14 * taper) * (isKissaki ? (1.0 - 0.28 * Math.pow(u, 1.25)) : 1.0));
+        forgeInvC0Arr[idx] = 1.0 / (RHO_CP * (forgeEffThick * 0.0005) * F0);
         invL2Arr[idx] = ALPHA_Z / (halfM * halfM);
         const isMune = ny < sNorm ? 1 : 0;
         isMuneArr[idx] = isMune;
@@ -437,6 +615,31 @@
     const tempSurf = new Float32Array(N);  // Layer 0 表面実温度
     let wet = new Float32Array(N), wetNext = new Float32Array(N);
     let vapor = new Float32Array(N), vaporNext = new Float32Array(N);
+
+    // 火床ゲーム用：入水直前の局所加熱温度分布 ＆ 列別シビア温度ウィンドウ配列
+    const initHeatArr = new Float32Array(N);
+    const initHeatCol = new Float32Array(NX);
+    const forgeProfCol = new Float32Array(NX);
+    const colAustFrac = new Float32Array(NX);
+    const colAustCore = new Float32Array(NX);
+    const colTurbAmp = new Float32Array(NX);
+    const colHeightScale = new Float32Array(NX);
+    const colTleid = new Float32Array(NX);
+    const colRcritBase = new Float32Array(NX);
+    const colRcritMid = new Float32Array(NX);
+    const colRcritCore = new Float32Array(NX);
+    const colCapStart = new Float32Array(NX);
+    const colShinogiBreak = new Float32Array(NX);
+    const colValMult = new Float32Array(NX);
+    const colPktMult = new Float32Array(NX);
+    const colTobiMult = new Float32Array(NX);
+    const colMuneCornerGain = new Float32Array(NX);
+    const colCctSlope = new Float32Array(NX);
+    const colTCap = new Float32Array(NX);
+    let useLocalHeat = false;
+    let localPeakHeat = 810.0;
+    let localMeanHeat = 810.0;
+    let localGradStress = 0.0;
 
     // 層別マルテンサイト変態率（mart = 表層Layer0、martDepth = 全8層硬化深さ率）
     const mart = new Float32Array(N);
@@ -699,6 +902,10 @@
     function resetFields(T0, initVapor) {
       simTime = 0;
       noseActive = true;
+      useLocalHeat = false;
+      localPeakHeat = T0;
+      localMeanHeat = T0;
+      localGradStress = 0.0;
       if (T0 > 200.0) {
         // 炉加熱時の肉厚依存温度遅れ（薄い刃先は狙い温度、厚い平地上部〜棟は最大18℃控えめ）
         for (let idx = 0; idx < N; idx++) {
@@ -710,6 +917,8 @@
         temp.fill(T0);
         tempSurf.fill(T0);
       }
+      initHeatArr.fill(T0);
+      initHeatCol.fill(T0);
       wet.fill(0.0);
       vapor.fill(initVapor);
       mart.fill(0.0); mart1.fill(0.0); mart2.fill(0.0); mart3.fill(0.0);
@@ -740,6 +949,178 @@
     const ixCore0 = Math.floor(NX * 0.20);
     const ixCore1 = Math.floor(NX * 0.80);
 
+    // 火床（幅 40cm = 400mm）によるリアルタイム部分加熱 PDE（8層陰解法 Thomas 法＋放射/対流放冷＋長手/幅熱伝導）
+    function stepForgeHeating(dt, forgeCenterMm, forgeWidthMm) {
+      const subSteps = Math.max(1, Math.ceil(dt / 0.018));
+      const sdt = clamp(dt / subSteps, 0.001, 0.02);
+      const halfW = forgeWidthMm * 0.5;
+      const flatR = halfW * 0.78;
+      const outerR = halfW * 1.10;
+      const invFade = 1.0 / Math.max(1.0, outerR - flatR);
+      for (let ix = 0; ix < NX; ix++) {
+        const dx = Math.abs(xMmArr[ix] - forgeCenterMm);
+        if (dx <= flatR) {
+          forgeProfCol[ix] = 1.0 + 0.04 * Math.cos((dx / flatR) * (Math.PI * 0.5));
+        } else if (dx < outerR) {
+          const u = (dx - flatR) * invFade;
+          forgeProfCol[ix] = 0.5 * (1.0 + Math.cos(Math.PI * u));
+        } else {
+          forgeProfCol[ix] = 0.0;
+        }
+      }
+
+      const T_FURNACE = 1040.0;
+      const T_AMB = 25.0;
+      const T_AMB_K = 298.15;
+      const T_AMB_K2 = T_AMB_K * T_AMB_K;
+      const EPS_SIGMA = 1.35e-8; // 炉前環境の実効放射放冷（810℃で約 -4.3 ℃/s、見極めとムラ維持を両立）
+      const H_FORGE = 1280.0;
+      const H_AIR = 8.5;
+      const sKXf = sdt * 1.45 * gridScaleX;
+      const sKYf = sdt * 4.8 * gridScaleY;
+      const invNyMax = 1.0 / (NY - 1);
+
+      for (let s = 0; s < subSteps; s++) {
+        const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
+        const nT0A = t0Next, nT1A = t1Next, nT2A = t2Next, nT3A = t3Next;
+        const isLast = s === subSteps - 1;
+
+        for (let iy = 0; iy < NY; iy++) {
+          const row = iy * NX;
+          const rowUp = (iy > 0 ? iy - 1 : 0) * NX;
+          const rowDn = (iy < NY - 1 ? iy + 1 : NY - 1) * NX;
+          const ny = iy * invNyMax;
+          // 火床は刀身の下側（刃先側 ny=1）にあるため下側がやや強めに炙られる
+          const yBias = 0.84 + 0.22 * ny;
+
+          for (let ix = 0; ix < NX; ix++) {
+            const idx = row + ix;
+            const iL = ix > 0 ? idx - 1 : idx;
+            const iR = ix < NX - 1 ? idx + 1 : idx;
+            const iU = rowUp + ix;
+            const iD = rowDn + ix;
+
+            const T0 = aT0[idx], T1 = aT1[idx], T2 = aT2[idx], T3 = aT3[idx];
+            const TK = T0 + 273.15;
+            const hRad = EPS_SIGMA * (TK * TK + T_AMB_K2) * (TK + T_AMB_K);
+            const hLoss = H_AIR + hRad;
+            const hGain = H_FORGE * forgeProfCol[ix] * yBias;
+
+            const invC = forgeInvC0Arr[idx];
+            const bGain = sdt * hGain * invC;
+            const bLoss = sdt * hLoss * invC;
+            const sL2 = sdt * invL2Arr[idx];
+            const c01 = sL2 * C01_0, l10 = sL2 * L10_1;
+            const c12 = sL2 * C12_1, l21 = sL2 * L21_2;
+            const c23 = sL2 * C23_2, l32 = sL2 * L32_3;
+
+            const nakagoDrain = ix === 0 ? sKXf * 0.35 * (T_AMB - T0) : 0.0;
+            const r0In = T0 + bGain * T_FURNACE + bLoss * T_AMB + nakagoDrain
+                       + sKXf * (aT0[iL] + aT0[iR] - 2 * T0) + sKYf * (aT0[iU] + aT0[iD] - 2 * T0);
+            const r1In = T1 + sKXf * (aT1[iL] + aT1[iR] - 2 * T1) + sKYf * (aT1[iU] + aT1[iD] - 2 * T1);
+            const r2In = T2 + sKXf * 0.5 * (aT2[iL] + aT2[iR] - 2 * T2) + sKYf * (aT2[iU] + aT2[iD] - 2 * T2);
+            const r3In = T3 + sKXf * 0.5 * (aT3[iL] + aT3[iR] - 2 * T3) + sKYf * (aT3[iU] + aT3[iD] - 2 * T3);
+
+            const invD0 = 1.0 / (1.0 + bGain + bLoss + c01);
+            const u0 = -c01 * invD0;
+            const r0 = r0In * invD0;
+
+            const invD1 = 1.0 / (1.0 + l10 + c12 + l10 * u0);
+            const u1 = -c12 * invD1;
+            const r1 = (r1In + l10 * r0) * invD1;
+
+            const invD2 = 1.0 / (1.0 + l21 + c23 + l21 * u1);
+            const u2 = -c23 * invD2;
+            const r2 = (r2In + l21 * r1) * invD2;
+
+            let nT3 = (r3In + l32 * r2) / (1.0 + l32 + l32 * u2);
+            let nT2 = r2 - u2 * nT3;
+            let nT1 = r1 - u1 * nT2;
+            let nT0 = r0 - u0 * nT1;
+
+            if (nT0 < T_AMB) nT0 = T_AMB; else if (nT0 > 1020.0) nT0 = 1020.0;
+            if (nT1 < T_AMB) nT1 = T_AMB; else if (nT1 > 1020.0) nT1 = 1020.0;
+            if (nT2 < T_AMB) nT2 = T_AMB; else if (nT2 > 1020.0) nT2 = 1020.0;
+            if (nT3 < T_AMB) nT3 = T_AMB; else if (nT3 > 1020.0) nT3 = 1020.0;
+
+            nT0A[idx] = nT0; nT1A[idx] = nT1; nT2A[idx] = nT2; nT3A[idx] = nT3;
+            if (isLast) {
+              tempSurf[idx] = nT0;
+              temp[idx] = F0 * nT0 + F1 * nT1 + F2 * nT2 + F3 * nT3;
+            }
+          }
+        }
+        t0 = nT0A; t0Next = aT0;
+        t1 = nT1A; t1Next = aT1;
+        t2 = nT2A; t2Next = aT2;
+        t3 = nT3A; t3Next = aT3;
+      }
+      updateSectionSnapshot();
+    }
+
+    // 火床で部分加熱した8層温度分布をそのまま入水初期条件としてスナップショット＆焼入れ準備
+    function captureForgeHeatForQuench() {
+      simTime = 0;
+      noseActive = true;
+      useLocalHeat = true;
+
+      for (let idx = 0; idx < N; idx++) {
+        const avgT = F0 * t0[idx] + F1 * t1[idx] + F2 * t2[idx] + F3 * t3[idx];
+        initHeatArr[idx] = t0[idx] > avgT ? t0[idx] : avgT;
+        tempSurf[idx] = t0[idx];
+        temp[idx] = avgT;
+      }
+
+      // 各列の刃文帯（平地〜刃先）代表加熱温度を算出
+      let sumBody = 0, cntBody = 0;
+      const bodyTemps = [];
+      for (let ix = 0; ix < NX; ix++) {
+        const sNorm = shinogiNormYArr[ix];
+        const iy0 = clamp(Math.floor(NY * (sNorm + 0.14 * (1.0 - sNorm))), 0, NY - 2);
+        const iy1 = NY - 2;
+        let sT = 0, cT = 0;
+        for (let iy = iy0; iy <= iy1; iy++) {
+          sT += initHeatArr[iy * NX + ix];
+          cT++;
+        }
+        const colT = cT > 0 ? sT / cT : 25.0;
+        initHeatCol[ix] = colT;
+        if (ix >= 8 && ix < NX - 4) {
+          sumBody += colT;
+          cntBody++;
+          bodyTemps.push(colT);
+        }
+      }
+      bodyTemps.sort((a, b) => a - b);
+      localMeanHeat = cntBody > 0 ? sumBody / cntBody : 25.0;
+      const p95Idx = Math.min(bodyTemps.length - 1, Math.floor(bodyTemps.length * 0.95));
+      localPeakHeat = bodyTemps.length > 0 ? bodyTemps[p95Idx] : 25.0;
+
+      // 長手50mmあたりの最大温度勾配（急峻な熱境界による焼き割れ応力）
+      const spanIx = Math.max(1, Math.round((50.0 / BLADE_LEN) * (NX - 1)));
+      let maxDiff = 0;
+      for (let ix = 8; ix + spanIx < NX - 4; ix++) {
+        const d = Math.abs(initHeatCol[ix + spanIx] - initHeatCol[ix]);
+        if (d > maxDiff) maxDiff = d;
+      }
+      localGradStress = clamp((maxDiff - 45.0) / 140.0, 0.0, 1.0);
+
+      wet.fill(0.0);
+      vapor.fill(0.25);
+      mart.fill(0.0); mart1.fill(0.0); mart2.fill(0.0); mart3.fill(0.0);
+      martDepth.fill(0.0);
+      troostite.fill(0.0);
+      utsuri.fill(0.0);
+      frontPulse.fill(0.0);
+      vaporTrap.fill(0.0);
+      noseT0.fill(0.0); noseT1.fill(0.0); noseT2.fill(0.0); noseT3.fill(0.0);
+      noseFlags.fill(0);
+      secMart.fill(0.0);
+      spineY.fill(0.0);
+      updateSectionSnapshot();
+      return { meanHeat: localMeanHeat, peakHeat: localPeakHeat };
+    }
+
     function syncKissakiKaeriCols(kaeriReach) {
       if (kaeriReach === cachedKaeriReach) return;
       cachedKaeriReach = kaeriReach;
@@ -760,8 +1141,9 @@
       // 炭素の完全均一固溶完了温度（0.78%C で ~772℃）：低温域の未固溶セメンタイトを再現
       const ac3 = 772.0 + (0.78 - carbon) * 95.0;
       const acSpan = Math.max(18.0, ac3 - ac1);
+      const acSpanCore = Math.max(18.0, (772.0 + 0.18 * 95.0) - ac1);
       const austFrac = clamp((heatTemp - ac1) / acSpan, 0.0, 1.0);
-      const austCore = clamp((heatTemp - ac1) / Math.max(18.0, (772.0 + 0.18 * 95.0) - ac1), 0.0, 1.0);
+      const austCore = clamp((heatTemp - ac1) / acSpanCore, 0.0, 1.0);
       const overheat = clamp((heatTemp - 825.0) / 75.0, 0.0, 1.0);
       const heatNorm = clamp((heatTemp - 810.0) / 90.0, -1.2, 1.1);
       // 実刀のシビアな重花丁子適温窓（795〜835℃）：低温側では乱流が衰えて直刃へ収束、過熱側では谷が潰れて皆焼気味へ
@@ -782,8 +1164,50 @@
       const RcritMid = 0.5 * (RcritBase + RcritCore);
       const capStart = clamp(0.74 + 0.36 * heatNorm + 0.14 * (subFactor - 1.0), 0.42, 1.18);
       const shinogiBreak = clamp((heatTemp - 828.0) / 52.0 + 0.28 * (subFactor - 1.0), 0.0, 1.2);
-      const kaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0) - 0.22 * lowChill, 0.12, 0.92);
-      syncKissakiKaeriCols(kaeriReach);
+      const warmFrac = clamp((1.0 - subFactor) / 0.52, 0.0, 1.0);
+      const cctBase = 9.0 + 6.8 * Math.max(0, subFactor - 1.0) - 6.2 * warmFrac;
+
+      let effKaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0) - 0.22 * lowChill, 0.12, 0.92);
+      if (useLocalHeat) {
+        // 火床ゲーム：各列 ix の実到達加熱温度 initHeatCol[ix] からシビア温度ウィンドウ係数を列別に展開
+        let kSum = 0, kCnt = 0;
+        for (let ix = 0; ix < NX; ix++) {
+          const hT = initHeatCol[ix];
+          if (ix >= kissakiIxStart) { kSum += hT; kCnt++; }
+          const lAust = clamp((hT - ac1) / acSpan, 0.0, 1.0);
+          const lAustCore = clamp((hT - ac1) / acSpanCore, 0.0, 1.0);
+          const lOver = clamp((hT - 825.0) / 75.0, 0.0, 1.0);
+          const lNorm = clamp((hT - 810.0) / 90.0, -1.2, 1.1);
+          const lLow = clamp((800.0 - hT) / 45.0, 0.0, 1.0);
+          const lHigh = clamp((hT - 832.0) / 55.0, 0.0, 1.0);
+          const lTurb = clamp(1.0 - 0.90 * Math.pow(lLow, 1.25), 0.10, 1.0);
+          const lLowPen = 145.0 * lLow * lLow;
+          const lHighDrop = 34.0 * lHigh * lHigh;
+          const lRcBase = clamp(162.0 - 150.0 * cDiff - 46.0 * lNorm + lLowPen - lHighDrop, 64.0, 390.0);
+          const lRcCore = clamp(162.0 - 150.0 * (0.60 - 0.78) - 46.0 * lNorm + lLowPen - lHighDrop, 90.0, 440.0);
+          colAustFrac[ix] = lAust;
+          colAustCore[ix] = lAustCore;
+          colTurbAmp[ix] = lTurb;
+          colHeightScale[ix] = clamp(0.70 + 0.32 * subFactor + 0.34 * lNorm - 0.24 * (1.0 - lAust) - 0.22 * lLow, 0.18, 1.52);
+          colTleid[ix] = 405.0 + 185.0 * subFactor - 45.0 * Math.max(0.0, lNorm);
+          colRcritBase[ix] = lRcBase;
+          colRcritCore[ix] = lRcCore;
+          colRcritMid[ix] = 0.5 * (lRcBase + lRcCore);
+          colCapStart[ix] = clamp(0.74 + 0.36 * lNorm + 0.14 * (subFactor - 1.0), 0.42, 1.18);
+          colShinogiBreak[ix] = clamp((hT - 828.0) / 52.0 + 0.28 * (subFactor - 1.0), 0.0, 1.2);
+          colValMult[ix] = clamp(1.50 - 0.26 * subFactor - 0.22 * lNorm - 0.68 * lHigh * lHigh, 0.32, 2.2);
+          colPktMult[ix] = clamp(1.38 - 0.18 * lNorm - 0.55 * lHigh * lHigh, 0.45, 1.8);
+          colTobiMult[ix] = clamp((subFactor - 0.90) * 0.95 + Math.max(0, lNorm) * 1.15 + 0.12, 0, 1.35);
+          colMuneCornerGain[ix] = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * lNorm - 0.45 * lLow, 0.06, 1.35);
+          colCctSlope[ix] = clamp(cctBase - 1.8 * lOver, 2.4, 12.2);
+          colTCap[ix] = Math.max(hT + 25.0, 1020.0);
+        }
+        const kMean = kCnt > 0 ? kSum / kCnt : heatTemp;
+        const kNorm = clamp((kMean - 810.0) / 90.0, -1.2, 1.1);
+        const kLow = clamp((800.0 - kMean) / 45.0, 0.0, 1.0);
+        effKaeriReach = clamp(0.52 + 0.34 * kNorm + 0.18 * (subFactor - 1.0) - 0.22 * kLow, 0.12, 0.92);
+      }
+      syncKissakiKaeriCols(effKaeriReach);
       const MsSkin = getMsTemp(carbon);
       const MsCore = getMsTemp(0.60);
       const MsMid = 0.5 * (MsSkin + MsCore);
@@ -791,30 +1215,31 @@
       const mExpCore = 0.0115 * (0.78 + 0.55 * (0.60 - 0.50));
       const mExpMid = 0.5 * (mExpSkin + mExpCore);
       // 水温（サブクール度）連動のCCT遷移勾配・横拡散幅・暗帯幅・匂口パルス・棟角破膜強度
-      const warmFrac = clamp((1.0 - subFactor) / 0.52, 0.0, 1.0);
-      const cctSlope = clamp((9.0 + 6.8 * Math.max(0, subFactor - 1.0) - 6.2 * warmFrac) - 1.8 * overheat, 2.4, 12.2);
+      const cctSlope = clamp(cctBase - 1.8 * overheat, 2.4, 12.2);
       const diffScale = clamp(1.0 - 0.95 * Math.max(0, subFactor - 1.0) + 3.20 * warmFrac * warmFrac + 1.25 * warmFrac, 0.62, 4.8);
       const troSigma = clamp(0.12 - 0.03 * Math.max(0, subFactor - 1.0) + 0.14 * warmFrac, 0.095, 0.26);
       const pulseGain = 3.2 * clamp(subFactor * subFactor * (1.0 - 0.55 * warmFrac), 0.14, 1.45);
       const muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm - 0.45 * lowChill, 0.06, 1.35);
       return {
+        useLocalHeat,
         heatTemp, waterTemp, carbon, subFactor, acSpan, invAcSpan: 1.0 / acSpan, austFrac, austCore, overheat, heatNorm,
         lowChill, highExcess, turbAmp,
         heightScale, Tleid, hNucBase, hFilmBase, hDiff: hNucBase - hFilmBase,
         hConvBase, gentleConv: hConvBase * 0.24, RcritBase, RcritMid, RcritCore, MsSkin, MsMid, MsCore,
         mExpSkin, mExpMid, mExpCore,
-        capStart, shinogiBreak, kaeriReach,
+        capStart, shinogiBreak, kaeriReach: effKaeriReach,
         cctSlope, diffScale, troSigma, pulseGain, muneCornerGain,
         tobiMult: clamp((subFactor - 0.90) * 0.95 + Math.max(0, heatNorm) * 1.15 + 0.12, 0, 1.35),
         valMult: clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm - 0.68 * highExcess * highExcess, 0.32, 2.2),
         pktMult: clamp(1.38 - 0.18 * heatNorm - 0.55 * highExcess * highExcess, 0.45, 1.8),
-        tCap: heatTemp + 20.0
+        tCap: useLocalHeat ? Math.max(localPeakHeat + 40.0, 1020.0) : (heatTemp + 20.0)
       };
     }
 
     // 表層Layer0の480℃通過時（各セル生涯1回のみ呼出）のCCT・暗帯・映り共通確定
     function finishLayer0CCT(idx, ix, isMune, isKissaki, kissakiOpen, hadaMod, p, cctSlope) {
       let effNear, muneKeep = 1.0;
+      const shBreak = p.useLocalHeat ? colShinogiBreak[ix] : p.shinogiBreak;
       if (isKissaki) {
         const u = kissakiUArr[ix];
         const kBoost = clamp(kissakiOpen * 1.65, 0, 1);
@@ -822,21 +1247,21 @@
         effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - 0.96 * kissakiBridge);
         if (isMune) muneKeep = clamp((kissakiOpen - 0.14) / 0.24, 0, 1);
       } else {
-        const shBreak = p.shinogiBreak;
         const spireBridge = (clusterField[idx] > 0.22 && shBreak > 0.08)
           ? clamp((clusterField[idx] - 0.22) * 2.4, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0)
           : 0.0;
         effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - spireBridge);
         if (isMuneInteriorArr[idx]) muneKeep = clamp((spireBridge - 0.12) / 0.30, 0, 1);
       }
-      // 肉厚依存の炉加熱到達温度から局所オーステナイト化率を算出（810℃では全域1.0、低温時は平地上部ほど不足）
-      const localHeat = p.heatTemp - 18.0 * thickGradArr[idx];
+      // 肉厚依存の炉加熱到達温度（火床ゲーム時は実加熱スナップショット initHeatArr[idx]）から局所オーステナイト化率を算出
+      const localHeat = p.useLocalHeat ? initHeatArr[idx] : (p.heatTemp - 18.0 * thickGradArr[idx]);
       const localAust = clamp((localHeat - 727.0) * p.invAcSpan, 0.0, 1.0);
       const rNose0 = 200.0 / (noseT0[idx] > 0.14 ? noseT0[idx] : 0.14);
-      const rCrit0 = p.RcritBase * hadaMod * effNear;
+      const rCrit0 = (p.useLocalHeat ? colRcritBase[ix] : p.RcritBase) * hadaMod * effNear;
       const ratioPure = rNose0 / (rCrit0 > 20.0 ? rCrit0 : 20.0);
       const ratio = ratioPure + muneEdgeBoostArr[idx];
-      const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * cctSlope))) * localAust;
+      const slopeUse = p.useLocalHeat ? colCctSlope[ix] : cctSlope;
+      const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * slopeUse))) * localAust;
       mart[idx] = fM0 * (0.04 + 0.96 * muneKeep);
       if (!isMune) {
         const dTro = (ratioPure - 0.80) / p.troSigma;
@@ -853,6 +1278,7 @@
       const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
       const nT0A = t0Next, nT1A = t1Next, nT2A = t2Next, nT3A = t3Next;
       const aW = wet, nWA = wetNext, aV = vapor, nVA = vaporNext;
+      const useLocal = p.useLocalHeat;
       const waterTemp = p.waterTemp;
       const tSim = simTime;
       const muneBlanket = clamp(1.0 - (tSim - 2.4) / 2.4, 0.08, 1.0);
@@ -893,10 +1319,12 @@
         const rowDn = (iy < NY - 1 ? iy + 1 : NY - 1) * NX;
         const edgeSeed = iy > edgeRowStart ? 2.2 : 0.0;
         const ny = iy * invNyMax;
-        const rCrit2Base = isCore2Row[iy] ? p.RcritMid : RcritBase;
-        const rCrit3Base = isCore3Row[iy] ? p.RcritCore : RcritBase;
-        const aust2 = isCore2Row[iy] ? 0.5 * (austFrac + p.austCore) : austFrac;
-        const aust3 = isCore3Row[iy] ? p.austCore : austFrac;
+        const isC2 = isCore2Row[iy];
+        const isC3 = isCore3Row[iy];
+        const rCrit2Base = isC2 ? p.RcritMid : RcritBase;
+        const rCrit3Base = isC3 ? p.RcritCore : RcritBase;
+        const aust2 = isC2 ? 0.5 * (austFrac + p.austCore) : austFrac;
+        const aust3 = isC3 ? p.austCore : austFrac;
 
         for (let ix = 0; ix < NX; ix++) {
           const idx = row + ix;
@@ -911,6 +1339,22 @@
           const isKissaki = isKissakiArr[idx];
           const h = hNormArr[idx];
           const mc = muneCornerArr[idx];
+
+          const locTurb = useLocal ? colTurbAmp[ix] : turbAmp;
+          const locHasTurb = useLocal ? (locTurb < 0.999) : hasTurbBlend;
+          const locInvTurb = useLocal ? (1.0 - locTurb) : invTurb;
+          const locHScale = useLocal ? colHeightScale[ix] : hScale;
+          const locTleid = useLocal ? colTleid[ix] : Tleid;
+          const locValMult = useLocal ? colValMult[ix] : valMult;
+          const locCapStart = useLocal ? colCapStart[ix] : capStart;
+          const locShBreak = useLocal ? colShinogiBreak[ix] : shBreak;
+          const locShBreakCap = locShBreak < 1.0 ? locShBreak : 1.0;
+          const locMuneGain = useLocal ? colMuneCornerGain[ix] : muneCornerGain;
+          const locEffTobi = useLocal ? (colTobiMult[ix] * locTurb) : effTobiMult;
+          const locEffPkt = useLocal ? (colPktMult[ix] * locTurb) : effPktMult;
+          const locValTurb = useLocal ? (0.18 + 0.82 * locTurb) : valTurb;
+          const locKValTurb = useLocal ? (locValMult * (0.25 + 0.75 * locTurb)) : kValTurb;
+          const locUpperCalmV = useLocal ? (locInvTurb * 1.20) : upperCalmV;
 
           const wL = aW[iL], wR = aW[iR], wU = aW[iU], wD = aW[iD];
           const lapW = dWXEff * (wL + wR - 2 * w) + dWYEff * (wU + wD - 2 * w);
@@ -933,29 +1377,29 @@
             if (isMune && kissakiOpen < 0.12) {
               cField = 0.0; vBlock = 1.85;
             } else {
-              const rawCK = hasTurbBlend ? (calmBaseArr[idx] * invTurb + clusterField[idx] * turbAmp) : clusterField[idx];
-              const bodyCarry = isMune ? 0.0 : rawCK * hScale * (1.0 - 0.60 * tipTurn) * (centerIsland > 0 ? 0.20 : 1.0);
+              const rawCK = locHasTurb ? (calmBaseArr[idx] * locInvTurb + clusterField[idx] * locTurb) : clusterField[idx];
+              const bodyCarry = isMune ? 0.0 : rawCK * locHScale * (1.0 - 0.60 * tipTurn) * (centerIsland > 0 ? 0.20 : 1.0);
               cField = Math.max(bodyCarry, boshiDrive, kaeriDrive, tipTurn * 1.55);
-              vBlock = valleyField[idx] * kValTurb * (1.0 - tipTurn) + pocketField[idx] * effPktMult * (1.0 - tipTurn) + centerIsland;
+              vBlock = valleyField[idx] * locKValTurb * (1.0 - tipTurn) + pocketField[idx] * locEffPkt * (1.0 - tipTurn) + centerIsland;
             }
             muneSuppress = isMune ? muneBlanket * 2.4 * (1.0 - kissakiOpen) : 0.0;
           } else {
             const rawC = clusterField[idx];
             // 低温域では蒸気乱流が育たず、肉厚勾配主導の平坦な直刃〜小乱れ（calmBaseArr）へ自然収束
-            const effRawC = hasTurbBlend ? (calmBaseArr[idx] * invTurb + rawC * turbAmp) : rawC;
-            const effRawV = hasTurbBlend
-              ? (valleyField[idx] * valTurb + (h > 0.24 ? upperCalmV : 0.0))
+            const effRawC = locHasTurb ? (calmBaseArr[idx] * locInvTurb + rawC * locTurb) : rawC;
+            const effRawV = locHasTurb
+              ? (valleyField[idx] * locValTurb + (h > 0.24 ? locUpperCalmV : 0.0))
               : valleyField[idx];
-            const dynCap = h > capStart ? clamp((h - capStart) / 0.18, 0, 1) : 0;
-            const spireAllow = (effRawC > 0.24 && shBreak > 0.05)
-              ? clamp((effRawC - 0.24) * 2.2, 0, 1) * shBreakCap
+            const dynCap = h > locCapStart ? clamp((h - locCapStart) / 0.18, 0, 1) : 0;
+            const spireAllow = (effRawC > 0.24 && locShBreak > 0.05)
+              ? clamp((effRawC - 0.24) * 2.2, 0, 1) * locShBreakCap
               : 0.0;
             const effCap = dynCap * (1.0 - 0.92 * spireAllow);
-            cField = effRawC * (1.0 - 0.90 * effCap) * hScale + tobiyakiField[idx] * effTobiMult;
-            vBlock = (effRawV + effCap * 1.45) * valMult + pocketField[idx] * effPktMult;
+            cField = effRawC * (1.0 - 0.90 * effCap) * locHScale + tobiyakiField[idx] * locEffTobi;
+            vBlock = (effRawV + effCap * 1.45) * locValMult + pocketField[idx] * locEffPkt;
             if (mc > 0) {
               // 庵棟の角部：エッジ破膜による局所核沸騰励起（長手ゆらぎ付き）
-              const mcLocal = mc * muneNoiseCol[ix] * muneCornerGain;
+              const mcLocal = mc * muneNoiseCol[ix] * locMuneGain;
               mcOpen = clamp(mcLocal * 1.45, 0, 1.0);
               const mcDrive = mcLocal * 2.15;
               if (mcDrive > cField) cField = mcDrive;
@@ -966,8 +1410,8 @@
           }
 
           let subCoolDrive = 0.20;
-          if (T0 < Tleid) {
-            subCoolDrive = (Tleid - T0) * (1 / 140.0) + 0.58;
+          if (T0 < locTleid) {
+            subCoolDrive = (locTleid - T0) * (1 / 140.0) + 0.58;
             if (subCoolDrive < 0.42) subCoolDrive = 0.42; else if (subCoolDrive > 2.3) subCoolDrive = 2.3;
           }
           const growRate = (cField * 2.15 + edgeSeed) * subCoolDrive;
@@ -999,7 +1443,7 @@
             if (isKissaki) {
               localOpen = clamp(kissakiOpen * 1.75, 0, 1);
             } else {
-              const spireOpen = clamp((clusterField[idx] - 0.24) * 2.4, 0, 1) * shBreakCap;
+              const spireOpen = clamp((clusterField[idx] - 0.24) * 2.4, 0, 1) * locShBreakCap;
               localOpen = spireOpen > mcOpen ? spireOpen : mcOpen;
             }
             hEff *= (muneCoolFactor + (1.0 - muneCoolFactor) * localOpen);
@@ -1047,10 +1491,11 @@
           let nT1 = r1 - u1 * nT2;
           let nT0 = r0 - u0 * nT1;
 
-          if (nT0 < waterTemp) nT0 = waterTemp; else if (nT0 > tCap) nT0 = tCap;
-          if (nT1 < waterTemp) nT1 = waterTemp; else if (nT1 > tCap) nT1 = tCap;
-          if (nT2 < waterTemp) nT2 = waterTemp; else if (nT2 > tCap) nT2 = tCap;
-          if (nT3 < waterTemp) nT3 = waterTemp; else if (nT3 > tCap) nT3 = tCap;
+          const locTCap = useLocal ? colTCap[ix] : tCap;
+          if (nT0 < waterTemp) nT0 = waterTemp; else if (nT0 > locTCap) nT0 = locTCap;
+          if (nT1 < waterTemp) nT1 = waterTemp; else if (nT1 > locTCap) nT1 = locTCap;
+          if (nT2 < waterTemp) nT2 = waterTemp; else if (nT2 > locTCap) nT2 = locTCap;
+          if (nT3 < waterTemp) nT3 = waterTemp; else if (nT3 > locTCap) nT3 = locTCap;
 
           nT0A[idx] = nT0; nT1A[idx] = nT1; nT2A[idx] = nT2; nT3A[idx] = nT3;
           if (updateSurf) {
@@ -1064,12 +1509,19 @@
               if (!isMune || isKissaki || mc > 0.02) anyLayerActive = true;
             } else {
               const hadaMod = 1.0 + 0.18 * (hadaField[idx] - 0.5);
+              const locAust0 = useLocal ? colAustFrac[ix] : austFrac;
+              const locAust2 = useLocal ? (isC2 ? 0.5 * (locAust0 + colAustCore[ix]) : locAust0) : aust2;
+              const locAust3 = useLocal ? (isC3 ? colAustCore[ix] : locAust0) : aust3;
+              const locRc1 = useLocal ? colRcritBase[ix] : RcritBase;
+              const locRc2 = useLocal ? (isC2 ? colRcritMid[ix] : locRc1) : rCrit2Base;
+              const locRc3 = useLocal ? (isC3 ? colRcritCore[ix] : locRc1) : rCrit3Base;
+              const locSlope = useLocal ? colCctSlope[ix] : cctSlope;
               let depthChanged = false;
               if (!(fl & 0x10)) {
                 if (T0 > 480.0 && nT0 < 680.0) { fl |= 0x01; const hi = T0 < 680.0 ? T0 : 680.0, lo = nT0 > 480.0 ? nT0 : 480.0; if (hi > lo) { const dTs = T0 - nT0; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT0[idx] += sdt * (fr > 1 ? 1 : fr); } }
                 if (nT0 < 480.0) {
                   fl |= 0x10; depthChanged = true;
-                  if ((fl & 0x01) && austFrac > 0.02) finishLayer0CCT(idx, ix, isMune, isKissaki, kissakiOpen, hadaMod, p, cctSlope);
+                  if ((fl & 0x01) && locAust0 > 0.02) finishLayer0CCT(idx, ix, isMune, isKissaki, kissakiOpen, hadaMod, p, locSlope);
                 } else if ((!isMune || isKissaki || mc > 0.02) && noseT0[idx] < 3.0) {
                   anyLayerActive = true;
                 }
@@ -1078,10 +1530,10 @@
                 if (T1 > 480.0 && nT1 < 680.0) { fl |= 0x02; const hi = T1 < 680.0 ? T1 : 680.0, lo = nT1 > 480.0 ? nT1 : 480.0; if (hi > lo) { const dTs = T1 - nT1; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT1[idx] += sdt * (fr > 1 ? 1 : fr); } }
                 if (nT1 < 480.0) {
                   fl |= 0x20; depthChanged = true;
-                  if ((fl & 0x02) && austFrac > 0.02) {
+                  if ((fl & 0x02) && locAust0 > 0.02) {
                     const rNose1 = 200.0 / (noseT1[idx] > 0.16 ? noseT1[idx] : 0.16);
-                    const rCrit1 = RcritBase * hadaMod * (isMune ? 1.85 : 1.06);
-                    const fM1 = (1.0 / (1.0 + Math.exp(-((rNose1 / (rCrit1 > 20 ? rCrit1 : 20)) - 1.0) * cctSlope))) * austFrac;
+                    const rCrit1 = locRc1 * hadaMod * (isMune ? 1.85 : 1.06);
+                    const fM1 = (1.0 / (1.0 + Math.exp(-((rNose1 / (rCrit1 > 20 ? rCrit1 : 20)) - 1.0) * locSlope))) * locAust0;
                     mart1[idx] = isMune ? fM1 * 0.06 : fM1;
                   }
                 } else if (!isMune && noseT1[idx] < 3.0) {
@@ -1092,10 +1544,10 @@
                 if (T2 > 480.0 && nT2 < 680.0) { fl |= 0x04; const hi = T2 < 680.0 ? T2 : 680.0, lo = nT2 > 480.0 ? nT2 : 480.0; if (hi > lo) { const dTs = T2 - nT2; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT2[idx] += sdt * (fr > 1 ? 1 : fr); } }
                 if (nT2 < 480.0) {
                   fl |= 0x40; depthChanged = true;
-                  if ((fl & 0x04) && aust2 > 0.02) {
+                  if ((fl & 0x04) && locAust2 > 0.02) {
                     const rNose2 = 200.0 / (noseT2[idx] > 0.18 ? noseT2[idx] : 0.18);
-                    const rCrit2 = rCrit2Base * hadaMod * (isMune ? 1.95 : 1.10);
-                    const fM2 = (1.0 / (1.0 + Math.exp(-((rNose2 / (rCrit2 > 20 ? rCrit2 : 20)) - 1.0) * cctSlope))) * aust2;
+                    const rCrit2 = locRc2 * hadaMod * (isMune ? 1.95 : 1.10);
+                    const fM2 = (1.0 / (1.0 + Math.exp(-((rNose2 / (rCrit2 > 20 ? rCrit2 : 20)) - 1.0) * locSlope))) * locAust2;
                     mart2[idx] = isMune ? 0.0 : fM2;
                   }
                 }
@@ -1104,10 +1556,10 @@
                 if (T3 > 480.0 && nT3 < 680.0) { fl |= 0x08; const hi = T3 < 680.0 ? T3 : 680.0, lo = nT3 > 480.0 ? nT3 : 480.0; if (hi > lo) { const dTs = T3 - nT3; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT3[idx] += sdt * (fr > 1 ? 1 : fr); } }
                 if (nT3 < 480.0) {
                   fl |= 0x80; depthChanged = true;
-                  if ((fl & 0x08) && aust3 > 0.02) {
+                  if ((fl & 0x08) && locAust3 > 0.02) {
                     const rNose3 = 200.0 / (noseT3[idx] > 0.18 ? noseT3[idx] : 0.18);
-                    const rCrit3 = rCrit3Base * hadaMod * (isMune ? 2.1 : 1.12);
-                    const fM3 = (1.0 / (1.0 + Math.exp(-((rNose3 / (rCrit3 > 20 ? rCrit3 : 20)) - 1.0) * cctSlope))) * aust3;
+                    const rCrit3 = locRc3 * hadaMod * (isMune ? 2.1 : 1.12);
+                    const fM3 = (1.0 / (1.0 + Math.exp(-((rNose3 / (rCrit3 > 20 ? rCrit3 : 20)) - 1.0) * locSlope))) * locAust3;
                     mart3[idx] = isMune ? 0.0 : fM3;
                   }
                 }
@@ -1132,6 +1584,7 @@
       const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
       const nT0A = t0Next, nT1A = t1Next, nT2A = t2Next, nT3A = t3Next;
       const aW = wet;
+      const useLocal = p.useLocalHeat;
       const waterTemp = p.waterTemp;
       const tSim = simTime;
       const muneBlanket = clamp(1.0 - (tSim - 2.4) / 2.4, 0.08, 1.0);
@@ -1148,10 +1601,12 @@
       for (let iy = 0; iy < NY; iy++) {
         const row = iy * NX;
         const ny = iy * invNyMax;
-        const rCrit2Base = isCore2Row[iy] ? p.RcritMid : RcritBase;
-        const rCrit3Base = isCore3Row[iy] ? p.RcritCore : RcritBase;
-        const aust2 = isCore2Row[iy] ? 0.5 * (austFrac + p.austCore) : austFrac;
-        const aust3 = isCore3Row[iy] ? p.austCore : austFrac;
+        const isC2 = isCore2Row[iy];
+        const isC3 = isCore3Row[iy];
+        const rCrit2Base = isC2 ? p.RcritMid : RcritBase;
+        const rCrit3Base = isC3 ? p.RcritCore : RcritBase;
+        const aust2 = isC2 ? 0.5 * (austFrac + p.austCore) : austFrac;
+        const aust3 = isC3 ? p.austCore : austFrac;
 
         for (let ix = 0; ix < NX; ix++) {
           const idx = row + ix;
@@ -1201,10 +1656,11 @@
           let nT1 = r1 - u1 * nT2;
           let nT0 = r0 - u0 * nT1;
 
-          if (nT0 < waterTemp) nT0 = waterTemp; else if (nT0 > tCap) nT0 = tCap;
-          if (nT1 < waterTemp) nT1 = waterTemp; else if (nT1 > tCap) nT1 = tCap;
-          if (nT2 < waterTemp) nT2 = waterTemp; else if (nT2 > tCap) nT2 = tCap;
-          if (nT3 < waterTemp) nT3 = waterTemp; else if (nT3 > tCap) nT3 = tCap;
+          const locTCap = useLocal ? colTCap[ix] : tCap;
+          if (nT0 < waterTemp) nT0 = waterTemp; else if (nT0 > locTCap) nT0 = locTCap;
+          if (nT1 < waterTemp) nT1 = waterTemp; else if (nT1 > locTCap) nT1 = locTCap;
+          if (nT2 < waterTemp) nT2 = waterTemp; else if (nT2 > locTCap) nT2 = locTCap;
+          if (nT3 < waterTemp) nT3 = waterTemp; else if (nT3 > locTCap) nT3 = locTCap;
 
           nT0A[idx] = nT0; nT1A[idx] = nT1; nT2A[idx] = nT2; nT3A[idx] = nT3;
           if (updateSurf) {
@@ -1215,12 +1671,19 @@
           let fl = noseFlags[idx];
           if ((fl & 0xF0) !== 0xF0 && (nT0 < 680.0 || nT1 < 680.0 || nT2 < 680.0 || nT3 < 680.0)) {
             const hadaMod = 1.0 + 0.18 * (hadaField[idx] - 0.5);
+            const locAust0 = useLocal ? colAustFrac[ix] : austFrac;
+            const locAust2 = useLocal ? (isC2 ? 0.5 * (locAust0 + colAustCore[ix]) : locAust0) : aust2;
+            const locAust3 = useLocal ? (isC3 ? colAustCore[ix] : locAust0) : aust3;
+            const locRc1 = useLocal ? colRcritBase[ix] : RcritBase;
+            const locRc2 = useLocal ? (isC2 ? colRcritMid[ix] : locRc1) : rCrit2Base;
+            const locRc3 = useLocal ? (isC3 ? colRcritCore[ix] : locRc1) : rCrit3Base;
+            const locSlope = useLocal ? colCctSlope[ix] : cctSlope;
             let depthChanged = false;
             if (!(fl & 0x10)) {
               if (T0 > 480.0 && nT0 < 680.0) { fl |= 0x01; const hi = T0 < 680.0 ? T0 : 680.0, lo = nT0 > 480.0 ? nT0 : 480.0; if (hi > lo) { const dTs = T0 - nT0; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT0[idx] += sdt * (fr > 1 ? 1 : fr); } }
               if (nT0 < 480.0) {
                 fl |= 0x10; depthChanged = true;
-                if ((fl & 0x01) && austFrac > 0.02) {
+                if ((fl & 0x01) && locAust0 > 0.02) {
                   const isKissaki = isKissakiArr[idx];
                   let kOpen = 0.0;
                   if (isKissaki) {
@@ -1229,21 +1692,21 @@
                     const kaeriMask = (kaeriW > 0 && ny < kaeriW) ? clamp((1.0 - ny / kaeriW) * 1.9, 0, 1) * kKaeriGainCol[ix] : 0.0;
                     kOpen = kaeriMask > tipTurn ? kaeriMask : tipTurn;
                   }
-                  finishLayer0CCT(idx, ix, isMune, isKissaki, kOpen, hadaMod, p, cctSlope);
+                  finishLayer0CCT(idx, ix, isMune, isKissaki, kOpen, hadaMod, p, locSlope);
                 }
               }
             }
             if (!(fl & 0x20)) {
               if (T1 > 480.0 && nT1 < 680.0) { fl |= 0x02; const hi = T1 < 680.0 ? T1 : 680.0, lo = nT1 > 480.0 ? nT1 : 480.0; if (hi > lo) { const dTs = T1 - nT1; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT1[idx] += sdt * (fr > 1 ? 1 : fr); } }
-              if (nT1 < 480.0) { fl |= 0x20; depthChanged = true; if ((fl & 0x02) && austFrac > 0.02) { const rNose1 = 200.0 / (noseT1[idx] > 0.16 ? noseT1[idx] : 0.16); const rCrit1 = RcritBase * hadaMod * (isMune ? 1.85 : 1.06); const fM1 = (1.0 / (1.0 + Math.exp(-((rNose1 / (rCrit1 > 20 ? rCrit1 : 20)) - 1.0) * cctSlope))) * austFrac; mart1[idx] = isMune ? fM1 * 0.06 : fM1; } }
+              if (nT1 < 480.0) { fl |= 0x20; depthChanged = true; if ((fl & 0x02) && locAust0 > 0.02) { const rNose1 = 200.0 / (noseT1[idx] > 0.16 ? noseT1[idx] : 0.16); const rCrit1 = locRc1 * hadaMod * (isMune ? 1.85 : 1.06); const fM1 = (1.0 / (1.0 + Math.exp(-((rNose1 / (rCrit1 > 20 ? rCrit1 : 20)) - 1.0) * locSlope))) * locAust0; mart1[idx] = isMune ? fM1 * 0.06 : fM1; } }
             }
             if (!(fl & 0x40)) {
               if (T2 > 480.0 && nT2 < 680.0) { fl |= 0x04; const hi = T2 < 680.0 ? T2 : 680.0, lo = nT2 > 480.0 ? nT2 : 480.0; if (hi > lo) { const dTs = T2 - nT2; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT2[idx] += sdt * (fr > 1 ? 1 : fr); } }
-              if (nT2 < 480.0) { fl |= 0x40; depthChanged = true; if ((fl & 0x04) && aust2 > 0.02) { const rNose2 = 200.0 / (noseT2[idx] > 0.18 ? noseT2[idx] : 0.18); const rCrit2 = rCrit2Base * hadaMod * (isMune ? 1.95 : 1.10); const fM2 = (1.0 / (1.0 + Math.exp(-((rNose2 / (rCrit2 > 20 ? rCrit2 : 20)) - 1.0) * cctSlope))) * aust2; mart2[idx] = isMune ? 0.0 : fM2; } }
+              if (nT2 < 480.0) { fl |= 0x40; depthChanged = true; if ((fl & 0x04) && locAust2 > 0.02) { const rNose2 = 200.0 / (noseT2[idx] > 0.18 ? noseT2[idx] : 0.18); const rCrit2 = locRc2 * hadaMod * (isMune ? 1.95 : 1.10); const fM2 = (1.0 / (1.0 + Math.exp(-((rNose2 / (rCrit2 > 20 ? rCrit2 : 20)) - 1.0) * locSlope))) * locAust2; mart2[idx] = isMune ? 0.0 : fM2; } }
             }
             if (!(fl & 0x80)) {
               if (T3 > 480.0 && nT3 < 680.0) { fl |= 0x08; const hi = T3 < 680.0 ? T3 : 680.0, lo = nT3 > 480.0 ? nT3 : 480.0; if (hi > lo) { const dTs = T3 - nT3; const fr = dTs > 1e-4 ? (hi - lo) / dTs : 1.0; noseT3[idx] += sdt * (fr > 1 ? 1 : fr); } }
-              if (nT3 < 480.0) { fl |= 0x80; depthChanged = true; if ((fl & 0x08) && aust3 > 0.02) { const rNose3 = 200.0 / (noseT3[idx] > 0.18 ? noseT3[idx] : 0.18); const rCrit3 = rCrit3Base * hadaMod * (isMune ? 2.1 : 1.12); const fM3 = (1.0 / (1.0 + Math.exp(-((rNose3 / (rCrit3 > 20 ? rCrit3 : 20)) - 1.0) * cctSlope))) * aust3; mart3[idx] = isMune ? 0.0 : fM3; } }
+              if (nT3 < 480.0) { fl |= 0x80; depthChanged = true; if ((fl & 0x08) && locAust3 > 0.02) { const rNose3 = 200.0 / (noseT3[idx] > 0.18 ? noseT3[idx] : 0.18); const rCrit3 = locRc3 * hadaMod * (isMune ? 2.1 : 1.12); const fM3 = (1.0 / (1.0 + Math.exp(-((rNose3 / (rCrit3 > 20 ? rCrit3 : 20)) - 1.0) * locSlope))) * locAust3; mart3[idx] = isMune ? 0.0 : fM3; } }
             }
             noseFlags[idx] = fl;
             if (depthChanged) martDepth[idx] = F0 * mart[idx] + F1 * mart1[idx] + F2 * mart2[idx] + F3 * mart3[idx];
@@ -1302,6 +1765,7 @@
 
     function computeDiagnostics(p) {
       const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
+      const useLocal = p.useLocalHeat;
       let edgeSum = 0, muneSum = 0, coreSum = 0, martSum = 0, cnt = 0;
       const iyEdge = NY - 2, iyMune = 1;
       for (let ix = ixCore0; ix <= ixCore1; ix += 2) {
@@ -1337,7 +1801,8 @@
           const e2 = isCore2Row[iy] ? mExpMid : mExpSkin;
           const e3 = isCore3Row[iy] ? mExpCore : mExpSkin;
 
-          const avgDT = F0 * T0 + F1 * T1 + F2 * T2 + F3 * T3 - Tref;
+          const cellRef = useLocal ? initHeatArr[idx] : Tref;
+          const avgDT = F0 * T0 + F1 * T1 + F2 * T2 + F3 * T3 - cellRef;
           const martStrain = F0 * mExpSkin * mart[idx] * ms0
                            + F1 * mExpSkin * mart1[idx] * ms1
                            + F2 * e2 * mart2[idx] * ms2
@@ -1354,12 +1819,199 @@
 
       const martCells = NX * (NY / iyBeamStep) * 0.70;
       const avgMart = martSum / Math.max(1, martCells);
-      const risk = (12.0 + 18.0 * p.subFactor + 26.0 * Math.max(0, p.carbon - 0.65) + 18.0 * p.overheat)
-                 * (0.35 + 0.65 * clamp(avgMart * 1.55, 0, 1)) * (0.2 + 0.8 * p.austFrac);
-      const crackRisk = clamp(risk, 0.0, 99.0);
+      let crackRisk;
+      if (useLocal) {
+        // 火床ゲーム：局所ピーク過熱（上位5%）および長手の急峻な温度境界応力を焼き割れリスクへ反映
+        const peakOver = clamp((localPeakHeat - 828.0) / 68.0, 0.0, 1.5);
+        const effAust = clamp((localPeakHeat - 727.0) * p.invAcSpan, 0.0, 1.0);
+        const baseRisk = (12.0 + 18.0 * p.subFactor + 26.0 * Math.max(0, p.carbon - 0.65) + 28.0 * peakOver + 16.0 * localGradStress)
+                       * (0.30 + 0.70 * clamp(avgMart * 1.65, 0, 1)) * (0.15 + 0.85 * effAust);
+        crackRisk = clamp(baseRisk, 0.0, 99.0);
+      } else {
+        const risk = (12.0 + 18.0 * p.subFactor + 26.0 * Math.max(0, p.carbon - 0.65) + 18.0 * p.overheat)
+                   * (0.35 + 0.65 * clamp(avgMart * 1.55, 0, 1)) * (0.2 + 0.8 * p.austFrac);
+        crackRisk = clamp(risk, 0.0, 99.0);
+      }
 
       updateSectionSnapshot();
       return { simTime, edgeTemp, muneTemp, coreTemp, soriMm, crackRisk };
+    }
+
+    // 火床ゲーム鑑定評価：全長10区間＋切先の焼刃起伏・温度均一性・帽子・健全性から100点満点で採点
+    function evaluateForgeResult(crackRisk, soriMm) {
+      const ixStart = Math.max(8, Math.round((15.0 / BLADE_LEN) * (NX - 1)));
+      const ixEnd = Math.min(kissakiIxStart - 2, NX - 12);
+      const bodySpan = Math.max(1, ixEnd - ixStart);
+
+      // 各列の表層焼刃高さ（平地比 0..1）を算出
+      const hTopCol = new Float32Array(NX);
+      for (let ix = 0; ix < NX; ix++) {
+        const sNorm = shinogiNormYArr[ix];
+        const iySh = Math.floor(sNorm * (NY - 1));
+        let topH = 0.0;
+        for (let iy = iySh; iy < NY; iy++) {
+          if (mart[iy * NX + ix] >= 0.45) {
+            topH = clamp(hNormArr[iy * NX + ix], 0.0, 1.0);
+            break;
+          }
+        }
+        hTopCol[ix] = topH;
+      }
+
+      // 1. 温度の均一性＆適温帯（795〜835℃）適合率（35点）
+      let sumT = 0, inWin = 0, coldCols = 0, rawCols = 0, hotCols = 0;
+      let minT = 9999, maxT = -9999;
+      for (let ix = ixStart; ix < ixEnd; ix++) {
+        const t = initHeatCol[ix];
+        sumT += t;
+        if (t < minT) minT = t;
+        if (t > maxT) maxT = t;
+        if (t >= 793.0 && t <= 838.0) inWin++;
+        else if (t < 735.0) rawCols++;
+        else if (t < 793.0) coldCols++;
+        else if (t > 842.0) hotCols++;
+      }
+      const meanT = sumT / bodySpan;
+      let varT = 0;
+      for (let ix = ixStart; ix < ixEnd; ix++) {
+        const d = initHeatCol[ix] - meanT;
+        varT += d * d;
+      }
+      const stdT = Math.sqrt(varT / bodySpan);
+      const inWinRatio = inWin / bodySpan;
+      const rawRatio = rawCols / bodySpan;
+      const hotRatio = hotCols / bodySpan;
+      const uniformScore = clamp(
+        35.0 * (0.68 * inWinRatio + 0.32 * clamp(1.0 - Math.max(0, stdT - 6.0) / 38.0, 0, 1))
+        - 14.0 * rawRatio - 10.0 * hotRatio,
+        0, 35
+      );
+
+      // 2. 重花丁子の出来・全長10区間のムラ評価（35点）
+      const N_ZONES = 10;
+      const zoneScores = [];
+      let zoneSum = 0;
+      let lowZones = 0, overZones = 0;
+      for (let z = 0; z < N_ZONES; z++) {
+        const z0 = ixStart + Math.floor((z * bodySpan) / N_ZONES);
+        const z1 = ixStart + Math.floor(((z + 1) * bodySpan) / N_ZONES);
+        let sH = 0, zCnt = 0, minH = 1.0, maxH = 0.0;
+        let zT = 0;
+        for (let ix = z0; ix < z1; ix++) {
+          const hv = hTopCol[ix];
+          sH += hv;
+          if (hv < minH) minH = hv;
+          if (hv > maxH) maxH = hv;
+          zT += initHeatCol[ix];
+          zCnt++;
+        }
+        const mH = zCnt > 0 ? sH / zCnt : 0;
+        const mZT = zCnt > 0 ? zT / zCnt : 25;
+        let vH = 0;
+        for (let ix = z0; ix < z1; ix++) {
+          const d = hTopCol[ix] - mH;
+          vH += d * d;
+        }
+        const sdH = Math.sqrt(vH / Math.max(1, zCnt));
+        // 理想の重花丁子：平均高さ 0.34〜0.62、起伏 stdH >= 0.085、谷底 minH <= 0.34
+        const hFit = mH < 0.05 ? 0.0 : clamp(1.0 - Math.max(0, Math.abs(mH - 0.47) - 0.13) / 0.28, 0, 1);
+        const undulFit = clamp((sdH - 0.025) / 0.075, 0, 1);
+        const valleyFit = clamp(1.0 - Math.max(0, minH - 0.34) / 0.38, 0.15, 1.0);
+        const zScore = hFit * (0.42 + 0.58 * undulFit) * valleyFit;
+        zoneScores.push({ meanH: mH, stdH: sdH, meanT: mZT, score: zScore });
+        zoneSum += zScore;
+        if (mZT < 790.0) lowZones++;
+        if (mZT > 842.0) overZones++;
+      }
+      const avgZone = zoneSum / N_ZONES;
+      let minZone = 1.0;
+      for (let z = 0; z < N_ZONES; z++) if (zoneScores[z].score < minZone) minZone = zoneScores[z].score;
+      const chojiScore = clamp(35.0 * (0.72 * avgZone + 0.28 * minZone), 0, 35);
+
+      // 3. 切先（帽子・返り）の出来（15点）
+      let kT = 0, kCnt = 0, kHard = 0, kCells = 0;
+      for (let ix = kissakiIxStart; ix < NX - 2; ix++) {
+        kT += initHeatCol[ix];
+        kCnt++;
+        for (let iy = 0; iy < NY; iy++) {
+          if (mart[iy * NX + ix] >= 0.45) kHard++;
+          kCells++;
+        }
+      }
+      const kissakiMeanT = kCnt > 0 ? kT / kCnt : 25.0;
+      const kissakiHardRatio = kCells > 0 ? kHard / kCells : 0.0;
+      const kTempFit = clamp(1.0 - Math.max(0, Math.abs(kissakiMeanT - 812.0) - 24.0) / 55.0, 0, 1);
+      const kHardFit = kissakiHardRatio < 0.08 ? 0.0 : clamp(1.0 - Math.max(0, Math.abs(kissakiHardRatio - 0.48) - 0.22) / 0.40, 0.2, 1.0);
+      const boshiScore = clamp(15.0 * (0.60 * kTempFit + 0.40 * kHardFit), 0, 15);
+
+      // 4. 健全性・焼き割れ回避（15点）
+      const cracked = crackRisk >= 64.0 || localPeakHeat >= 900.0;
+      const healthScore = cracked
+        ? clamp(4.0 * (1.0 - (crackRisk - 64.0) / 35.0), 0, 4)
+        : clamp(15.0 * clamp(1.0 - Math.max(0, crackRisk - 30.0) / 38.0, 0, 1), 0, 15);
+
+      let total = Math.round(uniformScore + chojiScore + boshiScore + healthScore);
+      if (cracked) total = Math.min(total, 46);
+      if (rawRatio > 0.35) total = Math.min(total, 49);
+
+      let grade = "失敗作";
+      let gradeSub = "焼きムラ・生刃";
+      let gradeColor = "#f87171";
+      if (cracked) {
+        grade = "刃切れ (失敗)";
+        gradeSub = "過熱による焼き割れ発生";
+        gradeColor = "#ef4444";
+      } else if (total >= 90) {
+        grade = "最上作";
+        gradeSub = "一文字の極み・見事な重花丁子";
+        gradeColor = "#fbbf24";
+      } else if (total >= 78) {
+        grade = "上々作";
+        gradeSub = "華やかで均整の取れた重花丁子";
+        gradeColor = "#38bdf8";
+      } else if (total >= 65) {
+        grade = "上作";
+        gradeSub = "良好な焼刃・一部に惜しいムラ";
+        gradeColor = "#4ade80";
+      } else if (total >= 50) {
+        grade = "中作";
+        gradeSub = "温度ムラにより刃文に不揃い";
+        gradeColor = "#fb923c";
+      }
+
+      // 部位別の具体的アドバイス生成
+      const motoT = (zoneScores[0].meanT + zoneScores[1].meanT) * 0.5;
+      const nakaT = (zoneScores[4].meanT + zoneScores[5].meanT) * 0.5;
+      const sakiT = (zoneScores[8].meanT + zoneScores[9].meanT) * 0.5;
+      const tips = [];
+      if (cracked) tips.push(`高温部（約${Math.round(localPeakHeat)}℃）が過熱し刃切れの危険領域に達しました。黄橙に光る前に火床を逃がしましょう。`);
+      if (rawRatio > 0.12) tips.push("暗赤の箇所が Ac1(727℃) に届かず「生刃」が残っています。元〜切先までしっかり朱赤に揃えましょう。");
+      if (motoT < 792) tips.push(`ハバキ元側が低温（約${Math.round(motoT)}℃）で直刃気味になりました。肉厚な元側を少し長めに炙るのがコツです。`);
+      else if (motoT > 842) tips.push(`ハバキ元側が過熱（約${Math.round(motoT)}℃）し谷が潰れ気味です。`);
+      if (nakaT < 792) tips.push(`中ほどが温度不足（約${Math.round(nakaT)}℃）で起伏が弱くなりました。`);
+      else if (nakaT > 842) tips.push(`中ほどが過熱（約${Math.round(nakaT)}℃）し皆焼気味になりました。`);
+      if (kissakiMeanT > 844 || sakiT > 844) tips.push(`切先側が薄いため過熱（約${Math.round(Math.max(kissakiMeanT, sakiT))}℃）しました。切先は素早く通すだけにしましょう。`);
+      else if (kissakiMeanT < 785) tips.push(`切先が冷め気味（約${Math.round(kissakiMeanT)}℃）で帽子が浅くなりました。入水直前に軽く通しましょう。`);
+      if (tips.length === 0) {
+        tips.push(`元(${Math.round(motoT)}℃)〜中(${Math.round(nakaT)}℃)〜切先(${Math.round(kissakiMeanT)}℃)まで見事に適温帯へ揃いました！`);
+      }
+
+      return {
+        total, grade, gradeSub, gradeColor, cracked,
+        scores: {
+          uniform: Math.round(uniformScore),
+          choji: Math.round(chojiScore),
+          boshi: Math.round(boshiScore),
+          health: Math.round(healthScore)
+        },
+        stats: {
+          meanT, stdT, minT, maxT, inWinRatio,
+          motoT, nakaT, sakiT, kissakiMeanT,
+          soriMm, crackRisk
+        },
+        profile: new Float32Array(initHeatCol),
+        tips
+      };
     }
 
     // 一括バッチ積分（陰解法 Thomas 法により前半 0.032s / 後半 0.18s で無条件安定＆高速化）
@@ -1401,16 +2053,20 @@
       get spineY() { return spineY; },
       get secTemp() { return secTemp; },
       get secMart() { return secMart; },
+      get initHeatCol() { return initHeatCol; },
+      get useLocalHeat() { return useLocalHeat; },
       get simTime() { return simTime; },
       set simTime(v) { simTime = v; },
-      rebuildSeedFields, resetFields, prepareStepConstants,
-      stepSub, computeCoreTempFast, syncTempSurfFinal, computeDiagnostics, runFullBatch
+      rebuildSeedFields, resetFields, stepForgeHeating, captureForgeHeatForQuench,
+      prepareStepConstants, stepSub, computeCoreTempFast, syncTempSurfFinal,
+      computeDiagnostics, evaluateForgeResult, runFullBatch
     };
   }
 
   function createFastOpticsKernel(W, H) {
     const G = createBladeGeom();
-    const { BLADE_LEN, YOKOTE_X, clamp, getShinogiNormY } = G;
+    const { BLADE_LEN, YOKOTE_X, clamp, getShinogiNormY, evalBlackbody } = G;
+    const glowBuf = new Float32Array(4);
 
     // 列ごとのジオメトリ情報を初回1回だけキャッシュ
     const colNx = new Float32Array(W);
@@ -1744,18 +2400,13 @@
         r += 54; g += 56; b += 60;
       }
 
-      if (T > 510) {
-        const t = clamp((T - 510) * (1 / 390), 0, 1);
-        const ga = t * 1.15 < 0.96 ? t * 1.15 : 0.96;
-        const gr = clamp(255 * Math.sqrt(t), 0, 255);
-        const t1 = t > 0.18 ? (t - 0.18) * (1 / 0.82) : 0;
-        const gg = clamp(220 * t1 * Math.sqrt(t1), 0, 255);
-        const t2 = t > 0.55 ? (t - 0.55) * (1 / 0.45) : 0;
-        const gb = clamp(150 * t2 * t2, 0, 255);
+      if (T > 500) {
+        evalBlackbody(T, glowBuf);
+        const ga = glowBuf[3];
         const invGa = 1 - ga;
-        r = r * invGa + gr * ga;
-        g = g * invGa + gg * ga;
-        b = b * invGa + gb * ga;
+        r = r * invGa + glowBuf[0] * ga;
+        g = g * invGa + glowBuf[1] * ga;
+        b = b * invGa + glowBuf[2] * ga;
       }
 
       data[o] = r < 0 ? 0 : (r > 255 ? 255 : r);
@@ -1869,9 +2520,14 @@
     }
 
     const state = {
-      phase: "IDLE", // IDLE | HEATING | SUBMERGING | QUENCHING | LIFTING | COMPLETE
+      gameMode: true, // dev/game: 火床（40cm）加熱ゲームモードをデフォルト起動
+      phase: "IDLE", // IDLE | FORGE_HEATING | HEATING | SUBMERGING | QUENCHING | LIFTING | COMPLETE
       phaseTime: 0,
       simTime: 0,
+      forgeCenterMm: 350.0,
+      forgeHeatTime: 0.0,
+      effHeatForOptics: 810.0,
+      lastEval: null,
       heatTemp: 810,
       waterTemp: 28,
       carbon: 0.78,
@@ -1909,6 +2565,14 @@
       syncTotalSoriAndSpine();
     }
 
+    function setForgeCenter(mm) {
+      state.forgeCenterMm = clamp(mm, -160.0, 860.0);
+    }
+
+    function getOpticsHeatTemp() {
+      return (state.gameMode && fullKernel.useLocalHeat) ? state.effHeatForOptics : state.heatTemp;
+    }
+
     function getLiftThresholdTemp() {
       return Math.max(50.0, state.waterTemp + 5.0);
     }
@@ -1932,6 +2596,8 @@
       state.phase = "IDLE";
       state.phaseTime = 0;
       state.simTime = 0;
+      state.forgeHeatTime = 0;
+      state.lastEval = null;
       state.quenchSoriMm = 0.0;
       state.edgeTemp = 25.0;
       state.muneTemp = 25.0;
@@ -1957,9 +2623,37 @@
       syncTotalSoriAndSpine();
     }
 
+    // 火床ゲーム：リアルタイム部分加熱ステップ
+    function stepForgeHeating(dt) {
+      state.forgeHeatTime += dt;
+      fullKernel.stepForgeHeating(dt, state.forgeCenterMm, Geometry.FORGE_WIDTH_MM);
+    }
+
+    // 火床ゲーム：現在の部分加熱ムラをそのまま入水へ引き継ぎ
+    function startForgeQuench() {
+      state.simTime = 0;
+      state.quenchSoriMm = 0.0;
+      state.crackRisk = 0.0;
+      state.lastEval = null;
+      state.liftThreshold = getLiftThresholdTemp();
+      fullKernel.rebuildSeedFields(state.seed);
+      const snap = fullKernel.captureForgeHeatForQuench();
+      state.effHeatForOptics = clamp(0.60 * snap.meanHeat + 0.40 * snap.peakHeat, 700.0, 900.0);
+      state.edgeTemp = snap.meanHeat;
+      state.muneTemp = snap.meanHeat;
+      state.coreTemp = Math.max(state.waterTemp + 1.0, snap.meanHeat);
+      syncTotalSoriAndSpine();
+      return snap;
+    }
+
+    function evaluateForgeResult() {
+      state.lastEval = fullKernel.evaluateForgeResult(state.crackRisk, state.soriMm);
+      return state.lastEval;
+    }
+
     // 通常リアルタイムアニメーション用（8層陰解法 Thomas 法）
     function computePhysicsStep(dt) {
-      const p = fullKernel.prepareStepConstants(state.heatTemp, state.waterTemp, state.carbon);
+      const p = fullKernel.prepareStepConstants(getOpticsHeatTemp(), state.waterTemp, state.carbon);
       const subSteps = Math.max(1, Math.ceil(dt / 0.016));
       const sdt = clamp(dt / subSteps, 0.001, 0.018);
       for (let s = 0; s < subSteps; s++) {
@@ -2045,9 +2739,11 @@
       get spineY() { return fullKernel.spineY; },
       get secTemp() { return fullKernel.secTemp; },
       get secMart() { return fullKernel.secMart; },
-      state, getLiftThresholdTemp, getMsTemp, setPreSori,
-      resetToIdle, initQuenchState, computePhysicsStep,
-      runPreviewBatch, applyPreviewWorkerResult, runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
+      get initHeatCol() { return fullKernel.initHeatCol; },
+      state, getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter,
+      resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, evaluateForgeResult,
+      computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
+      runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
     };
   })();
 
@@ -2100,7 +2796,7 @@
       cancelHiRes();
       clearTile();
       const src = usePreview ? Physics.previewKernel : Physics.fullKernel;
-      stdKernel.renderRows(stdImg.data, 0, STD_H, src, false, visMode, Physics.state.seed, Physics.state.heatTemp, Physics.state.waterTemp);
+      stdKernel.renderRows(stdImg.data, 0, STD_H, src, false, visMode, Physics.state.seed, Physics.getOpticsHeatTemp(), Physics.state.waterTemp);
       stdCtx.putImageData(stdImg, 0, 0);
       activeCanvas = stdCanvas;
     }
@@ -2143,7 +2839,7 @@
       let curY = 0;
       const src = Physics.fullKernel;
       const seed = Physics.state.seed;
-      const heatTemp = Physics.state.heatTemp;
+      const heatTemp = Physics.getOpticsHeatTemp();
       const waterTemp = Physics.state.waterTemp;
 
       function chunk() {
@@ -2262,12 +2958,34 @@
 
     let cachedWaterGrad = null;
     let cachedGradH = -1;
+    let lastPxPerMm = 1.0;
+    let lastOriginX = 450.0;
+    let lastCxWorld = 250.0;
+    let forgeAnimTime = 0.0;
+
+    // 火床（40cm）用の軽量火の粉・炎パーティクルプール
+    const MAX_EMBERS = 140;
+    const embX = new Float32Array(MAX_EMBERS);
+    const embY = new Float32Array(MAX_EMBERS);
+    const embVx = new Float32Array(MAX_EMBERS);
+    const embVy = new Float32Array(MAX_EMBERS);
+    const embLife = new Float32Array(MAX_EMBERS);
+    const embMaxLife = new Float32Array(MAX_EMBERS);
+    const embSize = new Float32Array(MAX_EMBERS);
+    const embActive = new Uint8Array(MAX_EMBERS);
+    let embCursor = 0;
 
     function clearBubbles() {
       bubActive.fill(0);
+      embActive.fill(0);
       activeBubbleCount = 0;
       lastSubmergedRatio = 0;
       sceneDirty = true;
+    }
+
+    function isForgeStage() {
+      const st = Physics.state;
+      return st.gameMode && (st.phase === "IDLE" || st.phase === "FORGE_HEATING");
     }
 
     function spawnBubble(x, y, layer, minY) {
@@ -2286,6 +3004,150 @@
           return;
         }
       }
+    }
+
+    function spawnEmber(cx, bedY, halfW, isHeating) {
+      const i = (embCursor++) % MAX_EMBERS;
+      embActive[i] = 1;
+      const spread = (Math.random() * 2 - 1) * halfW * 0.94;
+      embX[i] = cx + spread;
+      embY[i] = bedY + 4 + Math.random() * 10;
+      embVx[i] = (Math.random() - 0.5) * (isHeating ? 26 : 12);
+      embVy[i] = -(isHeating ? (52 + Math.random() * 88) : (22 + Math.random() * 38));
+      const ml = isHeating ? (0.45 + Math.random() * 0.85) : (0.35 + Math.random() * 0.55);
+      embLife[i] = ml;
+      embMaxLife[i] = ml;
+      embSize[i] = isHeating ? (1.3 + Math.random() * 2.4) : (1.0 + Math.random() * 1.4);
+    }
+
+    function drawForgeBed(dt, cx, bedY, widthPx, isHeating) {
+      forgeAnimTime += Math.max(0.008, dt);
+      const halfW = widthPx * 0.5;
+      const leftX = cx - halfW;
+      const rightX = cx + halfW;
+      const bedH = 44;
+
+      // 1. 炭火の輻射グロー（刀身の下側から立ち上がる熱気）
+      ctx.save();
+      const glowR = Math.max(widthPx * 0.72, 130);
+      const glow = ctx.createRadialGradient(cx, bedY + 6, widthPx * 0.08, cx, bedY - 22, glowR);
+      if (isHeating) {
+        glow.addColorStop(0, "rgba(255, 118, 24, 0.36)");
+        glow.addColorStop(0.42, "rgba(220, 56, 12, 0.16)");
+        glow.addColorStop(1, "rgba(20, 8, 4, 0)");
+      } else {
+        glow.addColorStop(0, "rgba(215, 76, 18, 0.20)");
+        glow.addColorStop(0.48, "rgba(140, 32, 8, 0.08)");
+        glow.addColorStop(1, "rgba(20, 8, 4, 0)");
+      }
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // 2. 40cm 加熱範囲の左右ガイドライン（刀身へ軽く示す破線）
+      ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.34)" : "rgba(251, 146, 60, 0.20)";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(leftX, bedY - 78);
+      ctx.lineTo(leftX, bedY);
+      ctx.moveTo(rightX, bedY - 78);
+      ctx.lineTo(rightX, bedY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3. ゆらめく炎の舌（刀身の下を舐める炭火の炎）
+      const flameN = 15;
+      const flameBaseH = isHeating ? 34 : 14;
+      for (let f = 0; f < flameN; f++) {
+        const u = (f + 0.5) / flameN;
+        const fx = leftX + u * widthPx;
+        const edgeFade = Math.sin(u * Math.PI);
+        const wave = 0.68 + 0.32 * Math.sin(forgeAnimTime * (7.5 + (f % 5) * 1.4) + f * 2.1);
+        const fh = flameBaseH * (0.45 + 0.65 * edgeFade) * wave;
+        const fw = (widthPx / flameN) * 0.92;
+        const fg = ctx.createRadialGradient(fx, bedY + 2, 1, fx, bedY - fh * 0.35, Math.max(8, fh));
+        fg.addColorStop(0, isHeating ? "rgba(255, 224, 128, 0.72)" : "rgba(255, 160, 72, 0.35)");
+        fg.addColorStop(0.45, isHeating ? "rgba(255, 108, 22, 0.44)" : "rgba(220, 68, 16, 0.20)");
+        fg.addColorStop(1, "rgba(180, 30, 0, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.ellipse(fx, bedY - fh * 0.22, fw, fh, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. 火窪（ほど）の耐火レンガ枠
+      const framePad = 10;
+      const rx = leftX - framePad, ry = bedY, rw = widthPx + framePad * 2, rh = bedH;
+      ctx.fillStyle = "#181414";
+      ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.65)" : "rgba(148, 163, 184, 0.38)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // 内部の炭火床ベースグラデーション
+      const coalBg = ctx.createLinearGradient(0, ry + 2, 0, ry + rh - 4);
+      coalBg.addColorStop(0, isHeating ? "#ff7b1c" : "#9a3412");
+      coalBg.addColorStop(0.45, isHeating ? "#dc2626" : "#7c2d12");
+      coalBg.addColorStop(1, "#27130d");
+      ctx.fillStyle = coalBg;
+      ctx.beginPath();
+      ctx.roundRect(leftX, ry + 3, widthPx, rh - 10, 5);
+      ctx.fill();
+
+      // 熾った松炭ブロック（24個）
+      const nCoals = 24;
+      for (let c = 0; c < nCoals; c++) {
+        const u = (c + 0.5) / nCoals;
+        const cxC = leftX + u * widthPx;
+        const cyC = ry + 11 + ((c * 17) % 13);
+        const pulse = 0.5 + 0.5 * Math.sin(forgeAnimTime * (3.2 + (c % 4)) + c * 1.7);
+        const bright = isHeating ? (0.65 + 0.35 * pulse) : (0.32 + 0.20 * pulse);
+        const cw = (widthPx / nCoals) * 0.92;
+        const ch = 7 + (c % 3) * 2.5;
+        ctx.fillStyle = `rgb(${Math.round(130 + 125 * bright)},${Math.round(28 + 135 * bright * bright)},${Math.round(8 + 48 * bright * bright * bright)})`;
+        ctx.beginPath();
+        ctx.ellipse(cxC, cyC, cw * 0.6, ch * 0.55, ((c % 5) - 2) * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 5. 火の粉パーティクル更新＆描画
+      const spawnCnt = isHeating ? 4 : 1;
+      for (let k = 0; k < spawnCnt; k++) spawnEmber(cx, bedY, halfW, isHeating);
+      for (let i = 0; i < MAX_EMBERS; i++) {
+        if (!embActive[i]) continue;
+        embLife[i] -= dt;
+        embX[i] += embVx[i] * dt + Math.sin(forgeAnimTime * 9 + i) * 16 * dt;
+        embY[i] += embVy[i] * dt;
+        if (embLife[i] <= 0) {
+          embActive[i] = 0;
+          continue;
+        }
+        const alpha = clamp(embLife[i] / embMaxLife[i], 0, 1);
+        ctx.fillStyle = `rgba(255, ${Math.round(145 + 100 * alpha)}, ${Math.round(45 + 80 * alpha)}, ${(alpha * 0.85).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(embX[i], embY[i], embSize[i] * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. 下部の操作ハンドル＆40cm幅表示
+      const pillY = ry + rh + 12;
+      const pillW = Math.min(230, Math.max(150, widthPx * 0.65));
+      ctx.fillStyle = isHeating ? "rgba(234, 88, 12, 0.24)" : "rgba(30, 41, 59, 0.86)";
+      ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.72)" : "rgba(148, 163, 184, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(cx - pillW * 0.5, pillY, pillW, 24, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isHeating ? "#ffedd5" : "#e2e8f0";
+      ctx.font = `700 12px ${FONT_STACK}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("◀  火床 40cm（左右ドラッグ）  ▶", cx, pillY + 12.5);
+      ctx.restore();
     }
 
     function ensureCanvasSize() {
@@ -2308,6 +3170,7 @@
     }
 
     function getSwordYCenter() {
+      if (isForgeStage()) return viewH * 0.48;
       const yAir = viewH * 0.27;
       const yWater = viewH * 0.76;
       const ph = Physics.state.phase;
@@ -2334,15 +3197,24 @@
       }
       lastSubmergedRatio = subCount / nPts;
 
-      // 3倍増量発生レート（実水没セグメント限定・水面突入時バースト＋水中急冷連続発生）
+      // 3倍増量発生レート（実水没セグメント限定・火床ゲーム時は局所温度に応じて沸騰量を重み付け）
       if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0) {
         const tempIntensity = clamp((Physics.state.edgeTemp + Physics.state.muneTemp - 110) / 700, 0.08, 1.3);
         const pierceRatio = pierceCount / nPts;
         const burst = 1.0 + 1.55 * pierceRatio;
         const count = Math.floor(42 * tempIntensity * subFactor * lastSubmergedRatio * burst);
         const minBubbleY = waterY + 1.5;
+        const useLocalTemp = Physics.state.gameMode;
+        const tSurf = Physics.tempSurf;
+        const sampleRow = Math.floor(Geometry.NY * 0.78) * NX;
         for (let k = 0; k < count; k++) {
           const idx = subSegIdx[(Math.random() * subCount) | 0];
+          if (useLocalTemp) {
+            const ix = clamp((segU[idx] * (NX - 1)) | 0, 0, NX - 1);
+            const locT = tSurf[sampleRow + ix];
+            const prob = clamp((locT - 115.0) / 380.0, 0.0, 1.0);
+            if (Math.random() > prob) continue;
+          }
           const tX = topX[idx], tY = topY[idx];
           const bX = botX[idx], bY = botY[idx];
           const totalDy = bY - tY;
@@ -2391,34 +3263,37 @@
     function drawMainScene(dt) {
       ensureCanvasSize();
       sceneDirty = false;
+      const inForge = isForgeStage();
 
-      // 背景＆水槽（グラデーションは viewH 変更時のみ再生成）
-      ctx.fillStyle = "#0b0f17";
+      // 背景（火床ゲーム加熱中は火色を見分けやすい暗い鍛冶場トーン、焼入れ時は水槽）
+      ctx.fillStyle = inForge ? "#06080d" : "#0b0f17";
       ctx.fillRect(0, 0, viewW, viewH);
 
       const waterY = viewH * 0.55;
-      if (!cachedWaterGrad || cachedGradH !== viewH) {
-        cachedGradH = viewH;
-        cachedWaterGrad = ctx.createLinearGradient(0, waterY, 0, viewH);
-        cachedWaterGrad.addColorStop(0, "rgba(14, 58, 92, 0.42)");
-        cachedWaterGrad.addColorStop(1, "rgba(6, 22, 38, 0.85)");
+      if (!inForge) {
+        if (!cachedWaterGrad || cachedGradH !== viewH) {
+          cachedGradH = viewH;
+          cachedWaterGrad = ctx.createLinearGradient(0, waterY, 0, viewH);
+          cachedWaterGrad.addColorStop(0, "rgba(14, 58, 92, 0.42)");
+          cachedWaterGrad.addColorStop(1, "rgba(6, 22, 38, 0.85)");
+        }
+        ctx.fillStyle = cachedWaterGrad;
+        ctx.fillRect(0, waterY, viewW, viewH - waterY);
+
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.36)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, waterY);
+        ctx.lineTo(viewW, waterY);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.fillStyle = "rgba(186, 206, 232, 0.86)";
+        ctx.font = `600 14px ${FONT_STACK}`;
+        ctx.textAlign = "right";
+        ctx.fillText(`水面 (水温 ${Physics.state.waterTemp}℃ / 水揚げ条件: 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃)`, viewW - 16, waterY - 8);
+        ctx.restore();
       }
-      ctx.fillStyle = cachedWaterGrad;
-      ctx.fillRect(0, waterY, viewW, viewH - waterY);
-
-      ctx.strokeStyle = "rgba(125, 211, 252, 0.36)";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(0, waterY);
-      ctx.lineTo(viewW, waterY);
-      ctx.stroke();
-
-      ctx.save();
-      ctx.fillStyle = "rgba(186, 206, 232, 0.86)";
-      ctx.font = `600 14px ${FONT_STACK}`;
-      ctx.textAlign = "right";
-      ctx.fillText(`水面 (水温 ${Physics.state.waterTemp}℃ / 水揚げ条件: 心鉄 ≤ ${Physics.getLiftThresholdTemp().toFixed(1)}℃)`, viewW - 16, waterY - 8);
-      ctx.restore();
 
       // 座標変換（全体俯瞰〜10x拡大＋パン）
       const totalMm = NAKAGO_LEN + BLADE_LEN;
@@ -2428,6 +3303,17 @@
       const cxWorld = (BLADE_LEN - NAKAGO_LEN) * 0.5;
       const originX = viewW * 0.5 + panX;
       const originY = swordY - (Physics.state.soriMm * 0.36 + W0_MM * 0.42) * pxPerMm + panY;
+      lastPxPerMm = pxPerMm;
+      lastOriginX = originX;
+      lastCxWorld = cxWorld;
+
+      // 火床ゲーム中：刀身のすぐ下（刃先直下）に幅 40cm (400mm) の炭火火床を描画
+      if (inForge) {
+        const forgeCenterX = originX + (Physics.state.forgeCenterMm - cxWorld) * pxPerMm;
+        const forgeWidthPx = Geometry.FORGE_WIDTH_MM * pxPerMm;
+        const forgeBedY = Math.min(viewH - 86, swordY + Math.max(24, W0_MM * 0.85 * pxPerMm) + 12);
+        drawForgeBed(dt, forgeCenterX, forgeBedY, forgeWidthPx, Physics.state.phase === "FORGE_HEATING");
+      }
 
       // 局所接線傾き（反り曲線に厳密直交する法線ベクトル算出用）
       const spine = Physics.spineY;
@@ -2686,18 +3572,19 @@
       secCtx.stroke();
       secCtx.setLineDash([]);
 
-      // 部位別温度・8層硬化層ラベル＆Ms点（2x DPR鮮明大文字）
+      // 部位別温度・8層硬化層ラベル＆Ms点（火床ゲームの加熱〜水揚げ前は温度数値を完全秘匿）
+      const hideTemp = st.gameMode && st.phase !== "COMPLETE";
       const tx = 66;
       secCtx.fillStyle = "#e2e8f0";
       secCtx.font = `700 12.5px ${FONT_STACK}`;
-      secCtx.fillText(`棟 ${st.muneTemp.toFixed(1)}℃`, tx, 22);
+      secCtx.fillText(hideTemp ? "棟 --- ℃" : `棟 ${st.muneTemp.toFixed(1)}℃`, tx, 22);
 
       secCtx.fillStyle = "#94a3b8";
       secCtx.font = `600 11.5px ${FONT_STACK}`;
       secCtx.fillText(`心鉄 (0.60%C)`, tx, 48);
       secCtx.fillStyle = "#f8fafc";
       secCtx.font = `700 14px ${FONT_STACK}`;
-      secCtx.fillText(`${st.coreTemp.toFixed(1)}℃`, tx, 65);
+      secCtx.fillText(hideTemp ? "--- ℃" : `${st.coreTemp.toFixed(1)}℃`, tx, 65);
 
       secCtx.fillStyle = "#7dd3fc";
       secCtx.font = `700 13px ${FONT_STACK}`;
@@ -2708,7 +3595,7 @@
       secCtx.fillText(`刃先 (${st.carbon.toFixed(2)}%C)`, tx, 115);
       secCtx.fillStyle = "#f8fafc";
       secCtx.font = `700 14px ${FONT_STACK}`;
-      secCtx.fillText(`${st.edgeTemp.toFixed(1)}℃`, tx, 132);
+      secCtx.fillText(hideTemp ? "--- ℃" : `${st.edgeTemp.toFixed(1)}℃`, tx, 132);
 
       secCtx.fillStyle = showMartCase ? "#e2e8f0" : "#94a3b8";
       secCtx.font = `600 11.5px ${FONT_STACK}`;
@@ -2790,6 +3677,9 @@
       setShowSection: (v) => { showSection = v; },
       markDirty: () => { sceneDirty = true; },
       isDirty: () => sceneDirty,
+      isForgeStage,
+      screenXToBladeMm: (sx) => lastCxWorld + (sx - lastOriginX) / Math.max(0.05, lastPxPerMm),
+      getPxPerMm: () => lastPxPerMm,
       hasActiveBubbles: () => activeBubbleCount > 0,
       getSubmergedRatio: () => lastSubmergedRatio,
       getVisibleTileRequest,
@@ -2798,7 +3688,7 @@
   })();
 
   // ========================================================================
-  // 5. UI モジュール（インライン Web Worker・2段階メッシュ速報・HUD・4段階拡大パン）
+  // 5. UI モジュール（インライン Web Worker・2段階メッシュ速報・火床ゲームUI・HUD・拡大パン）
   // ========================================================================
   const UI = (() => {
     const el = {
@@ -2808,11 +3698,31 @@
       muneTempVal: document.getElementById("muneTempVal"),
       coreTempVal: document.getElementById("coreTempVal"),
       coreThreshLabel: document.getElementById("coreThreshLabel"),
+      timeLabel: document.getElementById("timeLabel"),
       timeVal: document.getElementById("timeVal"),
       riskVal: document.getElementById("riskVal"),
       resBadge: document.getElementById("resBadge"),
       phaseBadge: document.getElementById("phaseBadge"),
+      btnModeGame: document.getElementById("btnModeGame"),
+      btnModeSim: document.getElementById("btnModeSim"),
+      forgeGuide: document.getElementById("forgeGuide"),
+      fireColorBar: document.getElementById("fireColorBar"),
+      evalModal: document.getElementById("evalModal"),
+      evalGrade: document.getElementById("evalGrade"),
+      evalScore: document.getElementById("evalScore"),
+      evalSub: document.getElementById("evalSub"),
+      evalUniform: document.getElementById("evalUniform"),
+      evalChoji: document.getElementById("evalChoji"),
+      evalBoshi: document.getElementById("evalBoshi"),
+      evalHealth: document.getElementById("evalHealth"),
+      evalTempSummary: document.getElementById("evalTempSummary"),
+      evalTempCanvas: document.getElementById("evalTempCanvas"),
+      evalTips: document.getElementById("evalTips"),
+      btnEvalClose: document.getElementById("btnEvalClose"),
+      btnEvalRetry: document.getElementById("btnEvalRetry"),
       sectionInset: document.getElementById("sectionInset"),
+      slidersRow: document.getElementById("slidersRow"),
+      heatSliderCard: document.getElementById("heatSliderCard"),
       heatSlider: document.getElementById("heatSlider"),
       heatVal: document.getElementById("heatVal"),
       waterSlider: document.getElementById("waterSlider"),
@@ -2822,6 +3732,7 @@
       preSoriSlider: document.getElementById("preSoriSlider"),
       preSoriVal: document.getElementById("preSoriVal"),
       btnStart: document.getElementById("btnStart"),
+      btnShowEval: document.getElementById("btnShowEval"),
       btnReset: document.getElementById("btnReset"),
       btnSeed: document.getElementById("btnSeed"),
       btnSpeed: document.getElementById("btnSpeed"),
@@ -2848,6 +3759,9 @@
     let sectionDirty = true;
     let hudDirty = true;
     let airCoolAcc = 0;
+    let userWantsSection = true;
+    let keyLeftDown = false;
+    let keyRightDown = false;
 
     let previewWorkerBusy = false;
     let pendingPreviewJob = null;
@@ -2978,6 +3892,192 @@
     let tileDebounceTimer = null;
     let tileReqGen = 0;
 
+    // 火色見本バー描画（数字ゼロ・刀身と同じ evalBlackbody で厳密一致）
+    function renderFireColorBar() {
+      const c = el.fireColorBar;
+      if (!c) return;
+      const g = c.getContext("2d");
+      const W = c.width, H = c.height;
+      const buf = new Float32Array(4);
+      const tMin = 680.0, tMax = 920.0;
+      for (let x = 0; x < W; x++) {
+        const T = tMin + (x / (W - 1)) * (tMax - tMin);
+        Geometry.evalBlackbody(T, buf);
+        const a = buf[3], inv = 1 - a;
+        const r = Math.round(58 * inv + buf[0] * a);
+        const gr = Math.round(62 * inv + buf[1] * a);
+        const b = Math.round(70 * inv + buf[2] * a);
+        g.fillStyle = `rgb(${r},${gr},${b})`;
+        g.fillRect(x, 0, 1, H);
+      }
+      // 重花丁子適温帯（795〜835℃）の位置を白い控えめな枠だけで明示（数値なし）
+      const x0 = Math.round(((795.0 - tMin) / (tMax - tMin)) * W);
+      const x1 = Math.round(((835.0 - tMin) / (tMax - tMin)) * W);
+      g.strokeStyle = "rgba(255, 255, 255, 0.92)";
+      g.lineWidth = 2;
+      g.strokeRect(x0 + 0.5, 1, Math.max(4, x1 - x0 - 1), H - 2);
+    }
+    renderFireColorBar();
+
+    // 焼入れ完了後の「入水時加熱温度プロファイル」答え合わせグラフ描画
+    function renderEvalTempGraph(ev) {
+      const c = el.evalTempCanvas;
+      if (!c || !ev || !ev.profile) return;
+      const g = c.getContext("2d");
+      const W = c.width, H = c.height;
+      g.clearRect(0, 0, W, H);
+      g.fillStyle = "#080d16";
+      g.fillRect(0, 0, W, H);
+
+      const padL = 42, padR = 12, padT = 12, padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const tLo = 640.0, tHi = 920.0;
+      const yOf = (T) => padT + plotH * (1.0 - Geometry.clamp((T - tLo) / (tHi - tLo), 0, 1));
+      const xOfMm = (mm) => padL + (mm / Geometry.BLADE_LEN) * plotW;
+
+      // 適温帯（795〜835℃）の緑ハイライト帯
+      const yWinTop = yOf(835.0), yWinBot = yOf(795.0);
+      g.fillStyle = "rgba(34, 197, 94, 0.20)";
+      g.fillRect(padL, yWinTop, plotW, yWinBot - yWinTop);
+      g.strokeStyle = "rgba(74, 222, 128, 0.48)";
+      g.lineWidth = 1;
+      g.strokeRect(padL, yWinTop, plotW, yWinBot - yWinTop);
+
+      // 目盛り線（850℃ 過熱 / 727℃ Ac1 生刃境界）
+      g.setLineDash([4, 3]);
+      g.strokeStyle = "rgba(251, 146, 60, 0.55)";
+      g.beginPath(); g.moveTo(padL, yOf(850)); g.lineTo(W - padR, yOf(850)); g.stroke();
+      g.strokeStyle = "rgba(239, 68, 68, 0.55)";
+      g.beginPath(); g.moveTo(padL, yOf(727)); g.lineTo(W - padR, yOf(727)); g.stroke();
+
+      // 横手（65.4cm）縦ライン
+      const xYokote = xOfMm(Geometry.YOKOTE_X);
+      g.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      g.beginPath(); g.moveTo(xYokote, padT); g.lineTo(xYokote, H - padB); g.stroke();
+      g.setLineDash([]);
+
+      // 軸ラベル
+      g.fillStyle = "#94a3b8";
+      g.font = "600 10px -apple-system, sans-serif";
+      g.textAlign = "right";
+      g.fillText("900℃", padL - 5, yOf(900) + 3);
+      g.fillStyle = "#86efac";
+      g.fillText("815℃", padL - 5, yOf(815) + 3);
+      g.fillStyle = "#fca5a5";
+      g.fillText("727℃", padL - 5, yOf(727) + 3);
+      g.fillStyle = "#64748b";
+      g.fillText("640℃", padL - 5, yOf(640) + 3);
+
+      g.textAlign = "center";
+      g.fillStyle = "#94a3b8";
+      g.fillText("ハバキ元 (0cm)", padL + 36, H - 6);
+      g.fillText("中ほど (35cm)", xOfMm(350), H - 6);
+      g.fillText("横手", xYokote, H - 6);
+      g.fillText("切先", W - padR - 10, H - 6);
+
+      // ユーザーの入水時温度カーブ（火色セグメント描画）
+      const prof = ev.profile;
+      const n = prof.length;
+      const buf = new Float32Array(4);
+      g.lineWidth = 2.8;
+      g.lineCap = "round";
+      for (let i = 1; i < n; i += 2) {
+        const iPrev = Math.max(0, i - 2);
+        const tA = prof[iPrev], tB = prof[i];
+        const xA = padL + (iPrev / (n - 1)) * plotW;
+        const xB = padL + (i / (n - 1)) * plotW;
+        const yA = yOf(tA), yB = yOf(tB);
+        const tMid = 0.5 * (tA + tB);
+        if (tMid < 727) {
+          g.strokeStyle = "#94a3b8";
+        } else if (tMid >= 793 && tMid <= 838) {
+          g.strokeStyle = "#4ade80";
+        } else {
+          Geometry.evalBlackbody(tMid, buf);
+          g.strokeStyle = `rgb(${Math.round(Math.max(180, buf[0]))},${Math.round(buf[1])},${Math.round(buf[2])})`;
+        }
+        g.beginPath();
+        g.moveTo(xA, yA);
+        g.lineTo(xB, yB);
+        g.stroke();
+      }
+    }
+
+    function openEvalModal(ev) {
+      if (!ev) return;
+      el.evalGrade.textContent = ev.grade;
+      el.evalGrade.style.color = ev.gradeColor;
+      el.evalScore.textContent = `${ev.total} / 100点`;
+      el.evalSub.textContent = ev.gradeSub;
+      el.evalUniform.textContent = `${ev.scores.uniform} / 35`;
+      el.evalChoji.textContent = `${ev.scores.choji} / 35`;
+      el.evalBoshi.textContent = `${ev.scores.boshi} / 15`;
+      el.evalHealth.textContent = `${ev.scores.health} / 15`;
+      el.evalTempSummary.textContent = `本体平均 ${Math.round(ev.stats.meanT)}℃ / 適温率 ${Math.round(ev.stats.inWinRatio * 100)}% / 切先 ${Math.round(ev.stats.kissakiMeanT)}℃`;
+      el.evalTips.textContent = ev.tips.join(" ");
+      el.evalModal.classList.add("open");
+      renderEvalTempGraph(ev);
+      el.btnShowEval.style.display = "inline-block";
+    }
+
+    function closeEvalModal() {
+      el.evalModal.classList.remove("open");
+    }
+
+    function syncGameControlsVisibility() {
+      const st = Physics.state;
+      const inGame = st.gameMode;
+      const ph = st.phase;
+      const inForge = inGame && (ph === "IDLE" || ph === "FORGE_HEATING");
+      const isBusyQuench = ph === "SUBMERGING" || ph === "QUENCHING" || ph === "LIFTING";
+
+      el.btnModeGame.classList.toggle("active", inGame);
+      el.btnModeSim.classList.toggle("active", !inGame);
+      el.heatSliderCard.style.display = inGame ? "none" : "block";
+      el.slidersRow.classList.toggle("game-3col", inGame);
+      el.forgeGuide.style.display = inForge ? "flex" : "none";
+
+      // ゲーム中は加熱〜水揚げ前の断面図（温度色）＆温度・蒸気モードを封印
+      const canInspect = !inGame || ph === "COMPLETE";
+      const showSecNow = userWantsSection && canInspect;
+      el.sectionInset.style.display = showSecNow ? "block" : "none";
+      Renderer.setShowSection(showSecNow);
+      el.btnSection.disabled = !canInspect;
+      el.modeTemp.disabled = !canInspect;
+      el.modeVapor.disabled = !canInspect;
+      el.btnZoom.disabled = inForge;
+
+      // ゲーム加熱・急冷中は水温/炭素量スライダーをロック
+      const lockGameParams = inGame && (ph === "FORGE_HEATING" || isBusyQuench);
+      el.waterSlider.disabled = lockGameParams;
+      el.carbonSlider.disabled = lockGameParams;
+
+      el.btnShowEval.style.display = (inGame && ph === "COMPLETE" && st.lastEval) ? "inline-block" : "none";
+
+      if (!inGame) {
+        el.btnStart.disabled = false;
+        el.btnStart.className = "primary";
+        el.btnStart.textContent = "赤熱・入水";
+      } else if (ph === "IDLE") {
+        el.btnStart.disabled = false;
+        el.btnStart.className = "primary";
+        el.btnStart.textContent = "🔥 加熱開始";
+      } else if (ph === "FORGE_HEATING") {
+        el.btnStart.disabled = false;
+        el.btnStart.className = "quench-now";
+        el.btnStart.textContent = "💧 いま焼き入れ！（Space）";
+      } else if (isBusyQuench) {
+        el.btnStart.disabled = true;
+        el.btnStart.className = "";
+        el.btnStart.textContent = "焼入れ進行中...";
+      } else {
+        el.btnStart.disabled = false;
+        el.btnStart.className = "primary";
+        el.btnStart.textContent = "🔥 もう一度焼く";
+      }
+    }
+
     function updateHUD() {
       const st = Physics.state;
       const sign = st.soriMm >= 0 ? "+" : "";
@@ -2989,16 +4089,46 @@
       } else {
         el.soriBreakdown.textContent = "Sori";
       }
-      el.edgeTempVal.textContent = `${st.edgeTemp.toFixed(1)} ℃`;
-      el.muneTempVal.textContent = `${st.muneTemp.toFixed(1)} ℃`;
-      el.coreTempVal.textContent = `${st.coreTemp.toFixed(1)} ℃`;
+
+      const hideTemp = st.gameMode && st.phase !== "COMPLETE";
+      const hideRisk = st.gameMode && (st.phase === "IDLE" || st.phase === "FORGE_HEATING");
+
+      if (hideTemp) {
+        el.edgeTempVal.textContent = "火色で判断";
+        el.muneTempVal.textContent = "火色で判断";
+        el.coreTempVal.textContent = "火色で判断";
+        el.edgeTempVal.classList.add("masked");
+        el.muneTempVal.classList.add("masked");
+        el.coreTempVal.classList.add("masked");
+      } else {
+        el.edgeTempVal.textContent = `${st.edgeTemp.toFixed(1)} ℃`;
+        el.muneTempVal.textContent = `${st.muneTemp.toFixed(1)} ℃`;
+        el.coreTempVal.textContent = `${st.coreTemp.toFixed(1)} ℃`;
+        el.edgeTempVal.classList.remove("masked");
+        el.muneTempVal.classList.remove("masked");
+        el.coreTempVal.classList.remove("masked");
+      }
+
       el.coreThreshLabel.textContent = `水揚げ≤${Physics.getLiftThresholdTemp().toFixed(1)}℃`;
-      el.timeVal.textContent = `${st.simTime.toFixed(2)} s`;
-      el.riskVal.textContent = `${st.crackRisk.toFixed(1)} %`;
+      if (st.gameMode && (st.phase === "IDLE" || st.phase === "FORGE_HEATING")) {
+        el.timeLabel.textContent = "火床加熱時間";
+        el.timeVal.textContent = `${st.forgeHeatTime.toFixed(1)} s`;
+      } else {
+        el.timeLabel.textContent = "冷却経過";
+        el.timeVal.textContent = `${st.simTime.toFixed(2)} s`;
+      }
+      el.riskVal.textContent = hideRisk ? "--- %" : `${st.crackRisk.toFixed(1)} %`;
+
+      syncGameControlsVisibility();
 
       if (st.isBatchComputing) {
         el.phaseBadge.className = "badge busy";
         el.phaseBadge.textContent = `超高精細を計算中... ${st.batchProgress}%`;
+        return;
+      }
+      if (st.gameMode && st.phase === "IDLE") {
+        el.phaseBadge.textContent = "炉前待機中 (40cm火床)";
+        el.phaseBadge.className = "badge forge";
         return;
       }
       const [txt, cls] = PHASE_BADGE_MAP[st.phase] || ["稼働中", "badge"];
@@ -3008,6 +4138,7 @@
 
     const PHASE_BADGE_MAP = {
       IDLE: ["素延べ待機中", "badge ok"],
+      FORGE_HEATING: ["炉で部分加熱中・火色を見極めよ！", "badge forge"],
       HEATING: ["加熱・赤熱中", "badge busy"],
       SUBMERGING: ["入水沈下中", "badge busy"],
       QUENCHING: ["水中急冷・沸騰中", "badge busy"],
@@ -3091,7 +4222,7 @@
           gen: myGen,
           visMode: Optics.getVisMode(),
           seed: st.seed,
-          heatTemp: st.heatTemp,
+          heatTemp: Physics.getOpticsHeatTemp(),
           waterTemp: st.waterTemp
         };
         if (syncFieldsToWorker) {
@@ -3121,7 +4252,7 @@
         const msg = ev.data;
         const st = Physics.state;
         // 既に最新の本計算(4096×512)が完了していれば上書きしない
-        if (msg && msg.type === "previewDone" && completedFullGen < msg.gen && st.phase === "COMPLETE") {
+        if (msg && msg.type === "previewDone" && completedFullGen < msg.gen && st.phase === "COMPLETE" && !st.gameMode) {
           Physics.applyPreviewWorkerResult(msg);
           Optics.applyStdBuffer(msg.rgba);
           st.phase = "COMPLETE";
@@ -3247,9 +4378,10 @@
       return `${st.seed}|${st.heatTemp}|${st.waterTemp}|${st.carbon.toFixed(2)}`;
     }
 
-    // ゼロブロック2段階パイプライン（速報専用Workerでドラッグ中も60fps追従 → 静止時に本計算＆4096×512）
+    // ゼロブロック2段階パイプライン（シミュレータモード専用：速報Worker → 本計算＆4096×512）
     function scheduleInstantPipeline(fullDelayMs, forceRun) {
       const st = Physics.state;
+      if (st.gameMode) return;
       const key = currentParamKey();
       clearTimeout(fullDebounceTimer);
       clearTimeout(tileDebounceTimer);
@@ -3265,7 +4397,6 @@
       if (st.phase === "IDLE") st.phase = "COMPLETE";
       hudDirty = true;
 
-      // Stage 1: 速報専用 Worker（192×32→1400×160）へ即座に投入（最新値のみコアレッシング・メインスレッド0ms）
       if (forceRun || key !== lastPreviewKey) {
         lastPreviewKey = key;
         if (previewWorker) {
@@ -3285,7 +4416,6 @@
         }
       }
 
-      // Stage 2: スライダー静止／離し後に本計算 Worker（560×80×8層→4096×512）を最新値1本だけ実行
       const enqueueFull = () => {
         if (myGen !== st.batchGen) return;
         lastFullKey = currentParamKey();
@@ -3322,13 +4452,22 @@
 
     function onSliderInput() {
       syncParamSliders(true);
-      // ドラッグ中はメインスレッド負荷0msのまま速報Workerへ即投入し、本計算は180ms静止後に起動
+      if (Physics.state.gameMode) {
+        hudDirty = true;
+        Renderer.markDirty();
+        return;
+      }
       scheduleInstantPipeline(180, false);
     }
 
     function onSliderChange() {
       clearTimeout(fullDebounceTimer);
       syncParamSliders(false);
+      if (Physics.state.gameMode) {
+        hudDirty = true;
+        Renderer.markDirty();
+        return;
+      }
       const key = currentParamKey();
       if (key === lastFullKey && !Physics.state.isBatchComputing) return;
       scheduleInstantPipeline(0, key !== lastPreviewKey);
@@ -3362,24 +4501,100 @@
       workerHasFullPhysics = false;
       lastPreviewKey = "";
       lastFullKey = "";
+      closeEvalModal();
       Optics.cancelHiRes();
       Optics.clearTile();
       Renderer.clearBubbles();
       Physics.resetToIdle();
     }
 
-    el.btnStart.addEventListener("click", () => {
+    function resetOverlayVisModeToDefault() {
+      Optics.setVisMode("nioi");
+      overlayModeBtns.forEach(([b]) => b.classList.remove("active"));
+    }
+
+    function startForgeHeatingAction() {
       cancelActivePipeline();
-      Physics.state.phase = "HEATING";
+      resetOverlayVisModeToDefault();
+      Renderer.setZoom(1.0);
+      updateZoomLabel();
+      Physics.setForgeCenter(350.0);
+      Physics.state.phase = "FORGE_HEATING";
       Physics.state.phaseTime = 0;
+      el.resBadge.textContent = "r4.28 火床加熱中 (40cm)";
+      Optics.renderStandardSync(false);
+      Renderer.markDirty();
+      sectionDirty = true;
+      hudDirty = true;
+    }
+
+    function triggerForgeQuenchAction() {
+      const st = Physics.state;
+      if (!st.gameMode || st.phase !== "FORGE_HEATING") return;
+      Physics.startForgeQuench();
+      st.phase = "SUBMERGING";
+      st.phaseTime = 0;
+      el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
+      Optics.renderStandardSync(false);
+      Renderer.markDirty();
+      sectionDirty = true;
+      hudDirty = true;
+    }
+
+    function setGameMode(isGame) {
+      if (Physics.state.gameMode === isGame) return;
+      Physics.state.gameMode = isGame;
+      cancelActivePipeline();
+      resetOverlayVisModeToDefault();
+      Renderer.setZoom(1.0);
+      updateZoomLabel();
+      if (isGame) Physics.setForgeCenter(350.0);
+      Optics.renderStandardSync(false);
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
       Renderer.markDirty();
       sectionDirty = true;
       hudDirty = true;
+    }
+
+    el.btnModeGame.addEventListener("click", () => setGameMode(true));
+    el.btnModeSim.addEventListener("click", () => setGameMode(false));
+
+    el.btnStart.addEventListener("click", () => {
+      const st = Physics.state;
+      if (!st.gameMode) {
+        cancelActivePipeline();
+        st.phase = "HEATING";
+        st.phaseTime = 0;
+        el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
+        Renderer.markDirty();
+        sectionDirty = true;
+        hudDirty = true;
+        return;
+      }
+      if (st.phase === "FORGE_HEATING") {
+        triggerForgeQuenchAction();
+      } else if (st.phase === "IDLE" || st.phase === "COMPLETE") {
+        startForgeHeatingAction();
+      }
+    });
+
+    el.btnShowEval.addEventListener("click", () => {
+      if (Physics.state.lastEval) openEvalModal(Physics.state.lastEval);
+    });
+    el.btnEvalClose.addEventListener("click", closeEvalModal);
+    el.btnEvalRetry.addEventListener("click", () => {
+      closeEvalModal();
+      startForgeHeatingAction();
     });
 
     el.btnReset.addEventListener("click", () => {
       cancelActivePipeline();
+      if (Physics.state.gameMode) {
+        resetOverlayVisModeToDefault();
+        Renderer.setZoom(1.0);
+        updateZoomLabel();
+        Physics.setForgeCenter(350.0);
+      }
       Optics.renderStandardSync(false);
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
       Renderer.markDirty();
@@ -3389,6 +4604,16 @@
 
     el.btnSeed.addEventListener("click", () => {
       Physics.state.seed = (Physics.state.seed * 1664525 + 1013904223) >>> 0;
+      if (Physics.state.gameMode) {
+        Physics.fullKernel.rebuildSeedFields(Physics.state.seed);
+        if (Physics.state.phase === "COMPLETE") {
+          startForgeHeatingAction();
+        } else {
+          Optics.renderStandardSync(false);
+          Renderer.markDirty();
+        }
+        return;
+      }
       runInstantFinalResult();
     });
 
@@ -3411,6 +4636,7 @@
     }
 
     el.btnZoom.addEventListener("click", () => {
+      if (Renderer.isForgeStage()) return;
       const curZ = Renderer.getZoom();
       let nextIdx = 0;
       for (let i = 0; i < zoomStops.length; i++) {
@@ -3426,12 +4652,12 @@
     });
 
     el.btnSection.addEventListener("click", () => {
-      const next = el.sectionInset.style.display === "none";
-      el.sectionInset.style.display = next ? "block" : "none";
-      Renderer.setShowSection(next);
-      el.btnSection.textContent = next ? "断面図 ON" : "断面図 OFF";
-      el.btnSection.classList.toggle("active", next);
-      if (next) sectionDirty = true;
+      if (el.btnSection.disabled) return;
+      userWantsSection = !userWantsSection;
+      el.btnSection.textContent = userWantsSection ? "断面図 ON" : "断面図 OFF";
+      el.btnSection.classList.toggle("active", userWantsSection);
+      syncGameControlsVisibility();
+      if (userWantsSection) sectionDirty = true;
     });
 
     const overlayModeBtns = [
@@ -3440,11 +4666,12 @@
     ];
     overlayModeBtns.forEach(([btn, mode]) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled) return;
         const nextMode = Optics.getVisMode() === mode ? "nioi" : mode;
         Optics.setVisMode(nextMode);
         overlayModeBtns.forEach(([b, m]) => b.classList.toggle("active", nextMode === m));
         const st = Physics.state;
-        if (st.isBatchComputing && previewWorker) {
+        if (st.isBatchComputing && previewWorker && !st.gameMode) {
           pendingPreviewJob = makeSimJob("runPreview", st.batchGen, nextMode);
           pumpPreviewWorker();
           hudDirty = true;
@@ -3459,9 +4686,37 @@
       });
     });
 
-    // ピンチイン・ピンチアウト（2本指）＋ ドラッグ／スワイプパン ＋ ホイール／トラックパッドズーム
+    // キーボード操作（火床ゲーム：←/→・A/D で火床移動、Space/Enter で加熱開始・焼き入れ！）
+    window.addEventListener("keydown", (e) => {
+      if (!Physics.state.gameMode) return;
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        keyLeftDown = true;
+        if (Renderer.isForgeStage()) e.preventDefault();
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        keyRightDown = true;
+        if (Renderer.isForgeStage()) e.preventDefault();
+      } else if (e.code === "Space" || e.code === "Enter") {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
+        if (tag === "INPUT") return;
+        if (Physics.state.phase === "FORGE_HEATING") {
+          e.preventDefault();
+          triggerForgeQuenchAction();
+        } else if (Physics.state.phase === "IDLE" && tag !== "BUTTON") {
+          e.preventDefault();
+          startForgeHeatingAction();
+        }
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") keyLeftDown = false;
+      if (e.code === "ArrowRight" || e.code === "KeyD") keyRightDown = false;
+    });
+    window.addEventListener("blur", () => { keyLeftDown = false; keyRightDown = false; });
+
+    // ポインタ操作（火床ゲーム加熱中は火床ドラッグ、完了後／シミュレータは2本指ピンチ＋ドラッグパン）
     const activePointers = new Map();
     let prevPinchDist = 0, prevPinchMidX = 0, prevPinchMidY = 0;
+    let draggingForge = false;
 
     function getCanvasLocalPoint(clientX, clientY) {
       const rect = Renderer.canvas.getBoundingClientRect();
@@ -3485,6 +4740,12 @@
       const pt = getCanvasLocalPoint(e.clientX, e.clientY);
       activePointers.set(e.pointerId, pt);
       try { Renderer.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      if (Renderer.isForgeStage()) {
+        draggingForge = true;
+        Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
+        Renderer.markDirty();
+        return;
+      }
       if (activePointers.size >= 2) syncPinchBaseline();
     });
 
@@ -3495,6 +4756,12 @@
       const dx = pt.x - prev.x;
       const dy = pt.y - prev.y;
       activePointers.set(e.pointerId, pt);
+
+      if (draggingForge && Renderer.isForgeStage()) {
+        Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
+        Renderer.markDirty();
+        return;
+      }
 
       if (activePointers.size === 1) {
         Renderer.addPan(dx, dy);
@@ -3518,6 +4785,7 @@
 
     function onPointerEnd(e) {
       activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) draggingForge = false;
       syncPinchBaseline();
       if (activePointers.size === 0) scheduleRetinaTile(130);
     }
@@ -3536,6 +4804,7 @@
 
     // デスクトップ（トラックパッドのピンチ／マウスホイール）でカーソル位置中心にズーム
     Renderer.canvas.addEventListener("wheel", (e) => {
+      if (Renderer.isForgeStage()) return;
       e.preventDefault();
       const pt = getCanvasLocalPoint(e.clientX, e.clientY);
       const rawDelta = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY;
@@ -3549,7 +4818,7 @@
 
     window.addEventListener("resize", () => { scheduleRetinaTile(180); });
 
-    // メインループ（Dirtyフラグ駆動：静止時の4096×512再描画をゼロ化しスライダー操作を超軽量化）
+    // メインループ（Dirtyフラグ駆動＋火床加熱リアルタイム60fps）
     let lastTs = performance.now();
     let texTick = 0;
 
@@ -3559,13 +4828,24 @@
       lastTs = ts;
 
       const st = Physics.state;
+      const inForge = Renderer.isForgeStage();
       const isAnimating = !st.isBatchComputing &&
-        (st.phase === "HEATING" || st.phase === "SUBMERGING" || st.phase === "QUENCHING" || st.phase === "LIFTING");
+        (st.phase === "FORGE_HEATING" || st.phase === "HEATING" || st.phase === "SUBMERGING" || st.phase === "QUENCHING" || st.phase === "LIFTING");
+
+      if (inForge && (keyLeftDown !== keyRightDown)) {
+        const dir = keyRightDown ? 1 : -1;
+        Physics.setForgeCenter(st.forgeCenterMm + dir * 440.0 * rawDt);
+        Renderer.markDirty();
+      }
 
       if (!st.isBatchComputing) {
         try {
           const dt = rawDt * st.speedMult;
-          if (st.phase === "HEATING") {
+          if (st.phase === "FORGE_HEATING") {
+            Physics.stepForgeHeating(dt);
+            texTick++;
+            if (texTick % 2 === 0) Optics.renderStandardSync(false);
+          } else if (st.phase === "HEATING") {
             st.phaseTime += dt;
             const p = Math.min(1, st.phaseTime / 1.2);
             const T = 25 + (st.heatTemp - 25) * p;
@@ -3610,6 +4890,10 @@
               sectionDirty = true;
               hudDirty = true;
               triggerHiResUpgrade(true);
+              if (st.gameMode) {
+                const ev = Physics.evaluateForgeResult();
+                openEvalModal(ev);
+              }
             }
           } else if (st.phase === "COMPLETE") {
             if (Physics.stepAirCooling(rawDt)) {
@@ -3626,7 +4910,7 @@
         }
       }
 
-      if (isAnimating || Renderer.isDirty() || Renderer.hasActiveBubbles()) {
+      if (isAnimating || inForge || Renderer.isDirty() || Renderer.hasActiveBubbles()) {
         try { Renderer.drawMainScene(rawDt); } catch (err) { showDiag("描画: " + err.message); }
       }
       if (isAnimating || sectionDirty) {
