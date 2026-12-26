@@ -718,13 +718,12 @@
 
     function buildHeaders(extra) {
       const k = String(SUPABASE_CONFIG.anonKey || "").trim();
-      return Object.assign(
-        {
-          apikey: k,
-          Authorization: `Bearer ${k}`
-        },
-        extra || {}
-      );
+      const headers = { apikey: k };
+      // 新形式 sb_publishable_... は JWT ではないため apikey ヘッダーのみで送信
+      if (k && !k.startsWith("sb_")) {
+        headers.Authorization = `Bearer ${k}`;
+      }
+      return Object.assign(headers, extra || {});
     }
 
     function loadSavedName() {
