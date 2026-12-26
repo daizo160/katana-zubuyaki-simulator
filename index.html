@@ -684,10 +684,13 @@
     const tobiyakiField = new Float32Array(N);
     const muneNoiseCol = new Float32Array(NX);
     const spineY = new Float32Array(NX);
+    const hTopCol = new Float32Array(NX);
+    const heatWinOut = {};
 
     let currentSeed = -1;
     let simTime = 0;
     let noseActive = true;
+    let hasQuenchFields = false;
     let cachedKaeriReach = -1;
 
     function mulberry32(a) {
@@ -913,6 +916,22 @@
       }
     }
 
+    function clearQuenchFields(initVapor) {
+      hasQuenchFields = false;
+      wet.fill(0.0);
+      vapor.fill(initVapor);
+      mart.fill(0.0); mart1.fill(0.0); mart2.fill(0.0); mart3.fill(0.0);
+      martDepth.fill(0.0);
+      troostite.fill(0.0);
+      utsuri.fill(0.0);
+      frontPulse.fill(0.0);
+      vaporTrap.fill(0.0);
+      noseT0.fill(0.0); noseT1.fill(0.0); noseT2.fill(0.0); noseT3.fill(0.0);
+      noseFlags.fill(0);
+      secMart.fill(0.0);
+      spineY.fill(0.0);
+    }
+
     function resetFields(T0, initVapor) {
       simTime = 0;
       noseActive = true;
@@ -933,19 +952,8 @@
       }
       initHeatArr.fill(T0);
       initHeatCol.fill(T0);
-      wet.fill(0.0);
-      vapor.fill(initVapor);
-      mart.fill(0.0); mart1.fill(0.0); mart2.fill(0.0); mart3.fill(0.0);
-      martDepth.fill(0.0);
-      troostite.fill(0.0);
-      utsuri.fill(0.0);
-      frontPulse.fill(0.0);
-      vaporTrap.fill(0.0);
-      noseT0.fill(0.0); noseT1.fill(0.0); noseT2.fill(0.0); noseT3.fill(0.0);
-      noseFlags.fill(0);
       secTemp.fill(T0);
-      secMart.fill(0.0);
-      spineY.fill(0.0);
+      clearQuenchFields(initVapor);
     }
 
     const gridScaleX = (NX / 560.0) * (NX / 560.0);
@@ -1075,7 +1083,6 @@
         t2 = nT2A; t2Next = aT2;
         t3 = nT3A; t3Next = aT3;
       }
-      updateSectionSnapshot();
     }
 
     // 火床で部分加熱した8層温度分布をそのまま入水初期条件としてスナップショット＆焼入れ準備
@@ -1125,18 +1132,7 @@
       }
       localGradStress = clamp((maxDiff - 45.0) / 140.0, 0.0, 1.0);
 
-      wet.fill(0.0);
-      vapor.fill(0.25);
-      mart.fill(0.0); mart1.fill(0.0); mart2.fill(0.0); mart3.fill(0.0);
-      martDepth.fill(0.0);
-      troostite.fill(0.0);
-      utsuri.fill(0.0);
-      frontPulse.fill(0.0);
-      vaporTrap.fill(0.0);
-      noseT0.fill(0.0); noseT1.fill(0.0); noseT2.fill(0.0); noseT3.fill(0.0);
-      noseFlags.fill(0);
-      secMart.fill(0.0);
-      spineY.fill(0.0);
+      clearQuenchFields(0.25);
       updateSectionSnapshot();
       return { meanHeat: localMeanHeat, peakHeat: localPeakHeat };
     }
@@ -1154,6 +1150,44 @@
       }
     }
 
+    // 焼入れ加熱温度（一様／列別共通）から適温窓・CCT・蒸気膜パラメータを算出
+    function evalHeatWindow(hT, subFactor, cDiff, ac1, acSpan, acSpanCore, cctBase, out) {
+      const austFrac = clamp((hT - ac1) / acSpan, 0.0, 1.0);
+      const austCore = clamp((hT - ac1) / acSpanCore, 0.0, 1.0);
+      const overheat = clamp((hT - 825.0) / 75.0, 0.0, 1.0);
+      const heatNorm = clamp((hT - 810.0) / 90.0, -1.2, 1.1);
+      // 実刀のシビアな重花丁子適温窓（795〜835℃）：低温側では乱流が衰えて直刃へ収束、過熱側では谷が潰れて皆焼気味へ
+      const lowChill = clamp((800.0 - hT) / 45.0, 0.0, 1.0);
+      const highExcess = clamp((hT - 832.0) / 55.0, 0.0, 1.0);
+      const turbAmp = clamp(1.0 - 0.90 * Math.pow(lowChill, 1.25), 0.10, 1.0);
+      // 低温域の未固溶炭化物・超細粒による非線形 R_crit 急上昇 ＋ 高温域の結晶粒粗大化による R_crit 低下
+      const lowCarbPenalty = 145.0 * lowChill * lowChill;
+      const highGrainDrop = 34.0 * highExcess * highExcess;
+      const RcritBase = clamp(162.0 - 150.0 * cDiff - 46.0 * heatNorm + lowCarbPenalty - highGrainDrop, 64.0, 390.0);
+      const RcritCore = clamp(162.0 - 150.0 * (0.60 - 0.78) - 46.0 * heatNorm + lowCarbPenalty - highGrainDrop, 90.0, 440.0);
+
+      out.austFrac = austFrac;
+      out.austCore = austCore;
+      out.overheat = overheat;
+      out.heatNorm = heatNorm;
+      out.lowChill = lowChill;
+      out.highExcess = highExcess;
+      out.turbAmp = turbAmp;
+      out.heightScale = clamp(0.70 + 0.32 * subFactor + 0.34 * heatNorm - 0.24 * (1.0 - austFrac) - 0.22 * lowChill, 0.18, 1.52);
+      out.Tleid = 405.0 + 185.0 * subFactor - 45.0 * Math.max(0.0, heatNorm);
+      out.RcritBase = RcritBase;
+      out.RcritCore = RcritCore;
+      out.RcritMid = 0.5 * (RcritBase + RcritCore);
+      out.capStart = clamp(0.74 + 0.36 * heatNorm + 0.14 * (subFactor - 1.0), 0.42, 1.18);
+      out.shinogiBreak = clamp((hT - 828.0) / 52.0 + 0.28 * (subFactor - 1.0), 0.0, 1.2);
+      out.valMult = clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm - 0.68 * highExcess * highExcess, 0.32, 2.2);
+      out.pktMult = clamp(1.38 - 0.18 * heatNorm - 0.55 * highExcess * highExcess, 0.45, 1.8);
+      out.tobiMult = clamp((subFactor - 0.90) * 0.95 + Math.max(0, heatNorm) * 1.15 + 0.12, 0, 1.35);
+      out.muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm - 0.45 * lowChill, 0.06, 1.35);
+      out.cctSlope = clamp(cctBase - 1.8 * overheat, 2.4, 12.2);
+      return out;
+    }
+
     function prepareStepConstants(heatTemp, waterTemp, carbon) {
       const dTsub = clamp(100.0 - waterTemp, 25.0, 95.0);
       const subFactor = dTsub / 72.0;
@@ -1162,30 +1196,21 @@
       const ac3 = 772.0 + (0.78 - carbon) * 95.0;
       const acSpan = Math.max(18.0, ac3 - ac1);
       const acSpanCore = Math.max(18.0, (772.0 + 0.18 * 95.0) - ac1);
-      const austFrac = clamp((heatTemp - ac1) / acSpan, 0.0, 1.0);
-      const austCore = clamp((heatTemp - ac1) / acSpanCore, 0.0, 1.0);
-      const overheat = clamp((heatTemp - 825.0) / 75.0, 0.0, 1.0);
-      const heatNorm = clamp((heatTemp - 810.0) / 90.0, -1.2, 1.1);
-      // 実刀のシビアな重花丁子適温窓（795〜835℃）：低温側では乱流が衰えて直刃へ収束、過熱側では谷が潰れて皆焼気味へ
-      const lowChill = clamp((800.0 - heatTemp) / 45.0, 0.0, 1.0);
-      const highExcess = clamp((heatTemp - 832.0) / 55.0, 0.0, 1.0);
-      const turbAmp = clamp(1.0 - 0.90 * Math.pow(lowChill, 1.25), 0.10, 1.0);
-      const heightScale = clamp(0.70 + 0.32 * subFactor + 0.34 * heatNorm - 0.24 * (1.0 - austFrac) - 0.22 * lowChill, 0.18, 1.52);
-      const Tleid = 405.0 + 185.0 * subFactor - 45.0 * Math.max(0.0, heatNorm);
       const hNucBase = 14500.0 * (0.62 + 0.44 * subFactor);
       const hFilmBase = 680.0 * (0.70 + 0.32 * subFactor);
       const hConvBase = 9000.0 * (0.78 + 0.28 * subFactor);
       const cDiff = carbon - 0.78;
-      // 低温域の未固溶炭化物・超細粒による非線形 R_crit 急上昇 ＋ 高温域の結晶粒粗大化による R_crit 低下
-      const lowCarbPenalty = 145.0 * lowChill * lowChill;
-      const highGrainDrop = 34.0 * highExcess * highExcess;
-      const RcritBase = clamp(162.0 - 150.0 * cDiff - 46.0 * heatNorm + lowCarbPenalty - highGrainDrop, 64.0, 390.0);
-      const RcritCore = clamp(162.0 - 150.0 * (0.60 - 0.78) - 46.0 * heatNorm + lowCarbPenalty - highGrainDrop, 90.0, 440.0);
-      const RcritMid = 0.5 * (RcritBase + RcritCore);
-      const capStart = clamp(0.74 + 0.36 * heatNorm + 0.14 * (subFactor - 1.0), 0.42, 1.18);
-      const shinogiBreak = clamp((heatTemp - 828.0) / 52.0 + 0.28 * (subFactor - 1.0), 0.0, 1.2);
       const warmFrac = clamp((1.0 - subFactor) / 0.52, 0.0, 1.0);
       const cctBase = 9.0 + 6.8 * Math.max(0, subFactor - 1.0) - 6.2 * warmFrac;
+
+      const u = evalHeatWindow(heatTemp, subFactor, cDiff, ac1, acSpan, acSpanCore, cctBase, heatWinOut);
+      const austFrac = u.austFrac, austCore = u.austCore, overheat = u.overheat, heatNorm = u.heatNorm;
+      const lowChill = u.lowChill, highExcess = u.highExcess, turbAmp = u.turbAmp;
+      const heightScale = u.heightScale, Tleid = u.Tleid;
+      const RcritBase = u.RcritBase, RcritMid = u.RcritMid, RcritCore = u.RcritCore;
+      const capStart = u.capStart, shinogiBreak = u.shinogiBreak;
+      const cctSlope = u.cctSlope, muneCornerGain = u.muneCornerGain;
+      const tobiMult = u.tobiMult, valMult = u.valMult, pktMult = u.pktMult;
 
       let effKaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0) - 0.22 * lowChill, 0.12, 0.92);
       if (useLocalHeat) {
@@ -1194,32 +1219,22 @@
         for (let ix = 0; ix < NX; ix++) {
           const hT = initHeatCol[ix];
           if (ix >= kissakiIxStart) { kSum += hT; kCnt++; }
-          const lAust = clamp((hT - ac1) / acSpan, 0.0, 1.0);
-          const lAustCore = clamp((hT - ac1) / acSpanCore, 0.0, 1.0);
-          const lOver = clamp((hT - 825.0) / 75.0, 0.0, 1.0);
-          const lNorm = clamp((hT - 810.0) / 90.0, -1.2, 1.1);
-          const lLow = clamp((800.0 - hT) / 45.0, 0.0, 1.0);
-          const lHigh = clamp((hT - 832.0) / 55.0, 0.0, 1.0);
-          const lTurb = clamp(1.0 - 0.90 * Math.pow(lLow, 1.25), 0.10, 1.0);
-          const lLowPen = 145.0 * lLow * lLow;
-          const lHighDrop = 34.0 * lHigh * lHigh;
-          const lRcBase = clamp(162.0 - 150.0 * cDiff - 46.0 * lNorm + lLowPen - lHighDrop, 64.0, 390.0);
-          const lRcCore = clamp(162.0 - 150.0 * (0.60 - 0.78) - 46.0 * lNorm + lLowPen - lHighDrop, 90.0, 440.0);
-          colAustFrac[ix] = lAust;
-          colAustCore[ix] = lAustCore;
-          colTurbAmp[ix] = lTurb;
-          colHeightScale[ix] = clamp(0.70 + 0.32 * subFactor + 0.34 * lNorm - 0.24 * (1.0 - lAust) - 0.22 * lLow, 0.18, 1.52);
-          colTleid[ix] = 405.0 + 185.0 * subFactor - 45.0 * Math.max(0.0, lNorm);
-          colRcritBase[ix] = lRcBase;
-          colRcritCore[ix] = lRcCore;
-          colRcritMid[ix] = 0.5 * (lRcBase + lRcCore);
-          colCapStart[ix] = clamp(0.74 + 0.36 * lNorm + 0.14 * (subFactor - 1.0), 0.42, 1.18);
-          colShinogiBreak[ix] = clamp((hT - 828.0) / 52.0 + 0.28 * (subFactor - 1.0), 0.0, 1.2);
-          colValMult[ix] = clamp(1.50 - 0.26 * subFactor - 0.22 * lNorm - 0.68 * lHigh * lHigh, 0.32, 2.2);
-          colPktMult[ix] = clamp(1.38 - 0.18 * lNorm - 0.55 * lHigh * lHigh, 0.45, 1.8);
-          colTobiMult[ix] = clamp((subFactor - 0.90) * 0.95 + Math.max(0, lNorm) * 1.15 + 0.12, 0, 1.35);
-          colMuneCornerGain[ix] = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * lNorm - 0.45 * lLow, 0.06, 1.35);
-          colCctSlope[ix] = clamp(cctBase - 1.8 * lOver, 2.4, 12.2);
+          const w = evalHeatWindow(hT, subFactor, cDiff, ac1, acSpan, acSpanCore, cctBase, heatWinOut);
+          colAustFrac[ix] = w.austFrac;
+          colAustCore[ix] = w.austCore;
+          colTurbAmp[ix] = w.turbAmp;
+          colHeightScale[ix] = w.heightScale;
+          colTleid[ix] = w.Tleid;
+          colRcritBase[ix] = w.RcritBase;
+          colRcritCore[ix] = w.RcritCore;
+          colRcritMid[ix] = w.RcritMid;
+          colCapStart[ix] = w.capStart;
+          colShinogiBreak[ix] = w.shinogiBreak;
+          colValMult[ix] = w.valMult;
+          colPktMult[ix] = w.pktMult;
+          colTobiMult[ix] = w.tobiMult;
+          colMuneCornerGain[ix] = w.muneCornerGain;
+          colCctSlope[ix] = w.cctSlope;
           colTCap[ix] = Math.max(hT + 25.0, 1020.0);
         }
         const kMean = kCnt > 0 ? kSum / kCnt : heatTemp;
@@ -1234,12 +1249,10 @@
       const mExpSkin = 0.0115 * (0.78 + 0.55 * (carbon - 0.50));
       const mExpCore = 0.0115 * (0.78 + 0.55 * (0.60 - 0.50));
       const mExpMid = 0.5 * (mExpSkin + mExpCore);
-      // 水温（サブクール度）連動のCCT遷移勾配・横拡散幅・暗帯幅・匂口パルス・棟角破膜強度
-      const cctSlope = clamp(cctBase - 1.8 * overheat, 2.4, 12.2);
+      // 水温（サブクール度）連動の横拡散幅・暗帯幅・匂口パルス
       const diffScale = clamp(1.0 - 0.95 * Math.max(0, subFactor - 1.0) + 3.20 * warmFrac * warmFrac + 1.25 * warmFrac, 0.62, 4.8);
       const troSigma = clamp(0.12 - 0.03 * Math.max(0, subFactor - 1.0) + 0.14 * warmFrac, 0.095, 0.26);
       const pulseGain = 3.2 * clamp(subFactor * subFactor * (1.0 - 0.55 * warmFrac), 0.14, 1.45);
-      const muneCornerGain = clamp(0.68 + 0.48 * (subFactor - 1.0) + 0.52 * heatNorm - 0.45 * lowChill, 0.06, 1.35);
       return {
         useLocalHeat,
         heatTemp, waterTemp, carbon, subFactor, acSpan, invAcSpan: 1.0 / acSpan, austFrac, austCore, overheat, heatNorm,
@@ -1249,9 +1262,7 @@
         mExpSkin, mExpMid, mExpCore,
         capStart, shinogiBreak, kaeriReach: effKaeriReach,
         cctSlope, diffScale, troSigma, pulseGain, muneCornerGain,
-        tobiMult: clamp((subFactor - 0.90) * 0.95 + Math.max(0, heatNorm) * 1.15 + 0.12, 0, 1.35),
-        valMult: clamp(1.50 - 0.26 * subFactor - 0.22 * heatNorm - 0.68 * highExcess * highExcess, 0.32, 2.2),
-        pktMult: clamp(1.38 - 0.18 * heatNorm - 0.55 * highExcess * highExcess, 0.45, 1.8),
+        tobiMult, valMult, pktMult,
         tCap: useLocalHeat ? Math.max(localPeakHeat + 40.0, 1020.0) : (heatTemp + 20.0)
       };
     }
@@ -1740,6 +1751,7 @@
     }
 
     function stepSub(sdt, p, updateSurf) {
+      hasQuenchFields = true;
       simTime += sdt;
       if (noseActive) stepNosePhase(sdt, p, updateSurf);
       else stepFastCoolPhase(sdt, p, updateSurf);
@@ -1863,8 +1875,7 @@
       const ixEnd = Math.min(kissakiIxStart - 2, NX - 12);
       const bodySpan = Math.max(1, ixEnd - ixStart);
 
-      // 各列の表層焼刃高さ（平地比 0..1）を算出
-      const hTopCol = new Float32Array(NX);
+      // 各列の表層焼刃高さ（平地比 0..1）を算出（事前確保済み hTopCol を再利用）
       for (let ix = 0; ix < NX; ix++) {
         const sNorm = shinogiNormYArr[ix];
         const iySh = Math.floor(sNorm * (NY - 1));
@@ -2075,6 +2086,8 @@
       get secMart() { return secMart; },
       get initHeatCol() { return initHeatCol; },
       get useLocalHeat() { return useLocalHeat; },
+      get hasQuenchFields() { return hasQuenchFields; },
+      set hasQuenchFields(v) { hasQuenchFields = !!v; },
       get simTime() { return simTime; },
       set simTime(v) { simTime = v; },
       rebuildSeedFields, resetFields, stepForgeHeating, captureForgeHeatForQuench,
@@ -2111,6 +2124,9 @@
     const fineNoiseCache = new Uint8Array(W * H);
     let cachedSeed = -1;
     let cachedSrcNx = -1;
+    let baseSteelCache = null;
+    let baseSteelSeed = -1;
+    let baseSteelSrcNx = -1;
 
     // 拡大タイル用の再利用列バッファ（毎回のTypedArray再確保を撤廃）
     let tileCap = 0;
@@ -2435,7 +2451,99 @@
       data[o + 3] = 255;
     }
 
+    // 未焼入れ（火床加熱・待機中）用の地鉄＋鎬地キャッシュ（bit-exact・1フレームあたりの補間負荷を大幅削減）
+    function ensureBaseSteelCache(seed, src) {
+      ensureHadaCache(seed, src);
+      if (baseSteelCache && baseSteelSeed === seed && baseSteelSrcNx === src.NX) return;
+      if (!baseSteelCache) baseSteelCache = new Float32Array(W * H * 3);
+      baseSteelSeed = seed;
+      baseSteelSrcNx = src.NX;
+      const invH = 1.0 / (H - 1);
+      const inv255 = 1 / 255;
+      const shinogiTol = 0.0075;
+      for (let py = 0; py < H; py++) {
+        const ny = py * invH;
+        const pixRow = py * W;
+        for (let px = 0; px < W; px++) {
+          const ci = pixRow + px;
+          const sNorm = colSNorm[px];
+          const hadaTex = hadaTexCache[ci] * inv255;
+          const fNoise = fineNoiseCache[ci] * inv255;
+          let r, g, b;
+          if (ny < sNorm) {
+            const relSh = ny / (sNorm > 0.01 ? sNorm : 0.01);
+            const invR = 1.0 - relSh;
+            const mirror = 7 + 14 * invR * invR * Math.sqrt(invR > 0 ? invR : 0) + 3 * relSh * relSh * relSh * relSh + (fNoise - 0.5) * 2.4;
+            r = mirror;
+            g = mirror + 2;
+            b = mirror + 6;
+          } else {
+            const jigei = hadaTex < 0.30 ? (0.30 - hadaTex) * 1.45 : 0.0;
+            const polishStreak = Math.sin(ny * 460.0 + colXMm[px] * 0.45) * 2.2 + (fNoise - 0.5) * 5.0;
+            let lum = (colIsKissaki[px] ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 + polishStreak;
+            if (colIsYokote[px]) lum += 16;
+            r = lum - 3.5;
+            g = lum;
+            b = lum + 6.5;
+          }
+          if (Math.abs(ny - sNorm) < shinogiTol) {
+            r += 54; g += 56; b += 60;
+          }
+          const o3 = ci * 3;
+          baseSteelCache[o3] = r;
+          baseSteelCache[o3 + 1] = g;
+          baseSteelCache[o3 + 2] = b;
+        }
+      }
+    }
+
     function renderRows(data, yStart, yEnd, src, isHiRes, visMode, seed, heatTemp, waterTemp) {
+      // 未焼入れ（火床加熱・赤熱待機中）の通常モード高速パス：キャッシュ済み地鉄＋表面黒体放射のみ合成
+      if (!isHiRes && visMode === "nioi" && src.hasQuenchFields === false) {
+        ensureBaseSteelCache(seed, src);
+        const srcW = src.NX, srcH = src.NY;
+        const maxFx = srcW - 1, maxFy = srcH - 1;
+        const invH = 1.0 / (H - 1);
+        const tempArr = src.tempSurf;
+        const steel = baseSteelCache;
+        for (let py = yStart; py < yEnd; py++) {
+          const fy = (py * invH) * maxFy;
+          const y0 = fy | 0;
+          const y1 = y0 < maxFy ? y0 + 1 : maxFy;
+          const ty = fy - y0;
+          const invTy = 1 - ty;
+          const row0 = y0 * srcW;
+          const row1 = y1 * srcW;
+          const pixRow = py * W;
+          const rowOff = pixRow * 4;
+          for (let px = 0; px < W; px++) {
+            const fx = colNx[px] * maxFx;
+            const x0 = fx | 0;
+            const x1 = x0 < maxFx ? x0 + 1 : maxFx;
+            const tx = fx - x0;
+            const a = tempArr[row0 + x0], bT = tempArr[row0 + x1];
+            const c = tempArr[row1 + x0], d = tempArr[row1 + x1];
+            const T = (a + (bT - a) * tx) * invTy + (c + (d - c) * tx) * ty;
+            const o3 = (pixRow + px) * 3;
+            let r = steel[o3], g = steel[o3 + 1], b = steel[o3 + 2];
+            if (T > 500) {
+              evalBlackbody(T, glowBuf);
+              const ga = glowBuf[3];
+              const invGa = 1 - ga;
+              r = r * invGa + glowBuf[0] * ga;
+              g = g * invGa + glowBuf[1] * ga;
+              b = b * invGa + glowBuf[2] * ga;
+            }
+            const o = rowOff + px * 4;
+            data[o] = r < 0 ? 0 : (r > 255 ? 255 : r);
+            data[o + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+            data[o + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+            data[o + 3] = 255;
+          }
+        }
+        return;
+      }
+
       if (visMode !== "vapor") ensureHadaCache(seed, src);
       const opt = buildOpticsParams(
         src, isHiRes, visMode, seed, heatTemp, waterTemp,
@@ -2722,6 +2830,7 @@
       fullKernel.hadaField.set(msg.hadaField);
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
+      fullKernel.hasQuenchFields = true;
       fullKernel.simTime = msg.diag.simTime;
       applyDiag(msg.diag, true);
     }
@@ -3048,6 +3157,61 @@
       embSize[i] = isHeating ? (1.1 + Math.random() * (1.2 + 1.4 * intensity)) : (1.0 + Math.random() * 1.4);
     }
 
+    // Safari 15 以前でも安全に動作する角丸矩形パス
+    function traceRoundRect(c, x, y, w, h, r) {
+      c.beginPath();
+      if (typeof c.roundRect === "function") {
+        c.roundRect(x, y, w, h, r);
+        return;
+      }
+      const rr = Math.min(r, w * 0.5, h * 0.5);
+      c.moveTo(x + rr, y);
+      c.arcTo(x + w, y, x + w, y + h, rr);
+      c.arcTo(x + w, y + h, x, y + h, rr);
+      c.arcTo(x, y + h, x, y, rr);
+      c.arcTo(x, y, x + w, y, rr);
+      c.closePath();
+    }
+
+    // 毎フレームの CanvasRadialGradient・色文字列生成を撤廃する事前ベイク素材＆パレット
+    const forgeGlowSprite = (() => {
+      const c = document.createElement("canvas");
+      c.width = 128; c.height = 128;
+      const g = c.getContext("2d");
+      const rg = g.createRadialGradient(64, 68, 8, 64, 64, 62);
+      rg.addColorStop(0, "rgba(255, 118, 24, 1)");
+      rg.addColorStop(0.45, "rgba(220, 56, 12, 0.44)");
+      rg.addColorStop(1, "rgba(20, 8, 4, 0)");
+      g.fillStyle = rg;
+      g.fillRect(0, 0, 128, 128);
+      return c;
+    })();
+
+    const flameSprite = (() => {
+      const c = document.createElement("canvas");
+      c.width = 64; c.height = 64;
+      const g = c.getContext("2d");
+      const rg = g.createRadialGradient(32, 38, 2, 32, 30, 30);
+      rg.addColorStop(0, "rgba(255, 224, 128, 1)");
+      rg.addColorStop(0.45, "rgba(255, 108, 22, 0.62)");
+      rg.addColorStop(1, "rgba(180, 30, 0, 0)");
+      g.fillStyle = rg;
+      g.fillRect(0, 0, 64, 64);
+      return c;
+    })();
+
+    const COAL_PALETTE = new Array(32);
+    const EMBER_PALETTE = new Array(32);
+    for (let i = 0; i < 32; i++) {
+      const t = i / 31;
+      COAL_PALETTE[i] = `rgb(${Math.round(130 + 125 * t)},${Math.round(28 + 135 * t * t)},${Math.round(8 + 48 * t * t * t)})`;
+      EMBER_PALETTE[i] = `rgba(255,${Math.round(145 + 100 * t)},${Math.round(45 + 80 * t)},${(t * 0.85).toFixed(2)})`;
+    }
+
+    let cachedCoalGrad = null;
+    let cachedCoalHeating = null;
+    let cachedCoalRy = -9999;
+
     function drawForgeBed(dt, cx, bedY, widthPx, isHeating, distNorm, swordBottomY) {
       forgeAnimTime += Math.max(0.008, dt);
       const halfW = widthPx * 0.5;
@@ -3057,21 +3221,12 @@
       const proximity = 1.0 - distNorm; // 1.0=至近(強火), 0.0=最遠(休め)
       const heatGlowScale = isHeating ? (0.35 + 0.75 * proximity) : 0.45;
 
-      // 1. 炭火の輻射グロー（距離に応じて強弱＆広がりが変化）
+      // 1. 炭火の輻射グロー（事前ベイクスプライト＋alpha 調整で毎フレームグラデーション生成ゼロ）
       ctx.save();
       const glowR = Math.max(widthPx * (0.68 + 0.18 * distNorm), 130);
-      const glow = ctx.createRadialGradient(cx, bedY + 6, widthPx * 0.08, cx, bedY - 18, glowR);
-      if (isHeating) {
-        glow.addColorStop(0, `rgba(255, 118, 24, ${(0.18 + 0.24 * proximity).toFixed(2)})`);
-        glow.addColorStop(0.45, `rgba(220, 56, 12, ${(0.08 + 0.11 * proximity).toFixed(2)})`);
-        glow.addColorStop(1, "rgba(20, 8, 4, 0)");
-      } else {
-        glow.addColorStop(0, "rgba(215, 76, 18, 0.20)");
-        glow.addColorStop(0.48, "rgba(140, 32, 8, 0.08)");
-        glow.addColorStop(1, "rgba(20, 8, 4, 0)");
-      }
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.globalAlpha = isHeating ? (0.18 + 0.24 * proximity) : 0.20;
+      ctx.drawImage(forgeGlowSprite, cx - glowR, (bedY - 12) - glowR, glowR * 2, glowR * 2);
+      ctx.globalAlpha = 1.0;
 
       // 2. 40cm 加熱範囲の左右ガイドライン（刀身下端から火床まで距離を視覚化）
       const guideTopY = Math.min(bedY - 24, swordBottomY - 6);
@@ -3088,25 +3243,20 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // 3. ゆらめく炎の舌（近づけるほど力強く、遠ざけるほど穏やか）
+      // 3. ゆらめく炎の舌（15本すべて事前ベイク炎スプライトの drawImage で描画・GCゼロ）
       const flameN = 15;
       const flameBaseH = isHeating ? (14 + 20 * proximity) : 12;
+      const fw = (widthPx / flameN) * 0.92;
+      ctx.globalAlpha = isHeating ? (0.36 + 0.40 * proximity) : 0.35;
       for (let f = 0; f < flameN; f++) {
         const u = (f + 0.5) / flameN;
         const fx = leftX + u * widthPx;
         const edgeFade = Math.sin(u * Math.PI);
         const wave = 0.68 + 0.32 * Math.sin(forgeAnimTime * (7.5 + (f % 5) * 1.4) + f * 2.1);
         const fh = flameBaseH * (0.45 + 0.65 * edgeFade) * wave;
-        const fw = (widthPx / flameN) * 0.92;
-        const fg = ctx.createRadialGradient(fx, bedY + 2, 1, fx, bedY - fh * 0.35, Math.max(8, fh));
-        fg.addColorStop(0, isHeating ? `rgba(255, 224, 128, ${(0.36 + 0.40 * proximity).toFixed(2)})` : "rgba(255, 160, 72, 0.35)");
-        fg.addColorStop(0.45, isHeating ? `rgba(255, 108, 22, ${(0.22 + 0.26 * proximity).toFixed(2)})` : "rgba(220, 68, 16, 0.20)");
-        fg.addColorStop(1, "rgba(180, 30, 0, 0)");
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.ellipse(fx, bedY - fh * 0.22, fw, fh, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.drawImage(flameSprite, fx - fw, bedY - fh * 1.22, fw * 2, fh * 2);
       }
+      ctx.globalAlpha = 1.0;
 
       // 4. 火窪（ほど）の耐火レンガ枠
       const framePad = 10;
@@ -3114,38 +3264,41 @@
       ctx.fillStyle = "#181414";
       ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.65)" : "rgba(148, 163, 184, 0.38)";
       ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(rx, ry, rw, rh, 8);
+      traceRoundRect(ctx, rx, ry, rw, rh, 8);
       ctx.fill();
       ctx.stroke();
 
-      // 内部の炭火床ベースグラデーション
-      const coalBg = ctx.createLinearGradient(0, ry + 2, 0, ry + rh - 4);
-      coalBg.addColorStop(0, isHeating ? "#ff7b1c" : "#9a3412");
-      coalBg.addColorStop(0.45, isHeating ? "#dc2626" : "#7c2d12");
-      coalBg.addColorStop(1, "#27130d");
-      ctx.fillStyle = coalBg;
-      ctx.beginPath();
-      ctx.roundRect(leftX, ry + 3, widthPx, rh - 10, 5);
+      // 内部の炭火床ベースグラデーション（縦位置・加熱状態が変わった時のみ再生成）
+      const qRy = Math.round(ry);
+      if (!cachedCoalGrad || cachedCoalHeating !== isHeating || cachedCoalRy !== qRy) {
+        cachedCoalHeating = isHeating;
+        cachedCoalRy = qRy;
+        cachedCoalGrad = ctx.createLinearGradient(0, qRy + 2, 0, qRy + rh - 4);
+        cachedCoalGrad.addColorStop(0, isHeating ? "#ff7b1c" : "#9a3412");
+        cachedCoalGrad.addColorStop(0.45, isHeating ? "#dc2626" : "#7c2d12");
+        cachedCoalGrad.addColorStop(1, "#27130d");
+      }
+      ctx.fillStyle = cachedCoalGrad;
+      traceRoundRect(ctx, leftX, ry + 3, widthPx, rh - 10, 5);
       ctx.fill();
 
-      // 熾った松炭ブロック（24個）
+      // 熾った松炭ブロック（24個・パレット参照で文字列生成ゼロ）
       const nCoals = 24;
+      const cw = (widthPx / nCoals) * 0.92;
       for (let c = 0; c < nCoals; c++) {
         const u = (c + 0.5) / nCoals;
         const cxC = leftX + u * widthPx;
         const cyC = ry + 11 + ((c * 17) % 13);
         const pulse = 0.5 + 0.5 * Math.sin(forgeAnimTime * (3.2 + (c % 4)) + c * 1.7);
-        const bright = isHeating ? ((0.48 + 0.24 * proximity) + 0.28 * pulse) : (0.32 + 0.20 * pulse);
-        const cw = (widthPx / nCoals) * 0.92;
+        const bright = clamp(isHeating ? ((0.48 + 0.24 * proximity) + 0.28 * pulse) : (0.32 + 0.20 * pulse), 0, 1);
         const ch = 7 + (c % 3) * 2.5;
-        ctx.fillStyle = `rgb(${Math.round(130 + 125 * bright)},${Math.round(28 + 135 * bright * bright)},${Math.round(8 + 48 * bright * bright * bright)})`;
+        ctx.fillStyle = COAL_PALETTE[(bright * 31 + 0.5) | 0];
         ctx.beginPath();
         ctx.ellipse(cxC, cyC, cw * 0.6, ch * 0.55, ((c % 5) - 2) * 0.14, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 5. 火の粉パーティクル更新＆描画
+      // 5. 火の粉パーティクル更新＆描画（パレット参照で文字列生成ゼロ）
       const spawnCnt = isHeating ? Math.max(1, Math.round(1 + 3.5 * heatGlowScale)) : 1;
       for (let k = 0; k < spawnCnt; k++) spawnEmber(cx, bedY, halfW, isHeating, heatGlowScale);
       for (let i = 0; i < MAX_EMBERS; i++) {
@@ -3158,7 +3311,7 @@
           continue;
         }
         const alpha = clamp(embLife[i] / embMaxLife[i], 0, 1);
-        ctx.fillStyle = `rgba(255, ${Math.round(145 + 100 * alpha)}, ${Math.round(45 + 80 * alpha)}, ${(alpha * 0.85).toFixed(2)})`;
+        ctx.fillStyle = EMBER_PALETTE[(alpha * 31 + 0.5) | 0];
         ctx.beginPath();
         ctx.arc(embX[i], embY[i], embSize[i] * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
         ctx.fill();
@@ -3182,8 +3335,7 @@
         ? (isRest ? "rgba(125, 211, 252, 0.68)" : "rgba(251, 146, 60, 0.75)")
         : "rgba(148, 163, 184, 0.48)";
       ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.roundRect(cx - pillW * 0.5, pillY, pillW, pillH, 15);
+      traceRoundRect(ctx, cx - pillW * 0.5, pillY, pillW, pillH, 15);
       ctx.fill();
       ctx.stroke();
 
@@ -3916,6 +4068,7 @@
               full.frontPulse.set(msg.fields.frontPulse);
               full.vaporTrap.set(msg.fields.vaporTrap);
               full.hadaField.set(msg.fields.hadaField);
+              full.hasQuenchFields = true;
               lastSeed = msg.seed;
               lastHeat = msg.heatTemp;
               if (msg.waterTemp !== undefined) lastWater = msg.waterTemp;
@@ -3955,13 +4108,15 @@
     let tileDebounceTimer = null;
     let tileReqGen = 0;
 
+    const uiGlowBuf = new Float32Array(4);
+
     // 火色見本バー描画（数字ゼロ・刀身と同じ evalBlackbody で厳密一致）
     function renderFireColorBar() {
       const c = el.fireColorBar;
       if (!c) return;
       const g = c.getContext("2d");
       const W = c.width, H = c.height;
-      const buf = new Float32Array(4);
+      const buf = uiGlowBuf;
       const tMin = 680.0, tMax = 920.0;
       for (let x = 0; x < W; x++) {
         const T = tMin + (x / (W - 1)) * (tMax - tMin);
@@ -4042,7 +4197,7 @@
       // ユーザーの入水時温度カーブ（火色セグメント描画）
       const prof = ev.profile;
       const n = prof.length;
-      const buf = new Float32Array(4);
+      const buf = uiGlowBuf;
       g.lineWidth = 2.8;
       g.lineCap = "round";
       for (let i = 1; i < n; i += 2) {
@@ -4576,13 +4731,19 @@
       overlayModeBtns.forEach(([b]) => b.classList.remove("active"));
     }
 
-    function startForgeHeatingAction() {
-      cancelActivePipeline();
+    function resetForgeViewState(resetForgePos) {
       resetOverlayVisModeToDefault();
       Renderer.setZoom(1.0);
       updateZoomLabel();
-      Physics.setForgeCenter(350.0);
-      Physics.setForgeDist(0.35);
+      if (resetForgePos) {
+        Physics.setForgeCenter(350.0);
+        Physics.setForgeDist(0.35);
+      }
+    }
+
+    function startForgeHeatingAction() {
+      cancelActivePipeline();
+      resetForgeViewState(true);
       Physics.state.phase = "FORGE_HEATING";
       Physics.state.phaseTime = 0;
       el.resBadge.textContent = "r4.28 火床加熱中 (40cm)";
@@ -4609,13 +4770,7 @@
       if (Physics.state.gameMode === isGame) return;
       Physics.state.gameMode = isGame;
       cancelActivePipeline();
-      resetOverlayVisModeToDefault();
-      Renderer.setZoom(1.0);
-      updateZoomLabel();
-      if (isGame) {
-        Physics.setForgeCenter(350.0);
-        Physics.setForgeDist(0.35);
-      }
+      resetForgeViewState(isGame);
       Optics.renderStandardSync(false);
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
       Renderer.markDirty();
@@ -4656,13 +4811,7 @@
 
     el.btnReset.addEventListener("click", () => {
       cancelActivePipeline();
-      if (Physics.state.gameMode) {
-        resetOverlayVisModeToDefault();
-        Renderer.setZoom(1.0);
-        updateZoomLabel();
-        Physics.setForgeCenter(350.0);
-        Physics.setForgeDist(0.35);
-      }
+      if (Physics.state.gameMode) resetForgeViewState(true);
       Optics.renderStandardSync(false);
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
       Renderer.markDirty();
