@@ -723,6 +723,11 @@
       return `${base}/rest/v1/${table}`;
     }
 
+    function getRpcEndpoint(fnName) {
+      const base = String(SUPABASE_CONFIG.url || "").trim().replace(/\/+$/, "");
+      return `${base}/rest/v1/rpc/${encodeURIComponent(fnName)}`;
+    }
+
     function buildHeaders(extra) {
       const k = String(SUPABASE_CONFIG.anonKey || "").trim();
       const headers = { apikey: k };
@@ -745,6 +750,10 @@
       return String(raw || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 16);
     }
 
+    function nameKey(raw) {
+      return sanitizeName(raw).toLowerCase();
+    }
+
     function sortRows(rows) {
       return rows.slice().sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
@@ -753,6 +762,32 @@
         if (sa !== sb) return sa - sb;
         return String(b.created_at || "").localeCompare(String(a.created_at || ""));
       });
+    }
+
+    function isBetterRow(cand, prev) {
+      if (!prev) return true;
+      const sc = Number(cand.score) || 0;
+      const sp = Number(prev.score) || 0;
+      if (sc !== sp) return sc > sp;
+      const tc = Number.isFinite(Number(cand.temp_std)) ? Number(cand.temp_std) : 999;
+      const tp = Number.isFinite(Number(prev.temp_std)) ? Number(prev.temp_std) : 999;
+      return tc < tp;
+    }
+
+    // 刀工名ごとに自己ベスト1件だけ残す（大文字小文字・前後空白の違いも同一人物扱い）
+    function dedupeBestByPlayer(rows) {
+      const sorted = sortRows(Array.isArray(rows) ? rows : []);
+      const seen = new Set();
+      const out = [];
+      for (let i = 0; i < sorted.length; i++) {
+        const r = sorted[i];
+        if (!r) continue;
+        const key = nameKey(r.player_name);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        out.push(r);
+      }
+      return out;
     }
 
     function readLocalRows() {
@@ -805,9 +840,11 @@
     async function fetchTop(limit) {
       const lim = Math.max(1, Math.min(50, limit || 20));
       if (!isRemoteEnabled()) {
-        return { source: "local", rows: sortRows(readLocalRows()).slice(0, lim) };
+        return { source: "local", rows: dedupeBestByPlayer(readLocalRows()).slice(0, lim) };
       }
-      const query = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${lim}`;
+      // DB側に既存重複が残っている間も確実に Top 20 の異なる刀工を揃えるため余裕を持って取得し重複排除
+      const fetchLim = Math.max(lim, 200);
+      const query = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
       const res = await fetchWithTimeout(`${getRestEndpoint()}?${query}`, {
         method: "GET",
         headers: buildHeaders({ Accept: "application/json" })
@@ -817,21 +854,67 @@
         throw new Error(`Supabase取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
       }
       const rows = await res.json();
-      return { source: "supabase", rows: Array.isArray(rows) ? rows : [] };
+      return { source: "supabase", rows: dedupeBestByPlayer(rows).slice(0, lim) };
     }
 
     async function submitScore(playerName, ev, waterTemp, carbon) {
       const payload = buildPayload(playerName, ev, waterTemp, carbon);
       saveName(payload.player_name);
       if (!isRemoteEnabled()) {
+        const rows = dedupeBestByPlayer(readLocalRows());
+        const key = nameKey(payload.player_name);
+        const existingIdx = rows.findIndex((r) => nameKey(r.player_name) === key);
         const row = Object.assign(
           { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, created_at: new Date().toISOString() },
           payload
         );
-        const merged = sortRows(readLocalRows().concat([row]));
-        writeLocalRows(merged);
-        return { source: "local", row };
+        if (existingIdx >= 0) {
+          const prev = rows[existingIdx];
+          if (!isBetterRow(row, prev)) {
+            writeLocalRows(rows);
+            return { source: "local", status: "kept_best", row: prev };
+          }
+          rows[existingIdx] = row;
+          writeLocalRows(sortRows(rows));
+          return { source: "local", status: "updated", row };
+        }
+        writeLocalRows(sortRows(rows.concat([row])));
+        return { source: "local", status: "inserted", row };
       }
+
+      // 優先：Supabase 自己ベスト更新 RPC（1刀工名1レコード・高得点時のみ安全に更新）
+      const rpcRes = await fetchWithTimeout(getRpcEndpoint("submit_ranking"), {
+        method: "POST",
+        headers: buildHeaders({
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        }),
+        body: JSON.stringify({
+          p_player_name: payload.player_name,
+          p_score: payload.score,
+          p_grade: payload.grade,
+          p_mean_temp: payload.mean_temp,
+          p_temp_std: payload.temp_std,
+          p_water_temp: payload.water_temp,
+          p_carbon: payload.carbon,
+          p_sori_mm: payload.sori_mm
+        })
+      }, 10000);
+
+      if (rpcRes.ok) {
+        const data = await rpcRes.json().catch(() => null);
+        const row = (data && data.row) ? data.row : payload;
+        const status = (data && data.status) ? data.status : "inserted";
+        return { source: "supabase", status, row };
+      }
+
+      const rpcTxt = await rpcRes.text().catch(() => "");
+      // RPC未適用（404 / PGRST202）の間は旧INSERTへ自動フォールバック
+      const rpcMissing = rpcRes.status === 404 || rpcTxt.indexOf("PGRST202") >= 0;
+      if (!rpcMissing) {
+        throw new Error(`Supabase登録エラー (${rpcRes.status})${rpcTxt ? ": " + rpcTxt.slice(0, 80) : ""}`);
+      }
+
       const res = await fetchWithTimeout(getRestEndpoint(), {
         method: "POST",
         headers: buildHeaders({
@@ -847,10 +930,10 @@
       }
       const data = await res.json().catch(() => []);
       const row = Array.isArray(data) && data.length > 0 ? data[0] : payload;
-      return { source: "supabase", row };
+      return { source: "supabase", status: "inserted", row };
     }
 
-    return { isRemoteEnabled, loadSavedName, sanitizeName, fetchTop, submitScore };
+    return { isRemoteEnabled, loadSavedName, sanitizeName, nameKey, dedupeBestByPlayer, fetchTop, submitScore };
   })();
 
   // ========================================================================
@@ -4556,6 +4639,7 @@
     let rankSubmitting = false;
     let submittedEvalRef = null;
     let lastSubmittedId = null;
+    let lastSubmittedNameKey = "";
     el.rankNameInput.value = Ranking.loadSavedName();
     let keyLeftDown = false;
     let keyRightDown = false;
@@ -4878,7 +4962,7 @@
       if (!alreadyDone) {
         el.rankSubmitStatus.className = "eval-rank-status";
         el.rankSubmitStatus.textContent = Ranking.isRemoteEnabled()
-          ? "名前を入力するとグローバルランキング（Top 20）へ登録されます。"
+          ? "名前を入力するとグローバルランキング（Top 20・刀工名ごとに自己ベスト1枠）へ登録されます。"
           : "※ Supabase 未設定のため、現在はブラウザ内ローカルランキングに保存されます。";
       }
     }
@@ -4900,7 +4984,9 @@
         if (i === 0) cls += " top-1";
         else if (i === 1) cls += " top-2";
         else if (i === 2) cls += " top-3";
-        if (lastSubmittedId && r.id === lastSubmittedId) cls += " is-me";
+        const isMe = (lastSubmittedId && r.id === lastSubmittedId)
+          || (lastSubmittedNameKey && Ranking.nameKey(r.player_name) === lastSubmittedNameKey);
+        if (isMe) cls += " is-me";
         rowEl.className = cls;
 
         const posEl = document.createElement("div");
@@ -4954,8 +5040,8 @@
         syncRankSourceBadge(res.source);
         renderRankingRows(res.rows);
         el.rankingStatus.textContent = res.source === "supabase"
-          ? `グローバル Top ${res.rows.length}（同点は温度ムラ ±℃ が少ない順）`
-          : `ローカル Top ${res.rows.length}（Supabase URL / anonKey 設定で全員共有へ自動切替）`;
+          ? `グローバル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・同点は温度ムラが少ない順）`
+          : `ローカル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・Supabase設定で共有へ自動切替）`;
       } catch (err) {
         el.rankingStatus.textContent = `読み込み失敗: ${err && err.message ? err.message : String(err)}`;
       } finally {
@@ -4995,16 +5081,26 @@
         const res = await Ranking.submitScore(name, ev, Physics.state.waterTemp, Physics.state.carbon);
         submittedEvalRef = ev;
         lastSubmittedId = res.row && res.row.id ? res.row.id : null;
+        lastSubmittedNameKey = Ranking.nameKey(name);
         let rankHint = "";
         try {
           const top = await Ranking.fetchTop(20);
-          const idx = lastSubmittedId ? top.rows.findIndex((r) => r.id === lastSubmittedId) : -1;
+          const idx = top.rows.findIndex((r) =>
+            (lastSubmittedId && r.id === lastSubmittedId) || Ranking.nameKey(r.player_name) === lastSubmittedNameKey
+          );
           if (idx >= 0) rankHint = `（現在 Top 20 中 ${idx + 1} 位！）`;
         } catch (_) {}
         el.btnRankSubmit.classList.add("done");
-        el.btnRankSubmit.textContent = "✓ 登録済み";
+        el.btnRankSubmit.textContent = res.status === "kept_best" ? "✓ 確認済み" : "✓ 登録済み";
         el.rankSubmitStatus.className = "eval-rank-status ok";
-        el.rankSubmitStatus.textContent = `✓ 「${name}」で登録しました${rankHint}`;
+        if (res.status === "updated") {
+          el.rankSubmitStatus.textContent = `🎉 自己ベスト更新！「${name}」の記録を更新しました${rankHint}`;
+        } else if (res.status === "kept_best") {
+          const bestSc = res.row && Number.isFinite(Number(res.row.score)) ? `${Math.round(Number(res.row.score))}点` : "既存記録";
+          el.rankSubmitStatus.textContent = `ℹ 「${name}」の自己ベスト（${bestSc}）の方が高いため、既存記録を維持しました${rankHint}`;
+        } else {
+          el.rankSubmitStatus.textContent = `✓ 「${name}」で登録しました${rankHint}`;
+        }
       } catch (err) {
         el.btnRankSubmit.disabled = false;
         el.btnRankSubmit.textContent = "🏆 ランキング登録";
