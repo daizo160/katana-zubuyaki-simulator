@@ -1158,6 +1158,7 @@
   // ========================================================================
   const Sound = (() => {
     const LS_SOUND_KEY = "katana_zubuyaki_sound_v1";
+    const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
     let enabled = true;
     try {
       const saved = localStorage.getItem(LS_SOUND_KEY);
@@ -1166,11 +1167,15 @@
 
     let ctx = null;
     let initialized = false;
+    let iosAudioKicked = false;
     let masterGain = null;
+    let compressor = null;
     let whiteBuf = null;
+    let pinkBuf = null;
     let brownBuf = null;
 
     let forgeLp = null, forgeGain = null;
+    let forgeSubLp = null, forgeSubGain = null;
     let forgeBp = null, forgeHissGain = null;
     let ovOsc = null, ovOsc2 = null, ovGain = null;
     let boilBp = null, boilGain = null;
@@ -1178,21 +1183,76 @@
 
     function clampV(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-    function createNoiseBuffer(audioCtx, seconds, isBrown) {
+    function normalizePeak(data, targetPeak) {
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const a = Math.abs(data[i]);
+        if (a > peak) peak = a;
+      }
+      if (peak > 1e-6) {
+        const s = targetPeak / peak;
+        for (let i = 0; i < data.length; i++) data[i] *= s;
+      }
+    }
+
+    function createNoiseBuffer(audioCtx, seconds, mode) {
       const len = Math.max(1024, Math.floor(audioCtx.sampleRate * seconds));
       const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
       const data = buf.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        if (isBrown) {
-          last = (last + 0.045 * w) / 1.045;
-          data[i] = clampV(last * 3.2, -1, 1);
-        } else {
-          data[i] = w;
+      if (mode === "pink") {
+        // Paul Kellet 7-pole pink noise: スマホ／PC スピーカーでも通る 120Hz–4kHz の豊かな帯域エネルギー
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + w * 0.0555179;
+          b1 = 0.99332 * b1 + w * 0.0750759;
+          b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856;
+          b4 = 0.55000 * b4 + w * 0.5329522;
+          b5 = -0.7616 * b5 - w * 0.0168980;
+          data[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362;
+          b6 = w * 0.115926;
         }
+        normalizePeak(data, 0.92);
+      } else if (mode === "brown") {
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          last = (last + 0.045 * w) / 1.045;
+          data[i] = last;
+        }
+        normalizePeak(data, 0.92);
+      } else {
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
       return buf;
+    }
+
+    function kickSilentIosAudio() {
+      if (iosAudioKicked) return;
+      iosAudioKicked = true;
+      try {
+        const a = new Audio(SILENT_WAV);
+        a.playsInline = true;
+        a.volume = 0.01;
+        const p = a.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => { iosAudioKicked = false; });
+        }
+      } catch (_) {
+        iosAudioKicked = false;
+      }
+    }
+
+    function kickSilentBuffer() {
+      if (!ctx) return;
+      try {
+        const b = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+        const s = ctx.createBufferSource();
+        s.buffer = b;
+        s.connect(ctx.destination);
+        s.start(0);
+      } catch (_) {}
     }
 
     function silenceContinuous(tau) {
@@ -1200,109 +1260,187 @@
       const now = ctx.currentTime;
       const t = tau || 0.08;
       if (forgeGain) forgeGain.gain.setTargetAtTime(0.0001, now, t);
+      if (forgeSubGain) forgeSubGain.gain.setTargetAtTime(0.0001, now, t);
       if (forgeHissGain) forgeHissGain.gain.setTargetAtTime(0.0001, now, t);
       if (ovGain) ovGain.gain.setTargetAtTime(0.0001, now, t);
       if (boilGain) boilGain.gain.setTargetAtTime(0.0001, now, t);
       if (bubGain) bubGain.gain.setTargetAtTime(0.0001, now, t);
     }
 
+    function initGraph() {
+      if (initialized || !ctx) return;
+      masterGain = ctx.createGain();
+      masterGain.gain.value = enabled ? 1.0 : 0.0001;
+
+      if (typeof ctx.createDynamicsCompressor === "function") {
+        compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.004;
+        compressor.release.value = 0.15;
+        masterGain.connect(compressor);
+        compressor.connect(ctx.destination);
+      } else {
+        masterGain.connect(ctx.destination);
+      }
+
+      whiteBuf = createNoiseBuffer(ctx, 3.0, "white");
+      pinkBuf = createNoiseBuffer(ctx, 3.0, "pink");
+      brownBuf = createNoiseBuffer(ctx, 3.0, "brown");
+
+      // 炭火・炎の主唸り（正規化ピンクノイズ：小型スピーカーでも聞こえる存在感）
+      const forgeSrc = ctx.createBufferSource();
+      forgeSrc.buffer = pinkBuf;
+      forgeSrc.loop = true;
+      forgeLp = ctx.createBiquadFilter();
+      forgeLp.type = "lowpass";
+      forgeLp.frequency.value = 420;
+      forgeLp.Q.value = 0.85;
+      forgeGain = ctx.createGain();
+      forgeGain.gain.value = 0.0001;
+      forgeSrc.connect(forgeLp);
+      forgeLp.connect(forgeGain);
+      forgeGain.connect(masterGain);
+      forgeSrc.start();
+
+      // 炉の胴鳴り（正規化ブラウンノイズ：低域の厚み）
+      const forgeSubSrc = ctx.createBufferSource();
+      forgeSubSrc.buffer = brownBuf;
+      forgeSubSrc.loop = true;
+      forgeSubLp = ctx.createBiquadFilter();
+      forgeSubLp.type = "lowpass";
+      forgeSubLp.frequency.value = 220;
+      forgeSubLp.Q.value = 0.7;
+      forgeSubGain = ctx.createGain();
+      forgeSubGain.gain.value = 0.0001;
+      forgeSubSrc.connect(forgeSubLp);
+      forgeSubLp.connect(forgeSubGain);
+      forgeSubGain.connect(masterGain);
+      forgeSubSrc.start();
+
+      // 炎の揺らぎ・上昇気流ヒス（ホワイトノイズ＋3.2Hz LFO）
+      const forgeHissSrc = ctx.createBufferSource();
+      forgeHissSrc.buffer = whiteBuf;
+      forgeHissSrc.loop = true;
+      forgeBp = ctx.createBiquadFilter();
+      forgeBp.type = "bandpass";
+      forgeBp.frequency.value = 1100;
+      forgeBp.Q.value = 0.85;
+      const forgeLfo = ctx.createOscillator();
+      forgeLfo.type = "sine";
+      forgeLfo.frequency.value = 3.2;
+      const forgeLfoAmt = ctx.createGain();
+      forgeLfoAmt.gain.value = 160;
+      forgeLfo.connect(forgeLfoAmt);
+      forgeLfoAmt.connect(forgeBp.frequency);
+      forgeLfo.start();
+      forgeHissGain = ctx.createGain();
+      forgeHissGain.gain.value = 0.0001;
+      forgeHissSrc.connect(forgeBp);
+      forgeBp.connect(forgeHissGain);
+      forgeHissGain.connect(masterGain);
+      forgeHissSrc.start();
+
+      // 過熱接近（860〜900℃+）の高音緊張シマー（数値秘匿の聴覚ヒント）
+      ovOsc = ctx.createOscillator();
+      ovOsc.type = "sine";
+      ovOsc.frequency.value = 520;
+      ovOsc2 = ctx.createOscillator();
+      ovOsc2.type = "triangle";
+      ovOsc2.frequency.value = 785;
+      const ovLp = ctx.createBiquadFilter();
+      ovLp.type = "lowpass";
+      ovLp.frequency.value = 1800;
+      ovGain = ctx.createGain();
+      ovGain.gain.value = 0.0001;
+      ovOsc.connect(ovLp);
+      ovOsc2.connect(ovLp);
+      ovLp.connect(ovGain);
+      ovGain.connect(masterGain);
+      ovOsc.start();
+      ovOsc2.start();
+
+      // 入水・沸騰音（蒸気膜ジュワーッ＋ピンクノイズ泡揺らぎ＋7.2Hz LFO）
+      const boilSrc = ctx.createBufferSource();
+      boilSrc.buffer = whiteBuf;
+      boilSrc.loop = true;
+      boilBp = ctx.createBiquadFilter();
+      boilBp.type = "bandpass";
+      boilBp.frequency.value = 1900;
+      boilBp.Q.value = 0.72;
+      boilGain = ctx.createGain();
+      boilGain.gain.value = 0.0001;
+      boilSrc.connect(boilBp);
+      boilBp.connect(boilGain);
+      boilGain.connect(masterGain);
+      boilSrc.start();
+
+      const bubSrc = ctx.createBufferSource();
+      bubSrc.buffer = pinkBuf;
+      bubSrc.loop = true;
+      bubBp = ctx.createBiquadFilter();
+      bubBp.type = "bandpass";
+      bubBp.frequency.value = 380;
+      bubBp.Q.value = 1.5;
+      const bubLfo = ctx.createOscillator();
+      bubLfo.type = "sine";
+      bubLfo.frequency.value = 7.2;
+      const bubLfoAmt = ctx.createGain();
+      bubLfoAmt.gain.value = 140;
+      bubLfo.connect(bubLfoAmt);
+      bubLfoAmt.connect(bubBp.frequency);
+      bubLfo.start();
+      bubGain = ctx.createGain();
+      bubGain.gain.value = 0.0001;
+      bubSrc.connect(bubBp);
+      bubBp.connect(bubGain);
+      bubGain.connect(masterGain);
+      bubSrc.start();
+
+      initialized = true;
+    }
+
     function unlock() {
       try {
+        try {
+          if (typeof navigator !== "undefined" && navigator.audioSession) {
+            navigator.audioSession.type = "playback";
+          }
+        } catch (_) {}
+        kickSilentIosAudio();
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return false;
         if (!ctx) ctx = new AudioCtx();
-        if (ctx.state === "suspended") {
+        if (!initialized) initGraph();
+        kickSilentBuffer();
+        if (ctx.state !== "running") {
           ctx.resume().catch(() => {});
         }
-        if (initialized) return true;
-
-        masterGain = ctx.createGain();
-        masterGain.gain.value = enabled ? 0.85 : 0.0001;
-        masterGain.connect(ctx.destination);
-
-        whiteBuf = createNoiseBuffer(ctx, 3.0, false);
-        brownBuf = createNoiseBuffer(ctx, 3.0, true);
-
-        // 炭火・炎の唸り（低域ブラウンノイズ＋中域エアノイズ）
-        const forgeSrc = ctx.createBufferSource();
-        forgeSrc.buffer = brownBuf;
-        forgeSrc.loop = true;
-        forgeLp = ctx.createBiquadFilter();
-        forgeLp.type = "lowpass";
-        forgeLp.frequency.value = 220;
-        forgeLp.Q.value = 1.0;
-        forgeGain = ctx.createGain();
-        forgeGain.gain.value = 0.0001;
-        forgeSrc.connect(forgeLp).connect(forgeGain).connect(masterGain);
-        forgeSrc.start();
-
-        const forgeHissSrc = ctx.createBufferSource();
-        forgeHissSrc.buffer = whiteBuf;
-        forgeHissSrc.loop = true;
-        forgeBp = ctx.createBiquadFilter();
-        forgeBp.type = "bandpass";
-        forgeBp.frequency.value = 680;
-        forgeBp.Q.value = 1.4;
-        forgeHissGain = ctx.createGain();
-        forgeHissGain.gain.value = 0.0001;
-        forgeHissSrc.connect(forgeBp).connect(forgeHissGain).connect(masterGain);
-        forgeHissSrc.start();
-
-        // 過熱接近（860〜900℃+）の微かな高音緊張シマー（数値秘匿の聴覚ヒント）
-        ovOsc = ctx.createOscillator();
-        ovOsc.type = "sine";
-        ovOsc.frequency.value = 480;
-        ovOsc2 = ctx.createOscillator();
-        ovOsc2.type = "triangle";
-        ovOsc2.frequency.value = 720;
-        const ovLp = ctx.createBiquadFilter();
-        ovLp.type = "lowpass";
-        ovLp.frequency.value = 1400;
-        ovGain = ctx.createGain();
-        ovGain.gain.value = 0.0001;
-        ovOsc.connect(ovLp);
-        ovOsc2.connect(ovLp);
-        ovLp.connect(ovGain).connect(masterGain);
-        ovOsc.start();
-        ovOsc2.start();
-
-        // 入水・沸騰音（高音蒸気膜ヒス＋低域ボコボコ泡＋有機LFO）
-        const boilSrc = ctx.createBufferSource();
-        boilSrc.buffer = whiteBuf;
-        boilSrc.loop = true;
-        boilBp = ctx.createBiquadFilter();
-        boilBp.type = "bandpass";
-        boilBp.frequency.value = 1800;
-        boilBp.Q.value = 0.95;
-        boilGain = ctx.createGain();
-        boilGain.gain.value = 0.0001;
-        boilSrc.connect(boilBp).connect(boilGain).connect(masterGain);
-        boilSrc.start();
-
-        const bubSrc = ctx.createBufferSource();
-        bubSrc.buffer = brownBuf;
-        bubSrc.loop = true;
-        bubBp = ctx.createBiquadFilter();
-        bubBp.type = "bandpass";
-        bubBp.frequency.value = 280;
-        bubBp.Q.value = 2.4;
-        const bubLfo = ctx.createOscillator();
-        bubLfo.type = "sine";
-        bubLfo.frequency.value = 6.5;
-        const bubLfoAmt = ctx.createGain();
-        bubLfoAmt.gain.value = 120;
-        bubLfo.connect(bubLfoAmt).connect(bubBp.frequency);
-        bubLfo.start();
-        bubGain = ctx.createGain();
-        bubGain.gain.value = 0.0001;
-        bubSrc.connect(bubBp).connect(bubGain).connect(masterGain);
-        bubSrc.start();
-
-        initialized = true;
         return true;
       } catch (_) {
         return false;
       }
+    }
+
+    function runWhenRunning(fn) {
+      if (!enabled) return;
+      if (!ctx || !initialized) {
+        if (!unlock()) return;
+      }
+      if (!ctx || !initialized) return;
+      if (ctx.state === "running") {
+        fn();
+        return;
+      }
+      try {
+        const res = ctx.resume();
+        if (res && typeof res.then === "function") {
+          res.then(() => {
+            if (enabled && ctx && ctx.state === "running") fn();
+          }).catch(() => {});
+        }
+      } catch (_) {}
     }
 
     function setEnabled(on) {
@@ -1310,23 +1448,40 @@
       try { localStorage.setItem(LS_SOUND_KEY, enabled ? "1" : "0"); } catch (_) {}
       if (ctx && masterGain) {
         const now = ctx.currentTime;
-        masterGain.gain.setTargetAtTime(enabled ? 0.85 : 0.0001, now, 0.04);
+        masterGain.gain.setTargetAtTime(enabled ? 1.0 : 0.0001, now, 0.03);
       }
       if (!enabled) silenceContinuous(0.05);
       return enabled;
     }
 
-    function toggle() {
-      if (!enabled) unlock();
-      return setEnabled(!enabled);
+    function playToneRaw(freq, dur, vol, type, delaySec) {
+      if (!enabled || !initialized || !ctx || ctx.state !== "running") return;
+      try {
+        const t0 = ctx.currentTime + (delaySec || 0);
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.04);
+      } catch (_) {}
     }
 
-    function playNoiseBurst(freq, q, type, dur, vol, pitchEnd) {
-      if (!enabled || !initialized || !ctx || ctx.state !== "running" || !whiteBuf) return;
+    function playTone(freq, dur, vol, type, delaySec) {
+      runWhenRunning(() => playToneRaw(freq, dur, vol, type, delaySec));
+    }
+
+    function playNoiseBurstRaw(buf, freq, q, type, dur, vol, pitchEnd) {
+      if (!enabled || !initialized || !ctx || ctx.state !== "running" || !buf) return;
       try {
         const now = ctx.currentTime;
         const src = ctx.createBufferSource();
-        src.buffer = whiteBuf;
+        src.buffer = buf;
         const flt = ctx.createBiquadFilter();
         flt.type = type;
         flt.frequency.setValueAtTime(freq, now);
@@ -1334,37 +1489,72 @@
         flt.Q.value = q;
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(vol, now + Math.min(0.012, dur * 0.25));
+        g.gain.linearRampToValueAtTime(vol, now + Math.min(0.014, dur * 0.22));
         g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        src.connect(flt).connect(g).connect(masterGain);
-        const startOff = Math.random() * 2.2;
+        src.connect(flt);
+        flt.connect(g);
+        g.connect(masterGain);
+        const startOff = Math.random() * 2.0;
         src.start(now, startOff, dur + 0.02);
         src.stop(now + dur + 0.03);
       } catch (_) {}
     }
 
-    function playCrackle(power) {
-      playNoiseBurst(1600 + Math.random() * 2800, 1.8, "highpass", 0.022 + Math.random() * 0.032, 0.028 + 0.060 * power);
+    function playCrackleRaw(power) {
+      const p = clampV(power, 0, 1);
+      playNoiseBurstRaw(
+        whiteBuf,
+        2200 + Math.random() * 3000,
+        1.4,
+        "bandpass",
+        0.024 + Math.random() * 0.028,
+        0.22 + 0.34 * p
+      );
+      if (Math.random() < 0.35) {
+        playNoiseBurstRaw(
+          pinkBuf,
+          950 + Math.random() * 750,
+          1.6,
+          "bandpass",
+          0.032,
+          0.16 + 0.18 * p
+        );
+      }
     }
 
-    function playBubblePop(subAct, tAct) {
+    function playBubblePopRaw(subAct, tAct) {
       if (!enabled || !initialized || !ctx || ctx.state !== "running") return;
       try {
         const now = ctx.currentTime;
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
-        const f0 = 180 + Math.random() * 340;
+        const f0 = 190 + Math.random() * 360;
         osc.type = "sine";
         osc.frequency.setValueAtTime(f0, now);
         osc.frequency.exponentialRampToValueAtTime(f0 * 2.4, now + 0.055);
-        const vol = clampV(0.018 + 0.045 * subAct * tAct, 0.01, 0.065);
+        const vol = clampV(0.08 + 0.18 * subAct * tAct, 0.06, 0.26);
         g.gain.setValueAtTime(0.0001, now);
         g.gain.linearRampToValueAtTime(vol, now + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
-        osc.connect(g).connect(masterGain);
+        osc.connect(g);
+        g.connect(masterGain);
         osc.start(now);
         osc.stop(now + 0.08);
       } catch (_) {}
+    }
+
+    function playToggleOn() {
+      playTone(880, 0.18, 0.16, "sine", 0);
+    }
+
+    function toggle() {
+      const next = !enabled;
+      setEnabled(next);
+      if (next) {
+        unlock();
+        playToggleOn();
+      }
+      return next;
     }
 
     function updateContinuous(p) {
@@ -1379,52 +1569,62 @@
 
       if (ph === "FORGE_HEATING") {
         const power = clampV(1.0 - (p.distNorm === undefined ? 0.35 : p.distNorm), 0.0, 1.0);
-        forgeLp.frequency.setTargetAtTime(150 + 390 * power, now, 0.08);
-        forgeGain.gain.setTargetAtTime(0.035 + 0.19 * power, now, 0.09);
-        forgeBp.frequency.setTargetAtTime(480 + 520 * power, now, 0.08);
-        forgeHissGain.gain.setTargetAtTime(0.005 + 0.038 * power * power, now, 0.09);
+        forgeLp.frequency.setTargetAtTime(240 + 680 * power, now, 0.08);
+        forgeGain.gain.setTargetAtTime(0.14 + 0.48 * power, now, 0.08);
+        forgeSubLp.frequency.setTargetAtTime(160 + 180 * power, now, 0.08);
+        forgeSubGain.gain.setTargetAtTime(0.10 + 0.30 * power, now, 0.08);
+        forgeBp.frequency.setTargetAtTime(780 + 1020 * power, now, 0.08);
+        forgeHissGain.gain.setTargetAtTime(0.045 + 0.165 * power, now, 0.08);
 
-        if (Math.random() < (1.2 + 5.2 * power) * rawDt) playCrackle(power);
+        if (Math.random() < (2.8 + 8.0 * power) * rawDt) playCrackleRaw(power);
 
         const pk = p.livePeakTemp || 25.0;
         if (pk > 860.0) {
           const ov = clampV((pk - 860.0) / 55.0, 0.0, 1.0);
-          ovOsc.frequency.setTargetAtTime(460 + 180 * ov, now, 0.08);
-          ovOsc2.frequency.setTargetAtTime(695 + 260 * ov, now, 0.08);
-          ovGain.gain.setTargetAtTime(0.0001 + 0.032 * ov * ov, now, 0.12);
+          ovOsc.frequency.setTargetAtTime(520 + 200 * ov, now, 0.08);
+          ovOsc2.frequency.setTargetAtTime(785 + 300 * ov, now, 0.08);
+          ovGain.gain.setTargetAtTime(0.0001 + 0.095 * ov * ov, now, 0.10);
         } else {
-          ovGain.gain.setTargetAtTime(0.0001, now, 0.12);
+          ovGain.gain.setTargetAtTime(0.0001, now, 0.10);
         }
 
         boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
         bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
       } else if (ph === "HEATING") {
-        forgeLp.frequency.setTargetAtTime(320, now, 0.12);
-        forgeGain.gain.setTargetAtTime(0.09, now, 0.14);
-        forgeHissGain.gain.setTargetAtTime(0.015, now, 0.14);
+        forgeLp.frequency.setTargetAtTime(480, now, 0.10);
+        forgeGain.gain.setTargetAtTime(0.34, now, 0.12);
+        forgeSubLp.frequency.setTargetAtTime(240, now, 0.10);
+        forgeSubGain.gain.setTargetAtTime(0.22, now, 0.12);
+        forgeBp.frequency.setTargetAtTime(1150, now, 0.10);
+        forgeHissGain.gain.setTargetAtTime(0.09, now, 0.12);
+        if (Math.random() < 3.5 * rawDt) playCrackleRaw(0.55);
         ovGain.gain.setTargetAtTime(0.0001, now, 0.10);
         boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
         bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
       } else if (ph === "SUBMERGING" || ph === "QUENCHING") {
         forgeGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        forgeSubGain.gain.setTargetAtTime(0.0001, now, 0.08);
         forgeHissGain.gain.setTargetAtTime(0.0001, now, 0.08);
         ovGain.gain.setTargetAtTime(0.0001, now, 0.08);
 
         const wTemp = p.waterTemp === undefined ? 28 : p.waterTemp;
         const wNorm = clampV((wTemp - 5.0) / 60.0, 0.0, 1.0);
-        const boilFreq = clampV(2800 - 32 * wTemp, 950, 2650);
-        const subAct = clampV(p.subRatio === undefined ? 1.0 : p.subRatio, 0.0, 1.0);
-        const tAct = clampV(((p.edgeTemp || 25) - wTemp) / 650.0, 0.0, 1.0);
+        const boilFreq = clampV(2900 - 32 * wTemp, 950, 2750);
+        const rawSub = p.subRatio === undefined ? (ph === "QUENCHING" ? 1.0 : 0.0) : p.subRatio;
+        const subAct = ph === "QUENCHING"
+          ? Math.max(0.85, clampV(rawSub, 0.0, 1.0))
+          : clampV(rawSub, 0.0, 1.0);
+        const tAct = clampV(((p.edgeTemp || 25) - wTemp) / 620.0, 0.0, 1.0);
         const vapMix = 0.45 + 0.55 * clampV(p.meanVapor || 0, 0.0, 1.4);
         const wetMix = 0.55 + 0.45 * clampV(p.meanWet || 0, 0.0, 1.0);
 
         boilBp.frequency.setTargetAtTime(boilFreq, now, 0.09);
-        boilGain.gain.setTargetAtTime(0.0001 + subAct * tAct * vapMix * (0.20 + 0.08 * (1.0 - wNorm)), now, 0.07);
-        bubBp.frequency.setTargetAtTime(240 + 120 * (1.0 - wNorm), now, 0.09);
-        bubGain.gain.setTargetAtTime(0.0001 + subAct * Math.sqrt(tAct) * wetMix * 0.22, now, 0.08);
+        boilGain.gain.setTargetAtTime(0.0001 + subAct * (0.18 + 0.82 * tAct) * vapMix * (0.48 + 0.24 * (1.0 - wNorm)), now, 0.07);
+        bubBp.frequency.setTargetAtTime(320 + 180 * (1.0 - wNorm), now, 0.09);
+        bubGain.gain.setTargetAtTime(0.0001 + subAct * Math.sqrt(Math.max(0.05, tAct)) * wetMix * 0.52, now, 0.08);
 
-        if (subAct > 0.1 && tAct > 0.08 && Math.random() < (2.0 + 14.0 * subAct * tAct * wetMix) * rawDt) {
-          playBubblePop(subAct, tAct);
+        if (subAct > 0.1 && tAct > 0.05 && Math.random() < (3.0 + 16.0 * subAct * tAct * wetMix) * rawDt) {
+          playBubblePopRaw(subAct, tAct);
         }
       } else {
         silenceContinuous(0.12);
@@ -1432,70 +1632,75 @@
     }
 
     function playIgnite() {
-      playNoiseBurst(520, 0.9, "bandpass", 0.28, 0.20, 180);
+      runWhenRunning(() => {
+        playNoiseBurstRaw(pinkBuf, 620, 0.7, "bandpass", 0.46, 0.68, 200);
+        playCrackleRaw(0.9);
+      });
     }
 
     function playSplash() {
-      playNoiseBurst(1250, 0.7, "bandpass", 0.42, 0.26, 360);
+      runWhenRunning(() => {
+        playNoiseBurstRaw(whiteBuf, 2400, 0.65, "bandpass", 0.65, 0.68, 680);
+        playNoiseBurstRaw(pinkBuf, 420, 1.0, "lowpass", 0.34, 0.56, 140);
+      });
     }
 
     function playLift() {
-      playNoiseBurst(880, 1.2, "bandpass", 0.45, 0.10, 260);
-    }
-
-    function playTone(freq, dur, vol, type, delaySec) {
-      if (!enabled || !initialized || !ctx || ctx.state !== "running") return;
-      try {
-        const t0 = ctx.currentTime + (delaySec || 0);
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = type || "sine";
-        osc.frequency.setValueAtTime(freq, t0);
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.linearRampToValueAtTime(vol, t0 + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        osc.connect(g).connect(masterGain);
-        osc.start(t0);
-        osc.stop(t0 + dur + 0.04);
-      } catch (_) {}
+      runWhenRunning(() => {
+        playNoiseBurstRaw(whiteBuf, 1200, 1.0, "bandpass", 0.52, 0.30, 360);
+        playToneRaw(1046.5, 0.55, 0.07, "sine", 0.04);
+      });
     }
 
     function playResult(ev) {
-      if (!enabled || !initialized || !ctx || ctx.state !== "running" || !ev) return;
-      if (ev.cracked) {
-        // 刃切れ（金属破断）：「ピキッ…！」
-        playNoiseBurst(4600, 1.2, "highpass", 0.018, 0.34);
-        playTone(3180, 0.42, 0.15, "sine", 0.0);
-        playTone(4790, 0.30, 0.11, "sine", 0.004);
-        playTone(6310, 0.22, 0.08, "triangle", 0.006);
-        try {
-          const now = ctx.currentTime;
-          const thud = ctx.createOscillator();
-          const tg = ctx.createGain();
-          thud.type = "triangle";
-          thud.frequency.setValueAtTime(110, now);
-          thud.frequency.exponentialRampToValueAtTime(48, now + 0.22);
-          tg.gain.setValueAtTime(0.18, now);
-          tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-          thud.connect(tg).connect(masterGain);
-          thud.start(now);
-          thud.stop(now + 0.26);
-        } catch (_) {}
-      } else if (ev.total >= 90) {
-        // 最上作：澄んだ和風の響き
-        playTone(587.33, 1.35, 0.12, "sine", 0.0);
-        playTone(880.0, 1.25, 0.09, "sine", 0.09);
-        playTone(1174.66, 1.45, 0.075, "sine", 0.18);
-      } else if (ev.total >= 65) {
-        // 上々作・上作
-        playTone(587.33, 0.95, 0.10, "sine", 0.0);
-        playTone(880.0, 1.05, 0.075, "sine", 0.11);
-      } else {
-        // 中作・失敗作：控えめな低音
-        playTone(196, 0.48, 0.10, "triangle", 0.0);
-        playTone(142, 0.62, 0.08, "triangle", 0.06);
+      if (!ev) return;
+      runWhenRunning(() => {
+        if (ev.cracked) {
+          // 刃切れ（金属破断）：鋭い「ピキッ…！」
+          playNoiseBurstRaw(whiteBuf, 3800, 1.1, "highpass", 0.03, 0.65);
+          playToneRaw(3180, 0.46, 0.28, "sine", 0.0);
+          playToneRaw(4790, 0.34, 0.22, "sine", 0.004);
+          playToneRaw(6310, 0.25, 0.16, "triangle", 0.006);
+          try {
+            const now = ctx.currentTime;
+            const thud = ctx.createOscillator();
+            const tg = ctx.createGain();
+            thud.type = "triangle";
+            thud.frequency.setValueAtTime(120, now);
+            thud.frequency.exponentialRampToValueAtTime(45, now + 0.24);
+            tg.gain.setValueAtTime(0.38, now);
+            tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+            thud.connect(tg);
+            tg.connect(masterGain);
+            thud.start(now);
+            thud.stop(now + 0.28);
+          } catch (_) {}
+        } else if (ev.total >= 90) {
+          // 最上作：澄んだ和風の響き
+          playToneRaw(587.33, 1.4, 0.24, "sine", 0.0);
+          playToneRaw(880.0, 1.3, 0.19, "sine", 0.09);
+          playToneRaw(1174.66, 1.5, 0.16, "sine", 0.18);
+        } else if (ev.total >= 65) {
+          // 上々作・上作
+          playToneRaw(587.33, 1.0, 0.22, "sine", 0.0);
+          playToneRaw(880.0, 1.1, 0.16, "sine", 0.11);
+        } else {
+          // 中作・失敗作：控えめな低音
+          playToneRaw(196, 0.50, 0.22, "triangle", 0.0);
+          playToneRaw(146.8, 0.65, 0.18, "triangle", 0.06);
+        }
+      });
+    }
+
+    // グローバル Capture フェーズで初回操作／suspended・interrupted 復帰を確実にアンロック
+    function onGlobalGesture() {
+      if (enabled && (!initialized || !ctx || ctx.state !== "running")) {
+        unlock();
       }
     }
+    ["pointerdown", "touchstart", "touchend", "click", "keydown"].forEach((evName) => {
+      window.addEventListener(evName, onGlobalGesture, { capture: true, passive: true });
+    });
 
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) silenceContinuous(0.05);
@@ -1503,8 +1708,9 @@
 
     return {
       isEnabled: () => enabled,
+      getStatus: () => ({ enabled, initialized, state: ctx ? ctx.state : "none" }),
       unlock, setEnabled, toggle, updateContinuous,
-      playIgnite, playSplash, playLift, playResult
+      playIgnite, playSplash, playLift, playToggleOn, playResult
     };
   })();
 

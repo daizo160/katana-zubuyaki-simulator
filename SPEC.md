@@ -155,12 +155,14 @@
 - **実水没セグメント限定の沸騰泡（`MAX_BUBBLES = 2,700`）**
   - 刀身 360 分割の実画面座標を `waterY` と照合し、実際に水面下に入ったセグメント（`botY >= waterY`）からのみ 3 層型付き配列プールでバッチ描画。`SUBMERGING` 中の冷却開始も実水没率（`getSubmergedRatio()`）に連動。
 - **Web Audio プロシージャル音響エンジン（`Sound` モジュール・外部音声ゼロ）**
-  - ヘッダーの `#btnSoundToggle`（🔊 / 🔇）でミュート切替可能（`localStorage` キー `katana_zubuyaki_sound_v1` に保存・初期値 ON）。初回操作（ボタン／キーボード／キャンバス `pointerdown`）で AudioContext を解除し、iOS Safari にも対応。バックグラウンド非表示時（`visibilitychange`）は自動消音。
+  - ヘッダーの `#btnSoundToggle`（🔊 / 🔇）でミュート切替可能（`localStorage` キー `katana_zubuyaki_sound_v1` に保存・初期値 ON・ON 切替時に確認チャイム `playToggleOn` 再生）。
+  - `masterGain` → `DynamicsCompressorNode`（未対応環境は直結フォールバック）で小型スピーカーでも聴き取りやすく歪みゼロの出力を実現。正規化済みのピンク／ホワイト／ブラウンノイズを層別合成。
+  - グローバル capture フェーズ操作リスナー（`pointerdown` / `touchstart` / `touchend` / `click` / `keydown`）＋ `navigator.audioSession.type = "playback"` ＋ サイレント WAV `<audio>` / 1 サンプル無音バッファ起動 ＋ `suspended` / iOS `interrupted` 復帰（`runWhenRunning` 非同期待機）により、初回クリックや iOS 消音スイッチ環境での音落ちを防止。バックグラウンド非表示時（`visibilitychange`）は自動消音。
   - **連続音（`updateContinuous`）**：
-    - `FORGE_HEATING`：火床距離（`distNorm`）連動の低域炉鳴り＆ヒス、ランダムな炭のはぜ音（クラックル）、**`livePeakTemp > 860℃`** で高周波テンションシマー（過熱警告倍音）。
-    - `HEATING`：中程度の炉鳴り。
-    - `SUBMERGING` / `QUENCHING`：水温（`waterTemp`）連動の沸騰帯域周波数（`950〜2650 Hz`）、実水没率（`subRatio`）・刃先温度・ストライド 8 平均の蒸気量（`meanVapor`）・濡れ率（`meanWet`）連動の蒸気音・沸騰音・気泡ポップ音。
-  - **ワンショット音**：点火音（`playIgnite`）、入水飛沫（`playSplash`・`subRatio >= 0.06` で 1 回のみ再生）、水揚げ音（`playLift`）、鑑定結果音（`playResult`：最上作／上々作・上作・中作以下・**刃切れ破断音**）。
+    - `FORGE_HEATING`：火床距離（`distNorm`）連動の主唸り（ピンクノイズ）・胴鳴り（ブラウンノイズ）・上昇気流ヒス（ホワイトノイズ＋3.2Hz LFO）・松炭のはぜ音（クラックル）、**`livePeakTemp > 860℃`** で高周波テンションシマー（過熱警告倍音）。
+    - `HEATING`：中程度の炉鳴り＆クラックル。
+    - `SUBMERGING` / `QUENCHING`：水温（`waterTemp`）連動の沸騰帯域周波数（`950〜2750 Hz`）、実水没率（`subRatio`・`QUENCHING` 中は拡大時も `>= 0.85` 保証）・刃先温度・ストライド 8 平均の蒸気量（`meanVapor`）・濡れ率（`meanWet`）連動の蒸気膜音・ピンクノイズ泡揺らぎ（7.2Hz LFO）・気泡ポップ音。
+  - **ワンショット音（`runWhenRunning` 経由）**：点火音（`playIgnite`）、入水飛沫＆蒸気ジュワー音（`playSplash`・`subRatio >= 0.06` で 1 回のみ再生）、水揚げ音（`playLift`・排水音＋微かな鋼の響き）、ON 確認チャイム（`playToggleOn`）、鑑定結果音（`playResult`：最上作／上々作・上作・中作以下・**刃切れ破断音**）。
 
 ---
 
