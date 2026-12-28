@@ -27,8 +27,30 @@ create table if not exists public.rankings (
     check (carbon between 0.50 and 0.99),
   sori_mm numeric(5,1) not null
     check (sori_mm between -30 and 70),
+  blade_image text,
   created_at timestamptz not null default now()
 );
+
+-- 刀身画像カラム（既存テーブル向け・最大約260KBのdata URLのみ許可）
+alter table public.rankings
+  add column if not exists blade_image text;
+
+alter table public.rankings
+  drop constraint if exists rankings_blade_image_check;
+
+alter table public.rankings
+  add constraint rankings_blade_image_check check (
+    blade_image is null
+    or (
+      char_length(blade_image) <= 260000
+      and blade_image ~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$'
+    )
+  );
+
+-- 一覧取得時に重い画像本体を読まないための軽量フラグ列
+alter table public.rankings
+  add column if not exists has_image boolean
+  generated always as (blade_image is not null) stored;
 
 -- 正規化済み刀工名キー（前後空白除去＋英字小文字統一）
 alter table public.rankings
@@ -77,12 +99,22 @@ create policy "rankings_public_insert"
     and grade in ('最上作', '上々作', '上作', '中作', '失敗作', '刃切れ (失敗)')
     and water_temp between 5 and 65
     and carbon between 0.50 and 0.99
+    and (
+      blade_image is null
+      or (
+        char_length(blade_image) <= 260000
+        and blade_image ~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$'
+      )
+    )
   );
 
 revoke all on table public.rankings from anon, authenticated;
 grant select, insert on table public.rankings to anon, authenticated;
 
--- 自己ベスト更新専用 RPC（新規登録 / 自己ベスト更新 / 既存ベスト維持を安全に原子処理）
+-- 旧 8 引数 RPC が残っている場合はオーバーロード曖昧さを避けるため削除
+drop function if exists public.submit_ranking(text, smallint, text, numeric, numeric, numeric, numeric, numeric);
+
+-- 自己ベスト更新専用 RPC（新規登録 / 自己ベスト更新 / 既存ベスト維持を安全に原子処理・刀身画像対応）
 -- ※ 既存スコアを下げる上書きは一切できないため、他人の高得点改ざんを防止
 create or replace function public.submit_ranking(
   p_player_name text,
@@ -92,7 +124,8 @@ create or replace function public.submit_ranking(
   p_temp_std numeric,
   p_water_temp numeric,
   p_carbon numeric,
-  p_sori_mm numeric
+  p_sori_mm numeric,
+  p_blade_image text default null
 )
 returns jsonb
 language plpgsql
@@ -102,6 +135,7 @@ as $$
 declare
   v_name text := trim(regexp_replace(coalesce(p_player_name, ''), E'[\\r\\n\\t]+', ' ', 'g'));
   v_key text := lower(v_name);
+  v_img text := nullif(trim(coalesce(p_blade_image, '')), '');
   v_existed boolean := false;
   v_row public.rankings%rowtype;
   v_status text := 'kept_best';
@@ -130,16 +164,21 @@ begin
   if p_sori_mm < -30 or p_sori_mm > 70 then
     raise exception 'sori_mm out of range';
   end if;
+  if v_img is not null then
+    if char_length(v_img) > 260000 or v_img !~ '^data:image/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$' then
+      raise exception 'invalid blade_image';
+    end if;
+  end if;
 
   select exists(
     select 1 from public.rankings where player_key = v_key
   ) into v_existed;
 
   insert into public.rankings (
-    player_name, score, grade, mean_temp, temp_std, water_temp, carbon, sori_mm
+    player_name, score, grade, mean_temp, temp_std, water_temp, carbon, sori_mm, blade_image
   )
   values (
-    v_name, p_score, p_grade, p_mean_temp, p_temp_std, p_water_temp, p_carbon, p_sori_mm
+    v_name, p_score, p_grade, p_mean_temp, p_temp_std, p_water_temp, p_carbon, p_sori_mm, v_img
   )
   on conflict (player_key)
   do update set
@@ -151,6 +190,7 @@ begin
     water_temp  = excluded.water_temp,
     carbon      = excluded.carbon,
     sori_mm     = excluded.sori_mm,
+    blade_image = coalesce(excluded.blade_image, public.rankings.blade_image),
     created_at  = now()
   where excluded.score > public.rankings.score
      or (excluded.score = public.rankings.score and excluded.temp_std < public.rankings.temp_std)
@@ -168,10 +208,12 @@ begin
 
   return jsonb_build_object(
     'status', v_status,
-    'row', to_jsonb(v_row)
+    'row', to_jsonb(v_row) - 'blade_image'
   );
 end;
 $$;
 
-revoke all on function public.submit_ranking(text, smallint, text, numeric, numeric, numeric, numeric, numeric) from public;
-grant execute on function public.submit_ranking(text, smallint, text, numeric, numeric, numeric, numeric, numeric) to anon, authenticated;
+revoke all on function public.submit_ranking(text, smallint, text, numeric, numeric, numeric, numeric, numeric, text) from public;
+grant execute on function public.submit_ranking(text, smallint, text, numeric, numeric, numeric, numeric, numeric, text) to anon, authenticated;
+
+notify pgrst, 'reload schema';
