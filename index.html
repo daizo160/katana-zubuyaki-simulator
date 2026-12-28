@@ -2796,66 +2796,66 @@
         }
       }
 
-      // 1. 足（あし）：丁子の谷・くびれから刃先へ柔らかく入る匂い足・小足・長足・連れ足
-      let ax = 10.0 + rng() * 3.4;
+      // 1. 足（あし）：丁子の谷・くびれから刃先へ明瞭かつ柔らかく入る匂い足・小足・長足・連れ足
+      let ax = 10.0 + rng() * 3.2;
       while (ax < YOKOTE_X + 16.0) {
         const isKissakiArea = ax > YOKOTE_X - 6.0;
-        const pitch = isKissakiArea ? (4.2 + rng() * 3.8) : (3.1 + rng() * 3.4);
-        const isLong = !isKissakiArea && rng() < 0.36;
+        const pitch = isKissakiArea ? (4.0 + rng() * 3.6) : (3.0 + rng() * 3.2);
+        const isLong = !isKissakiArea && rng() < 0.42;
         const topH = isKissakiArea
-          ? (0.28 + rng() * 0.20)
-          : (isLong ? (0.44 + rng() * 0.30) : (0.24 + rng() * 0.26));
-        const botH = isLong ? (0.01 + rng() * 0.05) : (0.06 + rng() * 0.14);
-        const wMm = (isLong ? 0.44 : 0.38) + rng() * 0.46;
-        const tilt = (rng() - 0.5) * (isLong ? 2.6 : 1.9);
-        const curve = (rng() - 0.5) * 1.35;
-        const str = (isLong ? 0.56 : 0.44) + rng() * 0.28;
+          ? (0.30 + rng() * 0.20)
+          : (isLong ? (0.48 + rng() * 0.34) : (0.26 + rng() * 0.28));
+        const botH = isLong ? (0.00 + rng() * 0.03) : (0.04 + rng() * 0.11);
+        const wMm = (isLong ? 0.48 : 0.40) + rng() * 0.44;
+        const tilt = (rng() - 0.5) * (isLong ? 2.8 : 2.0);
+        const curve = (rng() - 0.5) * 1.45;
+        const str = (isLong ? 0.78 : 0.66) + rng() * 0.24;
         const item = { x: ax, topH, botH, invSpan: 1.0 / Math.max(0.08, topH - botH), wMm, tilt, curve, str };
-        const xPad = Math.abs(tilt) + Math.abs(curve) * 0.5 + wMm * 3.0 + 0.9;
+        const xPad = Math.abs(tilt) + Math.abs(curve) * 0.5 + wMm * 3.0 + 1.0;
         addToBuckets(ashiBuckets, ax - xPad, ax + xPad, item);
 
-        // 約30%で隣に繊細な連れ足（二重足・小足）を添える
-        if (!isKissakiArea && rng() < 0.30) {
+        // 約32%で隣に繊細な連れ足（二重足・小足）を添える
+        if (!isKissakiArea && rng() < 0.32) {
           const sx = ax + (rng() < 0.5 ? -1 : 1) * (1.25 + rng() * 1.45);
-          const sTop = clamp(topH * (0.58 + rng() * 0.30), 0.20, 0.65);
-          const sBot = 0.04 + rng() * 0.13;
-          const sW = 0.34 + rng() * 0.34;
+          const sTop = clamp(topH * (0.60 + rng() * 0.30), 0.22, 0.68);
+          const sBot = 0.03 + rng() * 0.11;
+          const sW = 0.36 + rng() * 0.32;
           const sTilt = tilt * (0.65 + rng() * 0.45);
           const sCurve = curve * 0.75;
-          const sItem = { x: sx, topH: sTop, botH: sBot, invSpan: 1.0 / Math.max(0.08, sTop - sBot), wMm: sW, tilt: sTilt, curve: sCurve, str: str * (0.60 + rng() * 0.22) };
-          const sPad = Math.abs(sTilt) + Math.abs(sCurve) * 0.5 + sW * 3.0 + 0.9;
+          const sItem = { x: sx, topH: sTop, botH: sBot, invSpan: 1.0 / Math.max(0.08, sTop - sBot), wMm: sW, tilt: sTilt, curve: sCurve, str: str * (0.72 + rng() * 0.20) };
+          const sPad = Math.abs(sTilt) + Math.abs(sCurve) * 0.5 + sW * 3.0 + 1.0;
           addToBuckets(ashiBuckets, sx - sPad, sx + sPad, sItem);
         }
         ax += pitch;
       }
 
-      // 2. 葉（よう）：刃中に浮かぶ木の葉状の働き（明葉・暗葉）＆匂口外の飛び葉
-      let yx = 13.0 + rng() * 4.2;
+      // 2. 葉（よう）：刃中に明瞭に浮かぶ木の葉状の働き（明葉・暗葉）＆匂口外の飛び葉
+      let yx = 12.5 + rng() * 3.8;
       while (yx < YOKOTE_X + 18.0) {
         const isKissakiArea = yx > YOKOTE_X - 4.0;
-        const pitch = isKissakiArea ? (6.2 + rng() * 4.8) : (3.8 + rng() * 4.4);
+        const pitch = isKissakiArea ? (5.8 + rng() * 4.4) : (3.5 + rng() * 4.0);
         const rKind = rng();
-        if (rKind < 0.60) {
+        if (rKind < 0.56) {
           // 刃中の葉（焼刃内部に漂う木の葉・花びら状の匂い溜まり／小島）
-          const lenMm = 1.15 + rng() * 1.95;
-          const widH = 0.030 + rng() * 0.046;
-          const h = 0.11 + rng() * 0.40;
+          const lenMm = 1.45 + rng() * 1.85;
+          const widH = 0.036 + rng() * 0.046;
+          const h = 0.11 + rng() * 0.42;
           const ang = (rng() - 0.5) * 0.72;
           const ca = Math.cos(ang), sa = Math.sin(ang);
-          const bright = rng() < 0.58 ? 1 : -1;
-          const str = 0.54 + rng() * 0.38;
+          const bright = rng() < 0.52 ? 1 : -1;
+          const str = 0.78 + rng() * 0.24;
           const item = { x: yx, h, invLen: 1.0 / lenMm, invWid: 1.0 / widH, ca, sa, kind: 0, bright, str };
-          addToBuckets(yoBuckets, yx - lenMm * 2.2, yx + lenMm * 2.2, item);
+          addToBuckets(yoBuckets, yx - lenMm * 2.3, yx + lenMm * 2.3, item);
         } else if (!isKissakiArea) {
           // 飛び葉（匂口外縁〜谷間に独立して浮かぶ小葉）
-          const lenMm = 0.95 + rng() * 1.65;
-          const widH = 0.024 + rng() * 0.038;
-          const h = 0.26 + rng() * 0.46;
-          const ang = (rng() - 0.5) * 0.85;
+          const lenMm = 1.25 + rng() * 1.55;
+          const widH = 0.030 + rng() * 0.038;
+          const h = 0.24 + rng() * 0.48;
+          const ang = (rng() - 0.5) * 0.82;
           const ca = Math.cos(ang), sa = Math.sin(ang);
-          const str = 0.60 + rng() * 0.36;
+          const str = 0.82 + rng() * 0.20;
           const item = { x: yx, h, invLen: 1.0 / lenMm, invWid: 1.0 / widH, ca, sa, kind: 1, bright: 1, str };
-          addToBuckets(yoBuckets, yx - lenMm * 2.2, yx + lenMm * 2.2, item);
+          addToBuckets(yoBuckets, yx - lenMm * 2.3, yx + lenMm * 2.3, item);
         }
         yx += pitch;
       }
@@ -3138,22 +3138,22 @@
         const uts = opt.utsArr ? clamp(sampleBilinear(opt.utsArr, srcW, srcH, fx, fy), 0, 1.2) : 0;
 
         // サブミリ「足（あし）」＆「葉（よう）」の物理場連動合成（高精細・拡大タイル時）
-        let ashiCut = 0, ashiNioi = 0;
-        let yoBright = 0, yoDark = 0, yoFly = 0;
+        let ashiCut = 0, ashiNioi = 0, ashiDark = 0;
+        let yoBright = 0, yoBrightRim = 0, yoDark = 0, yoFly = 0;
         if (isHiRes && ashiBuckets) {
           const bIdx = xMm < 0 ? 0 : (xMm >= BUCKET_COUNT ? BUCKET_COUNT - 1 : xMm | 0);
           const hiraSpan = Math.max(0.08, 1.0 - sNorm);
           const h = (1.0 - ny) / hiraSpan;
           const hGate = opt.hatarakiHeatGate;
 
-          // 1. 足（あし）：刃文の谷・くびれにアンカーされ、鍛え目に沿って柔らかく揺らぎながら刃先へ降りる匂い足
+          // 1. 足（あし）：刃文の谷・くびれにアンカーされ、鍛え目に沿って柔らかく揺らぎながら刃先へ降りる明瞭な匂い足
           const aList = ashiBuckets[bIdx];
-          if (aList && M > 0.15) {
-            const mGate = clamp((M - 0.15) / 0.35, 0, 1);
+          if (aList && M > 0.14) {
+            const mGate = clamp((M - 0.14) / 0.30, 0, 1);
             // 谷アンカー：上方に地鉄側（低いM）が存在するほど自然な谷からの切れ込み足として強く出る
-            const fyUp = fyBase - srcH * 0.16;
+            const fyUp = fyBase - srcH * 0.17;
             const mAbove = sampleBilinear(martArr, srcW, srcH, fxBase, fyUp < 0 ? 0 : fyUp);
-            const valleyAnchor = clamp((0.92 - mAbove) / 0.58, 0.22, 1.0);
+            const valleyAnchor = clamp((0.95 - mAbove) / 0.52, 0.45, 1.0);
             const wiggle = (smoothNoise(xMm * 0.52, ny * 24.0, opt.seed + 109) - 0.5) * 0.85 + (hadaTex - 0.5) * 0.42;
 
             for (let k = 0; k < aList.length; k++) {
@@ -3161,24 +3161,24 @@
               if (h < a.botH - 0.04 || h > a.topH + 0.05) continue;
               const t = clamp((h - a.botH) * a.invSpan, 0, 1);
               const cx = a.x + a.tilt * (1.0 - t) + a.curve * t * (1.0 - t) + wiggle;
-              // 谷側がやや広く、刃先に向かってふんわり細く溶ける幅テーパー
-              const wEff = a.wMm * (0.58 + 0.72 * t);
+              // 谷側がやや広く、刃先に向かってすっと細く抜ける幅テーパー
+              const wEff = a.wMm * (0.56 + 0.70 * t);
               const dx = (xMm - cx) / wEff;
               const d2 = dx * dx;
               if (d2 >= 4.8) continue;
-              const envBot = clamp((h - a.botH + 0.035) / 0.12, 0, 1);
-              const envTop = clamp((a.topH + 0.045 - h) / 0.12, 0, 1);
-              // 下端へ向かって柔らかくフェードし、硬い針金感を排除
-              const softFade = envBot * envBot * envTop;
-              const core = Math.exp(-d2 * 1.18) * softFade * a.str;
+              const envBot = clamp((h - a.botH + 0.03) / 0.10, 0, 1);
+              const envTop = clamp((a.topH + 0.045 - h) / 0.11, 0, 1);
+              const softFade = Math.sqrt(envBot) * envTop;
+              const core = Math.exp(-d2 * 1.35) * softFade * a.str;
               if (core > ashiCut) ashiCut = core;
-              const halo = Math.exp(-d2 * 0.52) * softFade * a.str;
+              const halo = Math.exp(-d2 * 0.55) * softFade * a.str;
               if (halo > ashiNioi) ashiNioi = halo;
             }
             if (ashiCut > 0) {
-              const effAshi = ashiCut * mGate * hGate * valleyAnchor * (0.76 + 0.42 * hadaTex);
-              // 谷からの柔らかい切れ込み（M減衰）により、両縁がふんわり匂う本物の匂い足を生成
-              M = clamp(M - effAshi * (0.38 - 0.10 * opt.warmSoft), 0, 1);
+              const effAshi = ashiCut * mGate * hGate * valleyAnchor * (0.80 + 0.36 * hadaTex);
+              // 谷からの明瞭な切れ込み（M減衰＋中心暗み）により、両縁の白い匂い縁取りとくっきり対比させる
+              M = clamp(M - effAshi * (0.68 - 0.16 * opt.warmSoft), 0, 1);
+              ashiDark = effAshi;
               ashiNioi *= mGate * hGate * valleyAnchor;
             }
           }
@@ -3187,50 +3187,56 @@
           const yList = yoBuckets[bIdx];
           if (yList) {
             const h2Mm = 22.0; // 平地幅の代表スケール（角度回転の等方化用）
-            const leafEdgeNoise = (hadaTex - 0.5) * 0.34;
+            const leafEdgeNoise = (hadaTex - 0.5) * 0.30;
             for (let k = 0; k < yList.length; k++) {
               const yb = yList[k];
               const dh = h - yb.h;
-              if (Math.abs(dh) > 0.15) continue;
+              if (Math.abs(dh) > 0.16) continue;
               const dxMm = xMm - yb.x;
               const dyMm = dh * h2Mm;
               // 回転座標（木の葉シルエット：両端がやや尖った楕円＋鍛え目のにじみ）
               const u = (dxMm * yb.ca + dyMm * yb.sa) * yb.invLen;
-              if (u < -1.75 || u > 1.75) continue;
+              if (u < -1.85 || u > 1.85) continue;
               const vRaw = (-dxMm * yb.sa + dyMm * yb.ca) / h2Mm;
-              const taper = Math.max(0.45, 1.0 - 0.24 * Math.min(1.5, u * u));
+              const taper = Math.max(0.42, 1.0 - 0.26 * Math.min(1.5, u * u));
               const v = (vRaw * yb.invWid) / taper;
               const d2 = u * u + v * v + leafEdgeNoise;
-              if (d2 >= 2.8) continue;
-              const gLeaf = Math.exp(-(d2 < 0 ? 0 : d2) * 1.75) * yb.str;
+              if (d2 >= 3.2) continue;
+              const d2c = d2 < 0 ? 0 : d2;
+              const gLeaf = Math.exp(-d2c * 1.65) * yb.str;
               if (yb.kind === 0) {
                 // 刃中の葉
-                if (M > 0.36) {
-                  const inGate = clamp((M - 0.36) / 0.28, 0, 1) * hGate;
+                if (M > 0.32) {
+                  const inGate = clamp((M - 0.32) / 0.26, 0, 1) * hGate;
                   if (yb.bright > 0) {
                     const vB = gLeaf * inGate;
                     if (vB > yoBright) yoBright = vB;
+                    // 明葉の外周にわずかな暗みリングを添えて刃中でくっきり浮かせる
+                    if (d2c > 0.55 && d2c < 2.6) {
+                      const rim = Math.exp(-Math.pow(d2c - 1.30, 2) * 2.8) * yb.str * inGate;
+                      if (rim > yoBrightRim) yoBrightRim = rim;
+                    }
                   } else {
                     const vD = gLeaf * inGate;
                     if (vD > yoDark) yoDark = vD;
                   }
                 }
-              } else if (M < 0.38 && hGate > 0.22) {
+              } else if (M < 0.40 && hGate > 0.20) {
                 // 飛び葉：匂口外縁（直下〜近傍に焼刃が存在する位置のみ独立開花）
-                const fyNear = fyBase + srcH * 0.11;
+                const fyNear = fyBase + srcH * 0.13;
                 const mBelow = sampleBilinear(martArr, srcW, srcH, fxBase, fyNear > maxFy ? maxFy : fyNear);
-                if (mBelow > 0.24) {
-                  const fGate = clamp((mBelow - 0.24) / 0.36, 0, 1) * clamp((0.38 - M) / 0.24, 0, 1) * hGate;
+                if (mBelow > 0.20) {
+                  const fGate = clamp((mBelow - 0.20) / 0.34, 0, 1) * clamp((0.40 - M) / 0.24, 0, 1) * hGate;
                   const vF = gLeaf * fGate;
                   if (vF > yoFly) yoFly = vF;
                 }
               }
             }
             if (yoDark > 0.01) {
-              M = clamp(M - yoDark * 0.32, 0, 1);
+              M = clamp(M - yoDark * 0.62, 0, 1);
             }
             if (yoFly > 0.01) {
-              M = clamp(M + yoFly * 0.72, 0, 1);
+              M = clamp(M + yoFly * 0.88, 0, 1);
             }
           }
         }
@@ -3280,7 +3286,8 @@
 
         const depthFactor = clamp(D * 1.15, 0, 1);
         const skinHadaShow = (1.0 - 0.52 * depthFactor) * (hadaTex - 0.5) * (isHiRes ? 20.0 : 18.0);
-        const yakibaLum = (isKissaki ? 148 : 120) - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain + polishStreak * 0.65;
+        const hatarakiShade = (ashiDark * 26.0 + yoDark * 24.0 + yoBrightRim * 22.0) * (1.0 - 0.35 * opt.warmSoft);
+        const yakibaLum = (isKissaki ? 148 : 120) - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain - hatarakiShade + polishStreak * 0.65;
 
         const microM = clamp(M + (hadaTex - 0.5) * 0.15 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.045 * (4.0 * M * (1.0 - M)), 0, 1);
         const coreBand = 4.0 * microM * (1.0 - microM);
@@ -3299,8 +3306,9 @@
         const nieZone = Math.max(
           coreBand > 0.14 ? coreBand : 0,
           innerPetal > 0.28 ? innerPetal * 0.65 : 0,
-          yoBright > 0.18 ? yoBright * 0.92 : 0,
-          ashiNioi > 0.22 ? ashiNioi * 0.55 : 0
+          yoBright > 0.15 ? yoBright * 1.05 : 0,
+          yoFly > 0.18 ? yoFly * 0.95 : 0,
+          ashiNioi > 0.20 ? ashiNioi * 0.65 : 0
         );
         if (nieZone > 0.14) {
           const effNieThresh = coarseAmt > 0.01 ? Math.max(0.72, nieThresh - 0.10 * coarseAmt) : nieThresh;
@@ -3326,9 +3334,9 @@
           sunagashi += (hadaRing - 0.78) * (hadaTex - 0.68) * 190.0 * coreShape * (1.0 - 0.72 * opt.warmSoft);
         }
 
-        // 足・葉の匂い霞と明るい葉の冴え
-        const ashiLum = ashiNioi * (9.5 - 2.5 * opt.coldSharp + 4.5 * opt.warmSoft) * (0.76 + 0.40 * hadaTex);
-        const yoLum = yoBright * (32.0 - 11.0 * opt.warmSoft) * (0.80 + 0.35 * hadaTex) + yoFly * (20.0 - 6.0 * opt.warmSoft);
+        // 足・葉の匂い霞と明るい葉・飛び葉の冴え
+        const ashiLum = ashiNioi * (12.0 - 2.0 * opt.coldSharp + 5.0 * opt.warmSoft) * (0.76 + 0.40 * hadaTex);
+        const yoLum = yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (34.0 - 10.0 * opt.warmSoft);
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
         const utsLum = utsVeil * 36.0 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
