@@ -1070,13 +1070,15 @@
       shinogiNormYArr[ix] = sNorm;
       const isKissaki = xMm > YOKOTE_X;
       if (isKissaki && ix < kissakiIxStart) kissakiIxStart = ix;
-      const u = isKissaki ? clamp((xMm - YOKOTE_X) / (BLADE_LEN - YOKOTE_X), 0, 1) : 0;
-      kissakiUArr[ix] = u;
+      const uRaw = (xMm - YOKOTE_X) / (BLADE_LEN - YOKOTE_X);
+      const u = isKissaki ? clamp(uRaw, 0, 1) : 0;
+      kissakiUArr[ix] = uRaw;
       if (isKissaki) {
-        const tipTurn = u > 0.74 ? clamp((u - 0.74) / 0.22, 0, 1) : 0.0;
+        // ずぶ焼き（裸焼き）は切先が最薄・3面冷却のため、帽子が深く大丸〜掃き掛け気味に返る
+        const tipTurn = u > 0.56 ? clamp((u - 0.56) / 0.36, 0, 1) : 0.0;
         kTipTurnCol[ix] = tipTurn;
-        kBoshiEdgeCol[ix] = 0.64 - 0.44 * tipTurn * tipTurn;
-        kIslandFadeCol[ix] = u < 0.78 ? clamp((0.78 - u) / 0.20, 0, 1) : 0.0;
+        kBoshiEdgeCol[ix] = 0.48 - 0.38 * tipTurn * tipTurn;
+        kIslandFadeCol[ix] = u < 0.64 ? clamp((0.64 - u) / 0.24, 0, 1) : 0.0;
       }
       const taper = 1.0 - 0.14 * (xMm / BLADE_LEN);
       const kissakiThin = isKissaki ? (1.0 - 0.62 * Math.pow(u, 1.35)) : 1.0;
@@ -1690,13 +1692,18 @@
     function syncKissakiKaeriCols(kaeriReach) {
       if (kaeriReach === cachedKaeriReach) return;
       cachedKaeriReach = kaeriReach;
+      kKaeriWCol.fill(0.0);
+      kKaeriGainCol.fill(0.0);
       const uKaeriEnd = 1.0 - kaeriReach;
-      const invKaeriReach = 1.0 / Math.max(0.08, kaeriReach);
-      for (let ix = kissakiIxStart; ix < NX; ix++) {
+      const invKaeriReach = 1.0 / Math.max(0.12, kaeriReach);
+      for (let ix = 0; ix < NX; ix++) {
         const u = kissakiUArr[ix];
-        const kProg = u >= uKaeriEnd ? clamp((u - uKaeriEnd) * invKaeriReach, 0, 1) : 0.0;
-        kKaeriWCol[ix] = kProg > 0 ? (0.032 + 0.19 * Math.pow(kProg, 0.62)) : 0.0;
-        kKaeriGainCol[ix] = kProg > 0 ? (0.42 + 0.58 * Math.sqrt(kProg)) : 0.0;
+        if (u < uKaeriEnd) continue;
+        const kProg = clamp((u - uKaeriEnd) * invKaeriReach, 0, 1);
+        // 切先内は深く厚く返り、横手（u < 0）を越えた物打ち棟側へはすっと細く溶け込む
+        const bodyTaper = u < 0 ? clamp(1.0 + u * 0.55, 0.35, 1.0) : 1.0;
+        kKaeriWCol[ix] = kProg > 0 ? ((0.062 + 0.25 * Math.pow(kProg, 0.56)) * bodyTaper) : 0.0;
+        kKaeriGainCol[ix] = kProg > 0 ? ((0.52 + 0.48 * Math.sqrt(kProg)) * (u < 0 ? 0.88 : 1.0)) : 0.0;
       }
     }
 
@@ -1704,7 +1711,7 @@
     function evalHeatWindow(hT, subFactor, cDiff, ac1, acSpan, acSpanCore, cctBase, out) {
       const austFrac = clamp((hT - ac1) / acSpan, 0.0, 1.0);
       const austCore = clamp((hT - ac1) / acSpanCore, 0.0, 1.0);
-      const overheat = clamp((hT - 825.0) / 75.0, 0.0, 1.0);
+      const overheat = clamp((hT - 825.0) / 75.0, 0, 1.0);
       const heatNorm = clamp((hT - 810.0) / 90.0, -1.2, 1.1);
       // 実刀のシビアな重花丁子適温窓（795〜835℃）：低温側では乱流が衰えて直刃へ収束、過熱側では谷が潰れて皆焼気味へ
       const lowChill = clamp((800.0 - hT) / 45.0, 0.0, 1.0);
@@ -1762,7 +1769,8 @@
       const cctSlope = u.cctSlope, muneCornerGain = u.muneCornerGain;
       const tobiMult = u.tobiMult, valMult = u.valMult, pktMult = u.pktMult;
 
-      let effKaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0) - 0.22 * lowChill, 0.12, 0.92);
+      // ずぶ焼き（裸焼き）は切先が最薄・3面冷却のため、標準810℃/28℃で横手付近〜横手越えの深い大返り（1.25前後）となる
+      let effKaeriReach = clamp(1.25 + 0.55 * heatNorm + 0.34 * (subFactor - 1.0) - 0.52 * lowChill, 0.28, 1.95);
       if (useLocalHeat) {
         // 火床ゲーム：各列 ix の実到達加熱温度 initHeatCol[ix] からシビア温度ウィンドウ係数を列別に展開
         let kSum = 0, kCnt = 0;
@@ -1790,7 +1798,7 @@
         const kMean = kCnt > 0 ? kSum / kCnt : heatTemp;
         const kNorm = clamp((kMean - 810.0) / 90.0, -1.2, 1.1);
         const kLow = clamp((800.0 - kMean) / 45.0, 0.0, 1.0);
-        effKaeriReach = clamp(0.52 + 0.34 * kNorm + 0.18 * (subFactor - 1.0) - 0.22 * kLow, 0.12, 0.92);
+        effKaeriReach = clamp(1.25 + 0.55 * kNorm + 0.34 * (subFactor - 1.0) - 0.52 * kLow, 0.28, 1.95);
       }
       syncKissakiKaeriCols(effKaeriReach);
       const MsSkin = getMsTemp(carbon);
@@ -1823,16 +1831,18 @@
       const shBreak = p.useLocalHeat ? colShinogiBreak[ix] : p.shinogiBreak;
       if (isKissaki) {
         const u = kissakiUArr[ix];
-        const kBoost = clamp(kissakiOpen * 1.65, 0, 1);
-        const kissakiBridge = isMune ? kBoost : Math.max(kBoost, clamp((u - 0.45) / 0.25, 0, 1));
+        const kBoost = clamp(kissakiOpen * 1.75, 0, 1);
+        const kissakiBridge = isMune ? kBoost : Math.max(kBoost, clamp((u - 0.35) / 0.25, 0, 1));
         effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - 0.96 * kissakiBridge);
-        if (isMune) muneKeep = clamp((kissakiOpen - 0.14) / 0.24, 0, 1);
+        if (isMune) muneKeep = clamp((kissakiOpen - 0.10) / 0.22, 0, 1);
       } else {
         const spireBridge = (clusterField[idx] > 0.22 && shBreak > 0.08)
           ? clamp((clusterField[idx] - 0.22) * 2.4, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0)
           : 0.0;
-        effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - spireBridge);
-        if (isMuneInteriorArr[idx]) muneKeep = clamp((spireBridge - 0.12) / 0.30, 0, 1);
+        const kaeriBridge = kissakiOpen > 0 ? clamp(kissakiOpen * 1.65, 0, 1) : 0.0;
+        const effBridge = spireBridge > kaeriBridge ? spireBridge : kaeriBridge;
+        effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - effBridge);
+        if (isMuneInteriorArr[idx]) muneKeep = clamp((effBridge - 0.12) / 0.28, 0, 1);
       }
       // 肉厚依存の炉加熱到達温度（火床ゲーム時は実加熱スナップショット initHeatArr[idx]）から局所オーステナイト化率を算出
       const localHeat = p.useLocalHeat ? initHeatArr[idx] : (p.heatTemp - 18.0 * thickGradArr[idx]);
@@ -1947,20 +1957,20 @@
             const tipTurn = kTipTurnCol[ix];
             const kaeriW = kKaeriWCol[ix];
             const kaeriMask = (kaeriW > 0 && ny < kaeriW)
-              ? clamp((1.0 - ny / kaeriW) * 1.9, 0, 1) * kKaeriGainCol[ix]
+              ? clamp((1.0 - ny / kaeriW) * 2.0, 0, 1) * kKaeriGainCol[ix]
               : 0.0;
-            const kaeriDrive = kaeriMask * 2.15;
+            const kaeriDrive = kaeriMask * 2.45;
             kissakiOpen = kaeriMask > tipTurn ? kaeriMask : tipTurn;
             const boshiEdge = kBoshiEdgeCol[ix];
-            const boshiDrive = ny > boshiEdge ? clamp((ny - boshiEdge) / 0.22, 0, 1) * 1.55 : 0.0;
+            const boshiDrive = ny > boshiEdge ? clamp((ny - boshiEdge) / 0.20, 0, 1) * 1.95 : 0.0;
             const islandFade = kIslandFadeCol[ix];
-            const centerIsland = (islandFade > 0 && ny > kaeriW + 0.045 && ny < boshiEdge - 0.035) ? islandFade * 1.95 : 0.0;
-            if (isMune && kissakiOpen < 0.12) {
-              cField = 0.0; vBlock = 1.85;
+            const centerIsland = (islandFade > 0 && ny > kaeriW + 0.055 && ny < boshiEdge - 0.04) ? islandFade * 1.15 : 0.0;
+            if (isMune && kissakiOpen < 0.08) {
+              cField = 0.0; vBlock = 1.65;
             } else {
               const rawCK = locHasTurb ? (calmBaseArr[idx] * locInvTurb + clusterField[idx] * locTurb) : clusterField[idx];
-              const bodyCarry = isMune ? 0.0 : rawCK * locHScale * (1.0 - 0.60 * tipTurn) * (centerIsland > 0 ? 0.20 : 1.0);
-              cField = Math.max(bodyCarry, boshiDrive, kaeriDrive, tipTurn * 1.55);
+              const bodyCarry = isMune ? 0.0 : rawCK * locHScale * (1.0 - 0.45 * tipTurn) * (centerIsland > 0 ? 0.35 : 1.0);
+              cField = Math.max(bodyCarry, boshiDrive, kaeriDrive, tipTurn * 1.85);
               vBlock = valleyField[idx] * locKValTurb * (1.0 - tipTurn) + pocketField[idx] * locEffPkt * (1.0 - tipTurn) + centerIsland;
             }
             muneSuppress = isMune ? muneBlanket * 2.4 * (1.0 - kissakiOpen) : 0.0;
@@ -1986,7 +1996,16 @@
               if (mcDrive > cField) cField = mcDrive;
               vBlock *= (1.0 - 0.88 * mcOpen);
             }
-            const openEff = spireAllow > mcOpen ? spireAllow : mcOpen;
+            // 横手を越えて物打ちの棟側へ連続する深い大返り（ずぶ焼き特有）
+            const bodyKaeriW = kKaeriWCol[ix];
+            if (bodyKaeriW > 0 && ny < bodyKaeriW) {
+              const kaeriMask = clamp((1.0 - ny / bodyKaeriW) * 1.9, 0, 1) * kKaeriGainCol[ix];
+              kissakiOpen = kaeriMask;
+              const kaeriDrive = kaeriMask * 2.35;
+              if (kaeriDrive > cField) cField = kaeriDrive;
+              vBlock *= (1.0 - 0.86 * kaeriMask);
+            }
+            const openEff = Math.max(spireAllow, mcOpen, kissakiOpen);
             muneSuppress = isMune ? muneBlanket * (2.4 - 2.22 * openEff) : 0.0;
           }
 
@@ -2022,10 +2041,11 @@
           if (isMune) {
             let localOpen;
             if (isKissaki) {
-              localOpen = clamp(kissakiOpen * 1.75, 0, 1);
+              localOpen = clamp(kissakiOpen * 1.85, 0, 1);
             } else {
               const spireOpen = clamp((clusterField[idx] - 0.24) * 2.4, 0, 1) * locShBreakCap;
-              localOpen = spireOpen > mcOpen ? spireOpen : mcOpen;
+              const kaeriOpen = kissakiOpen > 0 ? clamp(kissakiOpen * 1.70, 0, 1) : 0.0;
+              localOpen = Math.max(spireOpen, mcOpen, kaeriOpen);
             }
             hEff *= (muneCoolFactor + (1.0 - muneCoolFactor) * localOpen);
             // 庵棟の角部2面同時抜熱（棟斜面＋鎬地側のコーナーS/V比増大）
@@ -2732,6 +2752,135 @@
       return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
     }
 
+    function smoothNoise(x, y, s) {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const xf = x - xi, yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf);
+      const v = yf * yf * (3 - 2 * yf);
+      const a = fastHash(xi, yi, s);
+      const b = fastHash(xi + 1, yi, s);
+      const c = fastHash(xi, yi + 1, s);
+      const d = fastHash(xi + 1, yi + 1, s);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+
+    // 結晶粒子（小沸・沸）をブロック化ゼロの丸い光点として評価（拡大鑑賞でも銀砂のような粒立ち）
+    function evalCrystalGrain(xMm, yMm, scale, seed, thresh) {
+      const gx = xMm * scale, gy = yMm * scale;
+      const ix = Math.floor(gx), iy = Math.floor(gy);
+      const h = fastHash(ix, iy, seed);
+      if (h <= thresh) return 0;
+      const jx = 0.22 + 0.56 * fastHash(ix, iy, seed + 131);
+      const jy = 0.22 + 0.56 * fastHash(ix, iy, seed + 257);
+      const dx = (gx - ix) - jx;
+      const dy = (gy - iy) - jy;
+      const r2 = dx * dx + dy * dy;
+      if (r2 >= 0.23) return 0;
+      const radial = 1.0 - r2 * (1.0 / 0.23);
+      return ((h - thresh) / (1.0 - thresh)) * radial * radial;
+    }
+
+    // シード決定論的 PRNG（足・葉のサブミリ配置生成用）
+    function makeRng(a) {
+      return function() {
+        let t = (a += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // サブミリ「足（あし）」＆「葉（よう）」空間バケットキャッシュ（1mm刻み・O(1)参照）
+    const BUCKET_COUNT = 704;
+    let hatarakiSeed = -1;
+    let ashiBuckets = null;
+    let yoBuckets = null;
+
+    function ensureHatarakiCache(seed) {
+      if (seed === hatarakiSeed && ashiBuckets && yoBuckets) return;
+      hatarakiSeed = seed;
+      ashiBuckets = new Array(BUCKET_COUNT);
+      yoBuckets = new Array(BUCKET_COUNT);
+      for (let i = 0; i < BUCKET_COUNT; i++) {
+        ashiBuckets[i] = null;
+        yoBuckets[i] = null;
+      }
+      const rng = makeRng((seed ^ 0x517cc1b7) >>> 0);
+
+      function addToBuckets(buckets, xMin, xMax, item) {
+        const b0 = Math.max(0, Math.floor(xMin));
+        const b1 = Math.min(BUCKET_COUNT - 1, Math.ceil(xMax));
+        for (let b = b0; b <= b1; b++) {
+          if (!buckets[b]) buckets[b] = [item];
+          else buckets[b].push(item);
+        }
+      }
+
+      // 1. 足（あし）：丁子の谷・くびれから刃先へ明瞭かつ柔らかく入る匂い足・小足・長足・連れ足
+      let ax = 10.0 + rng() * 3.2;
+      while (ax < YOKOTE_X + 16.0) {
+        const isKissakiArea = ax > YOKOTE_X - 6.0;
+        const pitch = isKissakiArea ? (4.0 + rng() * 3.6) : (3.0 + rng() * 3.2);
+        const isLong = !isKissakiArea && rng() < 0.42;
+        const topH = isKissakiArea
+          ? (0.30 + rng() * 0.20)
+          : (isLong ? (0.48 + rng() * 0.34) : (0.26 + rng() * 0.28));
+        const botH = isLong ? (0.00 + rng() * 0.03) : (0.04 + rng() * 0.11);
+        const wMm = (isLong ? 0.48 : 0.40) + rng() * 0.44;
+        const tilt = (rng() - 0.5) * (isLong ? 2.8 : 2.0);
+        const curve = (rng() - 0.5) * 1.45;
+        const str = (isLong ? 0.78 : 0.66) + rng() * 0.24;
+        const item = { x: ax, topH, botH, invSpan: 1.0 / Math.max(0.08, topH - botH), wMm, tilt, curve, str };
+        const xPad = Math.abs(tilt) + Math.abs(curve) * 0.5 + wMm * 3.0 + 1.0;
+        addToBuckets(ashiBuckets, ax - xPad, ax + xPad, item);
+
+        // 約32%で隣に繊細な連れ足（二重足・小足）を添える
+        if (!isKissakiArea && rng() < 0.32) {
+          const sx = ax + (rng() < 0.5 ? -1 : 1) * (1.25 + rng() * 1.45);
+          const sTop = clamp(topH * (0.60 + rng() * 0.30), 0.22, 0.68);
+          const sBot = 0.03 + rng() * 0.11;
+          const sW = 0.36 + rng() * 0.32;
+          const sTilt = tilt * (0.65 + rng() * 0.45);
+          const sCurve = curve * 0.75;
+          const sItem = { x: sx, topH: sTop, botH: sBot, invSpan: 1.0 / Math.max(0.08, sTop - sBot), wMm: sW, tilt: sTilt, curve: sCurve, str: str * (0.72 + rng() * 0.20) };
+          const sPad = Math.abs(sTilt) + Math.abs(sCurve) * 0.5 + sW * 3.0 + 1.0;
+          addToBuckets(ashiBuckets, sx - sPad, sx + sPad, sItem);
+        }
+        ax += pitch;
+      }
+
+      // 2. 葉（よう）：刃中に明瞭に浮かぶ木の葉状の働き（明葉・暗葉）＆匂口外の飛び葉
+      let yx = 12.5 + rng() * 3.8;
+      while (yx < YOKOTE_X + 18.0) {
+        const isKissakiArea = yx > YOKOTE_X - 4.0;
+        const pitch = isKissakiArea ? (5.8 + rng() * 4.4) : (3.5 + rng() * 4.0);
+        const rKind = rng();
+        if (rKind < 0.56) {
+          // 刃中の葉（焼刃内部に漂う木の葉・花びら状の匂い溜まり／小島）
+          const lenMm = 1.45 + rng() * 1.85;
+          const widH = 0.036 + rng() * 0.046;
+          const h = 0.11 + rng() * 0.42;
+          const ang = (rng() - 0.5) * 0.72;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const bright = rng() < 0.52 ? 1 : -1;
+          const str = 0.78 + rng() * 0.24;
+          const item = { x: yx, h, invLen: 1.0 / lenMm, invWid: 1.0 / widH, ca, sa, kind: 0, bright, str };
+          addToBuckets(yoBuckets, yx - lenMm * 2.3, yx + lenMm * 2.3, item);
+        } else if (!isKissakiArea) {
+          // 飛び葉（匂口外縁〜谷間に独立して浮かぶ小葉）
+          const lenMm = 1.25 + rng() * 1.55;
+          const widH = 0.030 + rng() * 0.038;
+          const h = 0.24 + rng() * 0.48;
+          const ang = (rng() - 0.5) * 0.82;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const str = 0.82 + rng() * 0.20;
+          const item = { x: yx, h, invLen: 1.0 / lenMm, invWid: 1.0 / widH, ca, sa, kind: 1, bright: 1, str };
+          addToBuckets(yoBuckets, yx - lenMm * 2.3, yx + lenMm * 2.3, item);
+        }
+        yx += pitch;
+      }
+    }
+
     function sampleBilinear(arr, srcW, srcH, fx, fy) {
       const x0 = fx < 0 ? 0 : (fx >= srcW - 1 ? srcW - 1 : fx | 0);
       const y0 = fy < 0 ? 0 : (fy >= srcH - 1 ? srcH - 1 : fy | 0);
@@ -2770,6 +2919,33 @@
       return catmullRom(c0, c1, c2, c3, ty);
     }
 
+    // 多層リアル小板目・杢目（もくめ）鍛え目評価（拡大鑑賞でも単調な縞にならない）
+    function evalMultiHada(xMm, ny, hadaLow, sinX, seed, fNoise, highDetail) {
+      if (!highDetail) {
+        const hadaRing = Math.sin(ny * 185.0 + hadaLow * 15.5 + sinX);
+        const hadaFiber = Math.sin(xMm * 0.96 + ny * 78.0 + hadaRing * 1.35 + hadaLow * 5.2);
+        return {
+          ring: hadaRing,
+          tex: clamp(0.5 + 0.18 * hadaRing + 0.14 * hadaFiber + 0.15 * (hadaLow - 0.5) + 0.12 * (fNoise - 0.5), 0, 1)
+        };
+      }
+      // ドメインワープによる小板目＋杢目（長手方向に流れる繊細な折り返し鋼の層）
+      const warp1 = smoothNoise(xMm * 0.24, ny * 18.0, seed + 401);
+      const warp2 = smoothNoise(xMm * 0.72 + warp1 * 1.8, ny * 44.0 + warp1 * 2.2, seed + 613);
+      const phase1 = ny * 175.0 + hadaLow * 14.0 + warp1 * 9.5 + sinX * 0.75;
+      const ring1 = Math.sin(phase1);
+      const ring2 = Math.sin(ny * 360.0 + xMm * 0.65 + warp2 * 11.0 + ring1 * 1.45);
+      // 杢目（小さな渦）と細密板目の合成
+      const mokume = Math.sin(xMm * 1.55 + ny * 96.0 + warp2 * 7.8 + ring1 * 1.6);
+      const microGrain = smoothNoise(xMm * 4.2, ny * 180.0 + ring1 * 0.8, seed + 827) - 0.5;
+      const hadaRing = 0.62 * ring1 + 0.38 * ring2;
+      const tex = clamp(
+        0.5 + 0.15 * ring1 + 0.10 * ring2 + 0.11 * mokume + 0.14 * (hadaLow - 0.5) + 0.14 * microGrain + 0.08 * (fNoise - 0.5),
+        0, 1
+      );
+      return { ring: hadaRing, tex };
+    }
+
     function ensureHadaCache(seed, src) {
       if (seed === cachedSeed && src.NX === cachedSrcNx) return;
       cachedSeed = seed;
@@ -2779,6 +2955,7 @@
       const invH = 1.0 / (H - 1);
       const seedOff = seed * 0.13;
       const maxFx = srcW - 1, maxFy = srcH - 1;
+      const isHiCanvas = W >= 2048;
 
       for (let px = 0; px < W; px++) {
         colSinX[px] = Math.sin(colXMm[px] * 0.21 + seedOff) * 3.8;
@@ -2788,26 +2965,22 @@
         const ny = py * invH;
         const fyBase = ny * maxFy;
         const rowOff = py * W;
-        const ny185 = ny * 185.0;
-        const ny78 = ny * 78.0;
         for (let px = 0; px < W; px++) {
           const xMm = colXMm[px];
           const fxBase = colNx[px] * maxFx;
           const hadaLow = sampleBilinear(hadaField, srcW, srcH, fxBase, fyBase);
           const fNoise = fastHash(px, py, seed + 211);
-          const hadaRing = Math.sin(ny185 + hadaLow * 15.5 + colSinX[px]);
-          const hadaFiber = Math.sin(xMm * 0.96 + ny78 + hadaRing * 1.35 + hadaLow * 5.2);
-          const hadaTex = clamp(0.5 + 0.18 * hadaRing + 0.14 * hadaFiber + 0.15 * (hadaLow - 0.5) + 0.12 * (fNoise - 0.5), 0, 1);
+          const hd = evalMultiHada(xMm, ny, hadaLow, colSinX[px], seed, fNoise, isHiCanvas);
           const i = rowOff + px;
-          hadaTexCache[i] = (hadaTex * 255) | 0;
-          hadaRingCache[i] = (hadaRing * 127) | 0;
+          hadaTexCache[i] = (hd.tex * 255) | 0;
+          hadaRingCache[i] = (hd.ring * 127) | 0;
           fineNoiseCache[i] = (fNoise * 255) | 0;
         }
       }
     }
 
     // 全体描画（renderRows）と拡大タイル（renderTile）の光学定数を一元生成（ループ外巻き上げ）
-    function buildOpticsParams(src, isHiRes, visMode, seed, heatTemp, waterTemp, baseNieGain, shinogiTol, warpXScale, warpYRing, warpYNoise) {
+    function buildOpticsParams(src, isHiRes, visMode, seed, heatTemp, waterTemp, baseNieGain, shinogiTol, warpXScale, warpYRing, warpYNoise, isTile) {
       const srcW = src.NX, srcH = src.NY;
       const overheat = clamp((heatTemp - 825.0) / 75.0, 0, 1);
       const wTemp = (waterTemp === undefined || waterTemp === null) ? 28.0 : waterTemp;
@@ -2817,6 +2990,8 @@
       const warmFade = (1.0 - warmSoft) * (1.0 - warmSoft);
       const nieThresh = clamp(0.892 - 0.055 * overheat - 0.016 * coldSharp + 0.045 * warmSoft, 0.78, 0.97);
       const blurW = 0.65 * warmSoft;
+      // 低温直刃（<=770℃）では働き（足・葉）を自然に抑え、重花丁子域（790℃〜）で豊かに開花
+      const hatarakiHeatGate = clamp((heatTemp - 758.0) / 36.0, 0.12, 1.0);
       return {
         srcW, srcH, maxFx: srcW - 1, maxFy: srcH - 1,
         martArr: src.mart, depthArr: src.martDepth, troArr: src.troostite, utsArr: src.utsuri,
@@ -2824,7 +2999,8 @@
         pulseArr: src.frontPulse, trapArr: src.vaporTrap,
         peakHeatArr: src.peakHeatArr || null,
         hasCoarsePeak: !!(src.hasCoarsePeak && src.peakHeatArr),
-        isHiRes, visMode, seed,
+        isHiRes, isTile: !!isTile, visMode, seed,
+        hatarakiHeatGate,
         nieThresh, nieInv: 1.0 / (1.0 - nieThresh),
         nieGain: baseNieGain * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp) * (0.12 + 0.88 * warmFade),
         boost: 1.26, utsBoost: 1.55,
@@ -2846,14 +3022,14 @@
         yakibaShWarmDrop: 14.0 * warmSoft,
         depthGain: 22.0 - 8.0 * warmSoft,
         pocketGain: 34 * (1.0 - 0.35 * warmSoft),
-        sunagashiGain: 48 * (1.0 - 0.78 * warmSoft),
+        sunagashiGain: 56 * (1.0 - 0.74 * warmSoft),
         cloudGain: 24.0 * (1.0 - 0.80 * warmSoft),
         petalGain: 24.0 * (1.0 - 0.80 * warmSoft),
         shinogiTol, warpXScale, warpYRing, warpYNoise
       };
     }
 
-    // 共通ピクセルシェーディング（8層表層 mart + 8層硬化深さ martDepth + CCT暗帯/映り ＋ 水温連動匂口・棟焼き）
+    // 共通ピクセルシェーディング（8層表層 mart + 8層硬化深さ martDepth + CCT暗帯/映り ＋ サブミリ足・葉・小沸・金筋・棟焼き）
     function shadePixel(
       data, o, px, py, ny, sNorm, isKissaki, isYokote, xMm,
       fxBase, fyBase, hadaTex, hadaRing, fNoise, opt
@@ -2902,9 +3078,16 @@
         return;
       }
 
-      // 通常モード（匂口・沸強調）：鍛え目の流れに沿ったサブミリ変調（ほつれ・微細な結晶境界）
-      let fx = fxBase + (hadaTex - 0.5) * opt.warpXScale;
-      let fy = fyBase + hadaRing * opt.warpYRing + (fNoise - 0.5) * opt.warpYNoise;
+      // 通常モード（匂口・沸強調）：サブミリ有機輪郭ワープ（560×80グリッドの縦柱・ブロック感を払拭）
+      let orgWX = 0, orgWY = 0;
+      if (isHiRes && ny >= sNorm) {
+        const nOrg1 = smoothNoise(xMm * 0.44, ny * 20.0, opt.seed + 307) - 0.5;
+        const nOrg2 = smoothNoise(xMm * 1.12 + 7.1, ny * 46.0 + 3.7, opt.seed + 547) - 0.5;
+        orgWX = (nOrg1 * 1.12 + nOrg2 * 0.40);
+        orgWY = (nOrg1 * 0.78 - nOrg2 * 0.44);
+      }
+      let fx = fxBase + (hadaTex - 0.5) * opt.warpXScale + orgWX;
+      let fy = fyBase + hadaRing * opt.warpYRing + (fNoise - 0.5) * opt.warpYNoise + orgWY;
       if (fx < 0) fx = 0; else if (fx > maxFx) fx = maxFx;
       if (fy < 0) fy = 0; else if (fy > maxFy) fy = maxFy;
 
@@ -2925,11 +3108,13 @@
       const boost = opt.boost;
       const hazeGain = opt.hazeGain;
       const nieThresh = opt.nieThresh;
+      const yMm = ny * 31.0;
 
       if (ny < sNorm) {
         const relSh = ny / (sNorm > 0.01 ? sNorm : 0.01);
         const invR = 1.0 - relSh;
-        const mirror = 7 + 14 * invR * invR * Math.sqrt(invR > 0 ? invR : 0) + 3 * relSh * relSh * relSh * relSh + (fNoise - 0.5) * 2.4;
+        const shPolish = isHiRes ? (smoothNoise(xMm * 1.4, ny * 210.0, opt.seed + 881) - 0.5) * 3.0 : 0;
+        const mirror = 7 + 14 * invR * invR * Math.sqrt(invR > 0 ? invR : 0) + 3 * relSh * relSh * relSh * relSh + (fNoise - 0.5) * 2.2 + shPolish;
         if (M > 0.045) {
           const mVis = clamp((M - 0.045) / 0.955, 0, 1);
           const microM = clamp(mVis + (hadaTex - 0.5) * 0.14 * (4.0 * mVis * (1.0 - mVis)), 0, 1);
@@ -2943,8 +3128,13 @@
           const wideHaze = hazeGain > 0.1 ? (Math.sqrt(coreBand) * (0.48 + 0.52 * (1.0 - microM)) * (0.78 + 0.40 * hadaTex) * hazeGain) : 0;
           let nieSpark = 0;
           if (coreBand > 0.18) {
-            const nNoise = fastHash(px, py, opt.seed + 503);
-            if (nNoise > nieThresh) nieSpark = (nNoise - nieThresh) * opt.nieInv * opt.nieGain * (0.35 + 0.85 * coreBand);
+            if (isHiRes) {
+              const c1 = evalCrystalGrain(xMm, yMm, 9.5, opt.seed + 503, nieThresh - 0.03);
+              if (c1 > 0) nieSpark = c1 * opt.nieGain * 1.25 * (0.35 + 0.85 * coreBand);
+            } else {
+              const nNoise = fastHash(px, py, opt.seed + 503);
+              if (nNoise > nieThresh) nieSpark = (nNoise - nieThresh) * opt.nieInv * opt.nieGain * (0.35 + 0.85 * coreBand);
+            }
           }
           const isMuneCornerPx = !isKissaki && ny < 0.078;
           const yakibaSh = (isKissaki ? 138 : (isMuneCornerPx ? 114 : 118)) - opt.yakibaShWarmDrop + (hadaTex - 0.5) * 14;
@@ -2967,6 +3157,110 @@
         const tro = opt.troArr ? clamp(sampleBilinear(opt.troArr, srcW, srcH, fx, fy), 0, 1.0) : 0;
         const uts = opt.utsArr ? clamp(sampleBilinear(opt.utsArr, srcW, srcH, fx, fy), 0, 1.2) : 0;
 
+        // サブミリ「足（あし）」＆「葉（よう）」の物理場連動合成（高精細・拡大タイル時）
+        let ashiCut = 0, ashiNioi = 0, ashiDark = 0;
+        let yoBright = 0, yoBrightRim = 0, yoDark = 0, yoFly = 0;
+        if (isHiRes && ashiBuckets) {
+          const bIdx = xMm < 0 ? 0 : (xMm >= BUCKET_COUNT ? BUCKET_COUNT - 1 : xMm | 0);
+          const hiraSpan = Math.max(0.08, 1.0 - sNorm);
+          const h = (1.0 - ny) / hiraSpan;
+          const hGate = opt.hatarakiHeatGate;
+
+          // 1. 足（あし）：刃文の谷・くびれにアンカーされ、鍛え目に沿って柔らかく揺らぎながら刃先へ降りる明瞭な匂い足
+          const aList = ashiBuckets[bIdx];
+          if (aList && M > 0.14) {
+            const mGate = clamp((M - 0.14) / 0.30, 0, 1);
+            // 谷アンカー：上方に地鉄側（低いM）が存在するほど自然な谷からの切れ込み足として強く出る
+            const fyUp = fyBase - srcH * 0.17;
+            const mAbove = sampleBilinear(martArr, srcW, srcH, fxBase, fyUp < 0 ? 0 : fyUp);
+            const valleyAnchor = clamp((0.95 - mAbove) / 0.52, 0.45, 1.0);
+            const wiggle = (smoothNoise(xMm * 0.52, ny * 24.0, opt.seed + 109) - 0.5) * 0.85 + (hadaTex - 0.5) * 0.42;
+
+            for (let k = 0; k < aList.length; k++) {
+              const a = aList[k];
+              if (h < a.botH - 0.04 || h > a.topH + 0.05) continue;
+              const t = clamp((h - a.botH) * a.invSpan, 0, 1);
+              const cx = a.x + a.tilt * (1.0 - t) + a.curve * t * (1.0 - t) + wiggle;
+              // 谷側がやや広く、刃先に向かってすっと細く抜ける幅テーパー
+              const wEff = a.wMm * (0.56 + 0.70 * t);
+              const dx = (xMm - cx) / wEff;
+              const d2 = dx * dx;
+              if (d2 >= 4.8) continue;
+              const envBot = clamp((h - a.botH + 0.03) / 0.10, 0, 1);
+              const envTop = clamp((a.topH + 0.045 - h) / 0.11, 0, 1);
+              const softFade = Math.sqrt(envBot) * envTop;
+              const core = Math.exp(-d2 * 1.35) * softFade * a.str;
+              if (core > ashiCut) ashiCut = core;
+              const halo = Math.exp(-d2 * 0.55) * softFade * a.str;
+              if (halo > ashiNioi) ashiNioi = halo;
+            }
+            if (ashiCut > 0) {
+              const effAshi = ashiCut * mGate * hGate * valleyAnchor * (0.80 + 0.36 * hadaTex);
+              // 谷からの明瞭な切れ込み（M減衰＋中心暗み）により、両縁の白い匂い縁取りとくっきり対比させる
+              M = clamp(M - effAshi * (0.68 - 0.16 * opt.warmSoft), 0, 1);
+              ashiDark = effAshi;
+              ashiNioi *= mGate * hGate * valleyAnchor;
+            }
+          }
+
+          // 2. 葉（よう）：刃中の木の葉状の働き（明葉・暗葉）＆匂口外縁の飛び葉
+          const yList = yoBuckets[bIdx];
+          if (yList) {
+            const h2Mm = 22.0; // 平地幅の代表スケール（角度回転の等方化用）
+            const leafEdgeNoise = (hadaTex - 0.5) * 0.30;
+            for (let k = 0; k < yList.length; k++) {
+              const yb = yList[k];
+              const dh = h - yb.h;
+              if (Math.abs(dh) > 0.16) continue;
+              const dxMm = xMm - yb.x;
+              const dyMm = dh * h2Mm;
+              // 回転座標（木の葉シルエット：両端がやや尖った楕円＋鍛え目のにじみ）
+              const u = (dxMm * yb.ca + dyMm * yb.sa) * yb.invLen;
+              if (u < -1.85 || u > 1.85) continue;
+              const vRaw = (-dxMm * yb.sa + dyMm * yb.ca) / h2Mm;
+              const taper = Math.max(0.42, 1.0 - 0.26 * Math.min(1.5, u * u));
+              const v = (vRaw * yb.invWid) / taper;
+              const d2 = u * u + v * v + leafEdgeNoise;
+              if (d2 >= 3.2) continue;
+              const d2c = d2 < 0 ? 0 : d2;
+              const gLeaf = Math.exp(-d2c * 1.65) * yb.str;
+              if (yb.kind === 0) {
+                // 刃中の葉
+                if (M > 0.32) {
+                  const inGate = clamp((M - 0.32) / 0.26, 0, 1) * hGate;
+                  if (yb.bright > 0) {
+                    const vB = gLeaf * inGate;
+                    if (vB > yoBright) yoBright = vB;
+                    // 明葉の外周にわずかな暗みリングを添えて刃中でくっきり浮かせる
+                    if (d2c > 0.55 && d2c < 2.6) {
+                      const rim = Math.exp(-Math.pow(d2c - 1.30, 2) * 2.8) * yb.str * inGate;
+                      if (rim > yoBrightRim) yoBrightRim = rim;
+                    }
+                  } else {
+                    const vD = gLeaf * inGate;
+                    if (vD > yoDark) yoDark = vD;
+                  }
+                }
+              } else if (M < 0.40 && hGate > 0.20) {
+                // 飛び葉：匂口外縁（直下〜近傍に焼刃が存在する位置のみ独立開花）
+                const fyNear = fyBase + srcH * 0.13;
+                const mBelow = sampleBilinear(martArr, srcW, srcH, fxBase, fyNear > maxFy ? maxFy : fyNear);
+                if (mBelow > 0.20) {
+                  const fGate = clamp((mBelow - 0.20) / 0.34, 0, 1) * clamp((0.40 - M) / 0.24, 0, 1) * hGate;
+                  const vF = gLeaf * fGate;
+                  if (vF > yoFly) yoFly = vF;
+                }
+              }
+            }
+            if (yoDark > 0.01) {
+              M = clamp(M - yoDark * 0.62, 0, 1);
+            }
+            if (yoFly > 0.01) {
+              M = clamp(M + yoFly * 0.88, 0, 1);
+            }
+          }
+        }
+
         // 900℃以上の過熱履歴がある領域では結晶粒粗大化・地沸びっしり・荒沸化・映り減退を表現
         let coarseAmt = 0;
         if (opt.hasCoarsePeak) {
@@ -2978,30 +3272,44 @@
           }
         }
 
-        const polishStreak = Math.sin(ny * 460.0 + xMm * 0.45) * 2.2 + (fNoise - 0.5) * (isHiRes ? 8.5 : 5.0);
-        let jiNie = (isHiRes && M < 0.25 && fNoise > 0.966) ? (fNoise - 0.966) * 320.0 : 0;
+        const polishStreak = isHiRes
+          ? (Math.sin(ny * 520.0 + xMm * 0.42 + hadaRing * 0.5) * 1.6 + (smoothNoise(xMm * 3.8, ny * 260.0, opt.seed + 701) - 0.5) * 5.2 + (fNoise - 0.5) * 4.5)
+          : (Math.sin(ny * 460.0 + xMm * 0.45) * 2.2 + (fNoise - 0.5) * 5.0);
+
+        // 地沸（微細結晶の銀砂：拡大時ブロック化なし）
+        let jiNie = 0;
+        if (isHiRes && M < 0.28) {
+          const cJi = evalCrystalGrain(xMm, yMm, 11.5, opt.seed + 607, 0.955);
+          if (cJi > 0) jiNie = cJi * 26.0;
+        }
         if (coarseAmt > 0.01 && M < 0.68) {
           const jiMask = clamp((0.68 - M) / 0.52, 0, 1);
-          const jN1 = fastHash(px, py, opt.seed + 719);
-          const jTh1 = 0.92 - 0.18 * coarseAmt;
-          if (jN1 > jTh1) {
-            jiNie += ((jN1 - jTh1) / (1.0 - jTh1)) * (42.0 + 48.0 * coarseAmt) * jiMask;
-          }
-          const jN2 = fastHash(px >> 1, py >> 1, opt.seed + 911);
-          const jTh2 = 0.95 - 0.12 * coarseAmt;
-          if (jN2 > jTh2) {
-            jiNie += ((jN2 - jTh2) / (1.0 - jTh2)) * (26.0 + 38.0 * coarseAmt) * jiMask;
+          if (isHiRes) {
+            const c1 = evalCrystalGrain(xMm, yMm, 9.0, opt.seed + 719, 0.90 - 0.19 * coarseAmt);
+            if (c1 > 0) jiNie += c1 * (48.0 + 52.0 * coarseAmt) * jiMask;
+            const c2 = evalCrystalGrain(xMm, yMm, 5.2, opt.seed + 911, 0.93 - 0.13 * coarseAmt);
+            if (c2 > 0) jiNie += c2 * (30.0 + 40.0 * coarseAmt) * jiMask;
+          } else {
+            const jN1 = fastHash(px, py, opt.seed + 719);
+            const jTh1 = 0.92 - 0.18 * coarseAmt;
+            if (jN1 > jTh1) jiNie += ((jN1 - jTh1) / (1.0 - jTh1)) * (42.0 + 48.0 * coarseAmt) * jiMask;
+            const jN2 = fastHash(px >> 1, py >> 1, opt.seed + 911);
+            const jTh2 = 0.95 - 0.12 * coarseAmt;
+            if (jN2 > jTh2) jiNie += ((jN2 - jTh2) / (1.0 - jTh2)) * (26.0 + 38.0 * coarseAmt) * jiMask;
           }
         }
 
-        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 - tro * opt.troWeight + polishStreak + jiNie;
+        // 地景（ちけい）：小板目の暗い谷が黒く艶やかに走る表現
+        const chikei = (isHiRes && hadaTex < 0.24 && M < 0.45) ? (0.24 - hadaTex) * 48.0 : 0;
+        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * (isHiRes ? 27 : 24) - jigei * 19 - chikei - tro * opt.troWeight + polishStreak + jiNie;
         const darkPocket = trap * 0.78 < 1.0 ? trap * 0.78 : 1.0;
 
         const depthFactor = clamp(D * 1.15, 0, 1);
-        const skinHadaShow = (1.0 - 0.55 * depthFactor) * (hadaTex - 0.5) * 18.0;
-        const yakibaLum = (isKissaki ? 148 : 120) - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain + polishStreak * 0.65;
+        const skinHadaShow = (1.0 - 0.52 * depthFactor) * (hadaTex - 0.5) * (isHiRes ? 20.0 : 18.0);
+        const hatarakiShade = (ashiDark * 26.0 + yoDark * 24.0 + yoBrightRim * 22.0) * (1.0 - 0.35 * opt.warmSoft);
+        const yakibaLum = (isKissaki ? 148 : 120) - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain - hatarakiShade + polishStreak * 0.65;
 
-        const microM = clamp(M + (hadaTex - 0.5) * 0.14 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.05 * (4.0 * M * (1.0 - M)), 0, 1);
+        const microM = clamp(M + (hadaTex - 0.5) * 0.15 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.045 * (4.0 * M * (1.0 - M)), 0, 1);
         const coreBand = 4.0 * microM * (1.0 - microM);
         const cb2 = coreBand * coreBand;
         const coreShape = opt.hasWarmSoft
@@ -3013,24 +3321,49 @@
         const innerPetal = microM * clamp(pulse * 0.62, 0, 1.0) * (1.10 - 0.42 * depthFactor) * (0.78 + 0.42 * hadaTex);
         const cloudLayer = clamp(pulse * 0.32 * (0.18 + 0.82 * coreBand), 0, 0.72);
 
+        // 沸・小沸（拡大時は2スケールの丸い微細結晶粒子で銀砂の煌めきを表現）
         let nieSpark = 0;
-        const nieZone = coreBand > 0.16 ? coreBand : (innerPetal > 0.32 ? innerPetal * 0.65 : 0);
-        if (nieZone > 0.16) {
-          const nNoise = fastHash(px, py, opt.seed + 503);
+        const nieZone = Math.max(
+          coreBand > 0.14 ? coreBand : 0,
+          innerPetal > 0.28 ? innerPetal * 0.65 : 0,
+          yoBright > 0.15 ? yoBright * 1.05 : 0,
+          yoFly > 0.18 ? yoFly * 0.95 : 0,
+          ashiNioi > 0.20 ? ashiNioi * 0.65 : 0
+        );
+        if (nieZone > 0.14) {
           const effNieThresh = coarseAmt > 0.01 ? Math.max(0.72, nieThresh - 0.10 * coarseAmt) : nieThresh;
-          if (nNoise > effNieThresh) {
-            const effInv = coarseAmt > 0.01 ? (1.0 / (1.0 - effNieThresh)) : opt.nieInv;
-            nieSpark = (nNoise - effNieThresh) * effInv * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone);
+          if (isHiRes) {
+            const cFine = evalCrystalGrain(xMm, yMm, 12.5, opt.seed + 503, Math.max(0.68, effNieThresh - 0.04));
+            const cMid = evalCrystalGrain(xMm, yMm, 7.2, opt.seed + 773, Math.min(0.96, effNieThresh + 0.02));
+            const cSum = cFine * 1.15 + cMid * 0.95;
+            if (cSum > 0) {
+              nieSpark = cSum * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone);
+            }
+          } else {
+            const nNoise = fastHash(px, py, opt.seed + 503);
+            if (nNoise > effNieThresh) {
+              const effInv = coarseAmt > 0.01 ? (1.0 / (1.0 - effNieThresh)) : opt.nieInv;
+              nieSpark = (nNoise - effNieThresh) * effInv * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone);
+            }
           }
         }
-        const sunagashi = (coreBand > 0.22 && hadaTex > 0.63) ? (hadaTex - 0.63) * opt.sunagashiGain * tightCore : 0;
+
+        // 砂流し（すながし）＆金筋（きんすじ）：匂口付近で鍛え目の流れに沿って銀色に光る極細の働き
+        let sunagashi = (coreBand > 0.20 && hadaTex > 0.62) ? (hadaTex - 0.62) * opt.sunagashiGain * tightCore : 0;
+        if (isHiRes && coreBand > 0.26 && hadaRing > 0.78 && hadaTex > 0.68) {
+          sunagashi += (hadaRing - 0.78) * (hadaTex - 0.68) * 190.0 * coreShape * (1.0 - 0.72 * opt.warmSoft);
+        }
+
+        // 足・葉の匂い霞と明るい葉・飛び葉の冴え
+        const ashiLum = ashiNioi * (12.0 - 2.0 * opt.coldSharp + 5.0 * opt.warmSoft) * (0.76 + 0.40 * hadaTex);
+        const yoLum = yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (34.0 - 10.0 * opt.warmSoft);
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
         const utsLum = utsVeil * 36.0 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
 
         const effM = clamp(microM * (1.0 - 0.30 * darkPocket), 0, 1);
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
-        const nioiLum = (tightCore * opt.tightGain + delicateMist * opt.mistGain + wideHaze + cloudLayer * opt.cloudGain + innerPetal * opt.petalGain + sunagashi) * boost + nieSpark * boost;
+        const nioiLum = (tightCore * opt.tightGain + delicateMist * opt.mistGain + wideHaze + cloudLayer * opt.cloudGain + innerPetal * opt.petalGain + sunagashi + ashiLum + yoLum) * boost + nieSpark * boost;
         lum += nioiLum + utsLum;
 
         if (isYokote) lum += 16;
@@ -3153,14 +3486,18 @@
         return;
       }
 
-      if (visMode !== "vapor") ensureHadaCache(seed, src);
+      if (visMode !== "vapor") {
+        ensureHadaCache(seed, src);
+        if (isHiRes) ensureHatarakiCache(seed);
+      }
       const opt = buildOpticsParams(
         src, isHiRes, visMode, seed, heatTemp, waterTemp,
-        isHiRes ? 68 : 46,
-        isHiRes ? 0.0032 : 0.0075,
-        isHiRes ? 0.48 : 0.24,
-        isHiRes ? 0.26 : 0.12,
-        isHiRes ? 0.14 : 0.0
+        isHiRes ? 72 : 46,
+        isHiRes ? 0.0028 : 0.0075,
+        isHiRes ? 0.56 : 0.24,
+        isHiRes ? 0.30 : 0.12,
+        isHiRes ? 0.14 : 0.0,
+        false
       );
       const invH = 1.0 / (H - 1);
       const maxFx = opt.maxFx, maxFy = opt.maxFy;
@@ -3183,12 +3520,13 @@
       }
     }
 
-    // 拡大時専用：視野範囲 [u0, u1] だけをネイティブ Retina 1:1 解像度で直接レンダリング（引き伸ばしボケ完全ゼロ）
+    // 拡大時専用：視野範囲 [u0, u1] だけをネイティブ Retina 1:1 解像度で直接レンダリング（20x拡大でもボケ・ブロック化完全ゼロ）
     function renderTile(data, tileW, tileH, u0, u1, src, visMode, seed, heatTemp, waterTemp) {
       ensureTileCols(tileW);
+      if (visMode !== "vapor") ensureHatarakiCache(seed);
       const opt = buildOpticsParams(
         src, true, visMode, seed, heatTemp, waterTemp,
-        72, 0.0024, 0.46, 0.24, 0.14
+        78, 0.0020, 0.58, 0.30, 0.14, true
       );
       const srcW = opt.srcW, srcH = opt.srcH;
       const hadaField = src.hadaField;
@@ -3205,17 +3543,15 @@
         tColXMm[px] = xMm;
         tColSNorm[px] = getShinogiNormY(xMm);
         tColSinX[px] = needHada ? Math.sin(xMm * 0.21 + seedOff) * 3.8 : 0;
-        tColWxHash[px] = Math.round(xMm * 28.0);
+        tColWxHash[px] = Math.round(xMm * 96.0);
         tColKissaki[px] = xMm >= YOKOTE_X ? 1 : 0;
-        tColYokote[px] = Math.abs(xMm - YOKOTE_X) < 0.65 ? 1 : 0;
+        tColYokote[px] = Math.abs(xMm - YOKOTE_X) < 0.55 ? 1 : 0;
       }
 
       for (let py = 0; py < tileH; py++) {
         const ny = py * invTH;
         const fyBase = ny * maxFy;
-        const ny185 = ny * 185.0;
-        const ny78 = ny * 78.0;
-        const wyHash = Math.round(ny * 760.0);
+        const wyHash = Math.round(ny * 2600.0);
         const rowOff = py * tileW * 4;
 
         for (let px = 0; px < tileW; px++) {
@@ -3226,9 +3562,9 @@
           if (needHada) {
             const hadaLow = sampleBilinear(hadaField, srcW, srcH, fxBase, fyBase);
             fNoise = fastHash(wxHash, wyHash, seed + 211);
-            hadaRing = Math.sin(ny185 + hadaLow * 15.5 + tColSinX[px]);
-            const hadaFiber = Math.sin(xMm * 0.96 + ny78 + hadaRing * 1.35 + hadaLow * 5.2);
-            hadaTex = clamp(0.5 + 0.18 * hadaRing + 0.14 * hadaFiber + 0.15 * (hadaLow - 0.5) + 0.12 * (fNoise - 0.5), 0, 1);
+            const hd = evalMultiHada(xMm, ny, hadaLow, tColSinX[px], seed, fNoise, true);
+            hadaRing = hd.ring;
+            hadaTex = hd.tex;
           }
 
           shadePixel(
@@ -3501,7 +3837,7 @@
   const Optics = (() => {
     const STD_W = 1400, STD_H = 160;
     const HI_W = 4096, HI_H = 512;
-    const TILE_MAX_W = 2048, TILE_MAX_H = 640;
+    const TILE_MAX_W = 2560, TILE_MAX_H = 960;
 
     const stdCanvas = document.createElement("canvas");
     stdCanvas.width = STD_W; stdCanvas.height = STD_H;
@@ -4450,14 +4786,14 @@
     }
 
     const MIN_ZOOM = 1.0;
-    const MAX_ZOOM = 10.0;
+    const MAX_ZOOM = 20.0;
 
     function clampPan() {
       if (zoomLevel <= 1.01) {
         panX = 0; panY = 0;
         return;
       }
-      const maxPanX = viewW * 0.55 * zoomLevel;
+      const maxPanX = viewW * 0.58 * zoomLevel;
       const maxPanY = viewH * 0.65 * zoomLevel;
       panX = clamp(panX, -maxPanX, maxPanX);
       panY = clamp(panY, -maxPanY, maxPanY);
@@ -4490,18 +4826,18 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", markViewportDirty);
 
     function getVisibleTileRequest() {
-      if (zoomLevel < 2.15) return null;
+      if (zoomLevel < 1.65) return null;
       const totalMm = NAKAGO_LEN + BLADE_LEN;
       const basePxPerMm = (viewW * (viewW < 640 ? 0.92 : 0.84)) / totalMm;
       const pxPerMm = basePxPerMm * zoomLevel;
-      const span = Math.max(0.04, lastVisMaxU - lastVisMinU);
-      const pad = span * 0.12;
-      const u0 = clamp(lastVisMinU - pad, 0.0, 0.96);
-      const u1 = clamp(lastVisMaxU + pad, u0 + 0.04, 1.0);
+      const span = Math.max(0.02, lastVisMaxU - lastVisMinU);
+      const pad = span * 0.14;
+      const u0 = clamp(lastVisMinU - pad, 0.0, 0.98);
+      const u1 = clamp(lastVisMaxU + pad, u0 + 0.02, 1.0);
       const visPhysW = (u1 - u0) * BLADE_LEN * pxPerMm * dpr;
-      const visPhysH = 35.0 * pxPerMm * dpr * 1.15;
-      const tileW = clamp(Math.ceil(visPhysW), 960, Optics.TILE_MAX_W);
-      const tileH = clamp(Math.ceil(visPhysH), 420, Optics.TILE_MAX_H);
+      const visPhysH = 35.0 * pxPerMm * dpr * 1.25;
+      const tileW = clamp(Math.ceil(visPhysW), 1024, Optics.TILE_MAX_W);
+      const tileH = clamp(Math.ceil(visPhysH), 480, Optics.TILE_MAX_H);
       return { u0, u1, tileW, tileH };
     }
 
@@ -4614,8 +4950,9 @@
     const zoomStops = [
       { z: 1.0, label: "全体俯瞰 (1.0x)" },
       { z: 3.0, label: "刃文拡大 (3.0x)" },
-      { z: 5.0, label: "高精細鑑賞 (5.0x)" },
-      { z: 7.5, label: "見本画角アップ (7.5x)" }
+      { z: 6.0, label: "足・葉鑑賞 (6.0x)" },
+      { z: 10.0, label: "小沸ルーペ (10.0x)" },
+      { z: 16.0, label: "極大鑑賞 (16.0x)" }
     ];
     let zoomIdx = 0;
     const speedStops = [0.5, 1.0, 2.0];
@@ -5291,12 +5628,12 @@
       simWorker.postMessage(job);
     }
 
-    // 拡大時（zoom >= 2.15x）に視野範囲だけをネイティブ Retina 1:1 解像度でオンデマンド描画
+    // 拡大時（zoom >= 1.65x）に視野範囲だけをネイティブ Retina 1:1 解像度でオンデマンド描画
     function scheduleRetinaTile(delayMs) {
       clearTimeout(tileDebounceTimer);
       const st = Physics.state;
       if (!simWorker || !workerHasFullPhysics || st.isBatchComputing || st.phase !== "COMPLETE") return;
-      if (Renderer.getZoom() < 2.15) {
+      if (Renderer.getZoom() < 1.65) {
         if (Optics.getTile().valid) {
           Optics.clearTile();
           el.resBadge.textContent = "r4.28 560×80×8層→4096×512 超高精細";
