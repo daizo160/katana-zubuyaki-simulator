@@ -1070,13 +1070,15 @@
       shinogiNormYArr[ix] = sNorm;
       const isKissaki = xMm > YOKOTE_X;
       if (isKissaki && ix < kissakiIxStart) kissakiIxStart = ix;
-      const u = isKissaki ? clamp((xMm - YOKOTE_X) / (BLADE_LEN - YOKOTE_X), 0, 1) : 0;
-      kissakiUArr[ix] = u;
+      const uRaw = (xMm - YOKOTE_X) / (BLADE_LEN - YOKOTE_X);
+      const u = isKissaki ? clamp(uRaw, 0, 1) : 0;
+      kissakiUArr[ix] = uRaw;
       if (isKissaki) {
-        const tipTurn = u > 0.74 ? clamp((u - 0.74) / 0.22, 0, 1) : 0.0;
+        // ずぶ焼き（裸焼き）は切先が最薄・3面冷却のため、帽子が深く大丸〜掃き掛け気味に返る
+        const tipTurn = u > 0.56 ? clamp((u - 0.56) / 0.36, 0, 1) : 0.0;
         kTipTurnCol[ix] = tipTurn;
-        kBoshiEdgeCol[ix] = 0.64 - 0.44 * tipTurn * tipTurn;
-        kIslandFadeCol[ix] = u < 0.78 ? clamp((0.78 - u) / 0.20, 0, 1) : 0.0;
+        kBoshiEdgeCol[ix] = 0.48 - 0.38 * tipTurn * tipTurn;
+        kIslandFadeCol[ix] = u < 0.64 ? clamp((0.64 - u) / 0.24, 0, 1) : 0.0;
       }
       const taper = 1.0 - 0.14 * (xMm / BLADE_LEN);
       const kissakiThin = isKissaki ? (1.0 - 0.62 * Math.pow(u, 1.35)) : 1.0;
@@ -1690,13 +1692,18 @@
     function syncKissakiKaeriCols(kaeriReach) {
       if (kaeriReach === cachedKaeriReach) return;
       cachedKaeriReach = kaeriReach;
+      kKaeriWCol.fill(0.0);
+      kKaeriGainCol.fill(0.0);
       const uKaeriEnd = 1.0 - kaeriReach;
-      const invKaeriReach = 1.0 / Math.max(0.08, kaeriReach);
-      for (let ix = kissakiIxStart; ix < NX; ix++) {
+      const invKaeriReach = 1.0 / Math.max(0.12, kaeriReach);
+      for (let ix = 0; ix < NX; ix++) {
         const u = kissakiUArr[ix];
-        const kProg = u >= uKaeriEnd ? clamp((u - uKaeriEnd) * invKaeriReach, 0, 1) : 0.0;
-        kKaeriWCol[ix] = kProg > 0 ? (0.032 + 0.19 * Math.pow(kProg, 0.62)) : 0.0;
-        kKaeriGainCol[ix] = kProg > 0 ? (0.42 + 0.58 * Math.sqrt(kProg)) : 0.0;
+        if (u < uKaeriEnd) continue;
+        const kProg = clamp((u - uKaeriEnd) * invKaeriReach, 0, 1);
+        // 切先内は深く厚く返り、横手（u < 0）を越えた物打ち棟側へはすっと細く溶け込む
+        const bodyTaper = u < 0 ? clamp(1.0 + u * 0.55, 0.35, 1.0) : 1.0;
+        kKaeriWCol[ix] = kProg > 0 ? ((0.062 + 0.25 * Math.pow(kProg, 0.56)) * bodyTaper) : 0.0;
+        kKaeriGainCol[ix] = kProg > 0 ? ((0.52 + 0.48 * Math.sqrt(kProg)) * (u < 0 ? 0.88 : 1.0)) : 0.0;
       }
     }
 
@@ -1704,7 +1711,7 @@
     function evalHeatWindow(hT, subFactor, cDiff, ac1, acSpan, acSpanCore, cctBase, out) {
       const austFrac = clamp((hT - ac1) / acSpan, 0.0, 1.0);
       const austCore = clamp((hT - ac1) / acSpanCore, 0.0, 1.0);
-      const overheat = clamp((hT - 825.0) / 75.0, 0.0, 1.0);
+      const overheat = clamp((hT - 825.0) / 75.0, 0, 1.0);
       const heatNorm = clamp((hT - 810.0) / 90.0, -1.2, 1.1);
       // 実刀のシビアな重花丁子適温窓（795〜835℃）：低温側では乱流が衰えて直刃へ収束、過熱側では谷が潰れて皆焼気味へ
       const lowChill = clamp((800.0 - hT) / 45.0, 0.0, 1.0);
@@ -1762,7 +1769,8 @@
       const cctSlope = u.cctSlope, muneCornerGain = u.muneCornerGain;
       const tobiMult = u.tobiMult, valMult = u.valMult, pktMult = u.pktMult;
 
-      let effKaeriReach = clamp(0.52 + 0.34 * heatNorm + 0.18 * (subFactor - 1.0) - 0.22 * lowChill, 0.12, 0.92);
+      // ずぶ焼き（裸焼き）は切先が最薄・3面冷却のため、標準810℃/28℃で横手付近〜横手越えの深い大返り（1.25前後）となる
+      let effKaeriReach = clamp(1.25 + 0.55 * heatNorm + 0.34 * (subFactor - 1.0) - 0.52 * lowChill, 0.28, 1.95);
       if (useLocalHeat) {
         // 火床ゲーム：各列 ix の実到達加熱温度 initHeatCol[ix] からシビア温度ウィンドウ係数を列別に展開
         let kSum = 0, kCnt = 0;
@@ -1790,7 +1798,7 @@
         const kMean = kCnt > 0 ? kSum / kCnt : heatTemp;
         const kNorm = clamp((kMean - 810.0) / 90.0, -1.2, 1.1);
         const kLow = clamp((800.0 - kMean) / 45.0, 0.0, 1.0);
-        effKaeriReach = clamp(0.52 + 0.34 * kNorm + 0.18 * (subFactor - 1.0) - 0.22 * kLow, 0.12, 0.92);
+        effKaeriReach = clamp(1.25 + 0.55 * kNorm + 0.34 * (subFactor - 1.0) - 0.52 * kLow, 0.28, 1.95);
       }
       syncKissakiKaeriCols(effKaeriReach);
       const MsSkin = getMsTemp(carbon);
@@ -1823,16 +1831,18 @@
       const shBreak = p.useLocalHeat ? colShinogiBreak[ix] : p.shinogiBreak;
       if (isKissaki) {
         const u = kissakiUArr[ix];
-        const kBoost = clamp(kissakiOpen * 1.65, 0, 1);
-        const kissakiBridge = isMune ? kBoost : Math.max(kBoost, clamp((u - 0.45) / 0.25, 0, 1));
+        const kBoost = clamp(kissakiOpen * 1.75, 0, 1);
+        const kissakiBridge = isMune ? kBoost : Math.max(kBoost, clamp((u - 0.35) / 0.25, 0, 1));
         effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - 0.96 * kissakiBridge);
-        if (isMune) muneKeep = clamp((kissakiOpen - 0.14) / 0.24, 0, 1);
+        if (isMune) muneKeep = clamp((kissakiOpen - 0.10) / 0.22, 0, 1);
       } else {
         const spireBridge = (clusterField[idx] > 0.22 && shBreak > 0.08)
           ? clamp((clusterField[idx] - 0.22) * 2.4, 0, 1) * (shBreak < 1.0 ? shBreak : 1.0)
           : 0.0;
-        effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - spireBridge);
-        if (isMuneInteriorArr[idx]) muneKeep = clamp((spireBridge - 0.12) / 0.30, 0, 1);
+        const kaeriBridge = kissakiOpen > 0 ? clamp(kissakiOpen * 1.65, 0, 1) : 0.0;
+        const effBridge = spireBridge > kaeriBridge ? spireBridge : kaeriBridge;
+        effNear = 1.0 + (nearShinogiArr[idx] - 1.0) * (1.0 - effBridge);
+        if (isMuneInteriorArr[idx]) muneKeep = clamp((effBridge - 0.12) / 0.28, 0, 1);
       }
       // 肉厚依存の炉加熱到達温度（火床ゲーム時は実加熱スナップショット initHeatArr[idx]）から局所オーステナイト化率を算出
       const localHeat = p.useLocalHeat ? initHeatArr[idx] : (p.heatTemp - 18.0 * thickGradArr[idx]);
@@ -1947,20 +1957,20 @@
             const tipTurn = kTipTurnCol[ix];
             const kaeriW = kKaeriWCol[ix];
             const kaeriMask = (kaeriW > 0 && ny < kaeriW)
-              ? clamp((1.0 - ny / kaeriW) * 1.9, 0, 1) * kKaeriGainCol[ix]
+              ? clamp((1.0 - ny / kaeriW) * 2.0, 0, 1) * kKaeriGainCol[ix]
               : 0.0;
-            const kaeriDrive = kaeriMask * 2.15;
+            const kaeriDrive = kaeriMask * 2.45;
             kissakiOpen = kaeriMask > tipTurn ? kaeriMask : tipTurn;
             const boshiEdge = kBoshiEdgeCol[ix];
-            const boshiDrive = ny > boshiEdge ? clamp((ny - boshiEdge) / 0.22, 0, 1) * 1.55 : 0.0;
+            const boshiDrive = ny > boshiEdge ? clamp((ny - boshiEdge) / 0.20, 0, 1) * 1.95 : 0.0;
             const islandFade = kIslandFadeCol[ix];
-            const centerIsland = (islandFade > 0 && ny > kaeriW + 0.045 && ny < boshiEdge - 0.035) ? islandFade * 1.95 : 0.0;
-            if (isMune && kissakiOpen < 0.12) {
-              cField = 0.0; vBlock = 1.85;
+            const centerIsland = (islandFade > 0 && ny > kaeriW + 0.055 && ny < boshiEdge - 0.04) ? islandFade * 1.15 : 0.0;
+            if (isMune && kissakiOpen < 0.08) {
+              cField = 0.0; vBlock = 1.65;
             } else {
               const rawCK = locHasTurb ? (calmBaseArr[idx] * locInvTurb + clusterField[idx] * locTurb) : clusterField[idx];
-              const bodyCarry = isMune ? 0.0 : rawCK * locHScale * (1.0 - 0.60 * tipTurn) * (centerIsland > 0 ? 0.20 : 1.0);
-              cField = Math.max(bodyCarry, boshiDrive, kaeriDrive, tipTurn * 1.55);
+              const bodyCarry = isMune ? 0.0 : rawCK * locHScale * (1.0 - 0.45 * tipTurn) * (centerIsland > 0 ? 0.35 : 1.0);
+              cField = Math.max(bodyCarry, boshiDrive, kaeriDrive, tipTurn * 1.85);
               vBlock = valleyField[idx] * locKValTurb * (1.0 - tipTurn) + pocketField[idx] * locEffPkt * (1.0 - tipTurn) + centerIsland;
             }
             muneSuppress = isMune ? muneBlanket * 2.4 * (1.0 - kissakiOpen) : 0.0;
@@ -1986,7 +1996,16 @@
               if (mcDrive > cField) cField = mcDrive;
               vBlock *= (1.0 - 0.88 * mcOpen);
             }
-            const openEff = spireAllow > mcOpen ? spireAllow : mcOpen;
+            // 横手を越えて物打ちの棟側へ連続する深い大返り（ずぶ焼き特有）
+            const bodyKaeriW = kKaeriWCol[ix];
+            if (bodyKaeriW > 0 && ny < bodyKaeriW) {
+              const kaeriMask = clamp((1.0 - ny / bodyKaeriW) * 1.9, 0, 1) * kKaeriGainCol[ix];
+              kissakiOpen = kaeriMask;
+              const kaeriDrive = kaeriMask * 2.35;
+              if (kaeriDrive > cField) cField = kaeriDrive;
+              vBlock *= (1.0 - 0.86 * kaeriMask);
+            }
+            const openEff = Math.max(spireAllow, mcOpen, kissakiOpen);
             muneSuppress = isMune ? muneBlanket * (2.4 - 2.22 * openEff) : 0.0;
           }
 
@@ -2022,10 +2041,11 @@
           if (isMune) {
             let localOpen;
             if (isKissaki) {
-              localOpen = clamp(kissakiOpen * 1.75, 0, 1);
+              localOpen = clamp(kissakiOpen * 1.85, 0, 1);
             } else {
               const spireOpen = clamp((clusterField[idx] - 0.24) * 2.4, 0, 1) * locShBreakCap;
-              localOpen = spireOpen > mcOpen ? spireOpen : mcOpen;
+              const kaeriOpen = kissakiOpen > 0 ? clamp(kissakiOpen * 1.70, 0, 1) : 0.0;
+              localOpen = Math.max(spireOpen, mcOpen, kaeriOpen);
             }
             hEff *= (muneCoolFactor + (1.0 - muneCoolFactor) * localOpen);
             // 庵棟の角部2面同時抜熱（棟斜面＋鎬地側のコーナーS/V比増大）
