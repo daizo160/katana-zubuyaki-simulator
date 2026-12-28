@@ -23,10 +23,10 @@
 - **デュアル・インライン Web Worker（ゼロブロック2段階パイプライン）**
   - `Blob` + `URL.createObjectURL` により外部 JS なしで 2 本のインライン Web Worker を起動。
   - **速報 Worker（`previewWorker`）**：シミュレータモードのスライダー操作時に `192 × 32 × 8層` 物理 + `1400 × 160` 光学を実行し、メインスレッド負荷 0ms で追従。
-  - **本計算・超高精細 Worker（`simWorker`）**：`560 × 80 × 8層` 物理 + `4096 × 512` 全体超高精細テクスチャ + 拡大時オンデマンド **ネイティブ Retina 1:1 タイル（最大 `2048 × 640`）** を生成し、`Transferable ArrayBuffer` でゼロコピー転送する（火床ゲーム完了後の `4096 × 512` 昇格・`peakHeatArr` / `hasCoarsePeak` 地沸描画・Retina 拡大タイルにも共通利用）。
+  - **本計算・超高精細 Worker（`simWorker`）**：`560 × 80 × 8層` 物理 + `4096 × 512` 全体超高精細テクスチャ + 拡大時オンデマンド **ネイティブ Retina 1:1 タイル（最大 `2560 × 960`）** を生成し、`Transferable ArrayBuffer` でゼロコピー転送する（火床ゲーム完了後の `4096 × 512` 昇格・`peakHeatArr` / `hasCoarsePeak` 地沸描画・Retina 拡大タイルにも共通利用）。
   - Worker 非対応環境向けにメインスレッド非同期チャンクフォールバック（12ms タイムスライス）を保持。
 - **初回描画保証・例外隔離・iOS / iPadOS / Android 保護**
-  - 起動直後は `stdCanvas`（`1400 × 160`）を同期生成して 1 フレーム目を即座に描画。`hiResCanvas`（`4096 × 512`）および `tileCanvas`（`2048 × 640`）は事前確保の固定サイズ Canvas とし、Safari での動的リサイズによる `IndexSizeError` を構造的に排除。
+  - 起動直後は `stdCanvas`（`1400 × 160`）を同期生成して 1 フレーム目を即座に描画。`hiResCanvas`（`4096 × 512`）および `tileCanvas`（`2560 × 960`）は事前確保の固定サイズ Canvas とし、Safari での動的リサイズによる `IndexSizeError` を構造的に排除。
   - 角丸描画は `traceRoundRect` フォールバック経由で実行し、Safari 15 以前での `ctx.roundRect` 未定義エラーを防止。
   - `overscroll-behavior: none`・`touch-action: manipulation`・iOS セーフエリア変数（`--safe-top / --safe-bottom / --safe-left / --safe-right`）・テキスト入力 `16px` フォント指定により、下ドラッグ時のプルリフレッシュ誤爆や iOS 入力フォーカス自動拡大を抑止。
   - Dirty フラグ駆動メインループ（`isAnimating || inForge || Renderer.isDirty() || Renderer.hasActiveBubbles()`）と独立 `try / catch` 隔離（異常時のみ `#diagBanner` 表示）を維持。
@@ -53,7 +53,7 @@
   - 茎尻上端〜切先先端の全長基準で `chordAngle` を算出し、`kissakiLiftMm = 3.5 * clamp(soriMm / 18, 0, 1.25)` を加算して鑑賞バランスへ整姿。
   - 画面幅 `640px` 未満のスマホ縦画面では刀身表示幅を画面幅 **`92%`**（通常 `84%`）へ拡大して視認性を確保し、`orientationchange` / `visualViewport` リサイズにも自動追従する。
 - **360分割高密度アフィン転写**
-  - 本体 260 分割＋切先 100 分割（計 360 ストリップ）で `imageSmoothingQuality = "high"`・行列式ガード（`det >= 1e-4`）・画面外カリング付きアフィン転写を実行。拡大時（`zoom >= 2.15x`）はネイティブ Retina タイルを優先参照する。
+  - 本体 260 分割＋切先 100 分割（計 360 ストリップ）で `imageSmoothingQuality = "high"`・行列式ガード（`det >= 1e-4`）・画面外カリング付きアフィン転写を実行。拡大時（`zoom >= 1.65x`）はネイティブ Retina タイルを優先参照する。
 
 ---
 
@@ -73,7 +73,7 @@
     - 各セルの初期焼入れ温度（シミュレータモードでは設定温度＋炉加熱肉厚勾配 `thickGradArr`、火床ゲームでは入水瞬間の 2D 実温度分布 `initHeatArr`・列別温度 `initHeatCol`）から、局所オーステナイト化率（`Ac1 = 727℃ ～ Ac3 ≈ 772℃`）、蒸気乱流振幅 `turbAmp`、未固溶炭化物ペナルティ `lowCarbPenalty`、結晶粒粗大化 `highGrainDrop` を統一式で直接算出。
     - `745℃` 以下で生刃〜極甘焼き、`760〜775℃` で低く平坦な細直刃〜小乱れ、狭い適温窓（`795〜835℃`）で激しい重花丁子が開花し、`845℃` 超の過熱域では谷が持ち上がって鎬地へ抜ける大乱れ・飛び焼き・皆焼気味へ崩れる。
   - **庵棟の角部2面同時抜熱＆エッジ破膜（棟焼き）**：棟角帯（`ny < 0.082`）への 2 面冷却ブースト（`1 + 0.95 * muneCorner`）および長手方向蒸気破膜ゆらぎ（`muneNoiseCol`）により、表層 1 枚相当の自然な棟焼きを再現。
-  - **温度連動の切先帽子・返り**：切先局所温度・水温に連動する `kaeriReach` により帽子・返りを形成しつつ、小鎬地は漆黒鏡面を保つ。
+  - **ずぶ焼き準拠の深い切先帽子・横手越え大返り**：焼刃土なしの最薄・3面急冷を反映し、切先先端（`u > 0.56`）から深く厚い帽子が回り込み、標準条件（`810℃ / 28℃`）で `effKaeriReach ≈ 1.25` として横手を越え物打ち棟側へ滑らかに連続する深い大返りを形成（小鎬地の漆黒鏡面は維持）。
 - **層別パーライトノーズ CCT 判定（680℃ → 480℃）＆ 暗帯・映り**
   - 4 層それぞれで `680℃ → 480℃` 滞在時間から実効冷却速度 `R_nose` を算出し、各層マルテンサイト率（`mart`, `mart1`, `mart2`, `mart3`）と全 8 層硬化深さ率 `martDepth`、臨界直下の **トルースタイト暗帯（`troostite`）**、亜臨界冷却帯の **映り（`utsuri`）** を物理算出。
   - 水温（`subFactor`）連動で `cctSlope`（`2.4〜12.2`）・`diffScale`（`0.62〜4.8×`）・`troSigma`（`0.095〜0.26`）・`pulseGain` を制御し、冷水で細く締まった匂口、温水で太く柔らかい匂口を再現。
@@ -118,7 +118,7 @@
   - **答え合わせ温度プロファイル（`#evalTempCanvas`）**：
     - 適温帯（`795〜835℃`）の緑帯に加え、**`900℃` 以上の赤系危険帯シェーディング＆境界破線**を表示（`peakMaxT > 910℃` で縦軸上限を `975℃` へ自動拡張）。
     - 入水時の温度カーブ（火色実線）に加え、入水前に冷ました場合や 900℃ を超えた場合は**加熱中の最高到達温度履歴カーブ（`peakProfile` 破線）**を重ねて描画。
-  - 閉じた後も `📜 鑑定書`（`#btnShowEval`）でいつでも再表示可能。完了後は最大 `10x` 拡大（Retina 1:1 タイル）・8 層断面図・温度／蒸気膜オーバーレイが解放される。
+  - 閉じた後も `📜 鑑定書`（`#btnShowEval`）でいつでも再表示可能。完了後は最大 `20x` 拡大（Retina 1:1 タイル）・8 層断面図・温度／蒸気膜オーバーレイが解放される。
 
 ---
 
@@ -128,8 +128,9 @@
   - 通常時は常に「匂口・沸強調」で描画。ボタン操作により「温度・組織（`temp`）」「蒸気膜・沸騰（`vapor`）」をトグル切替可能。
 - **未焼入れ加熱専用・高速キャッシュパス（`ensureBaseSteelCache` / `renderRows`）**
   - `hasQuenchFields === false`（`IDLE`・`FORGE_HEATING`・`HEATING`）の通常モードでは、シード別に事前構築した地鉄＋鎬地 RGB キャッシュへ表面温度のバイリニア補間＋黒体放射 `evalBlackbody(T)` のみを直接合成。ピクセル出力を 1 ビットも変えず（SHA-256 完全一致）、加熱中フレーム描画を約 **2.3 倍高速化** する。
-- **焼入れ後 4096×512 超高精細 ＋ ネイティブ Retina タイル ＋ 900℃過熱「地沸びっしり」**
-  - 1px フル解像度鍛え目キャッシュ・Catmull-Rom バイキュービック補間・鍛え目マイクロほつれ・8 層硬化深さ `martDepth` 連動の霜銀〜銀灰・水温連動の匂口光学（冷水で細く冴えた白芯と小沸、温水で白線なく深くうるむ霞）・トルースタイト暗帯・映り・漆黒鏡面鎬地と棟焼きを物理直結描画。
+- **焼入れ後 4096×512 超高精細 ＋ ネイティブ Retina タイル（最大 2560×960）＋ サブミリ足・葉・多層小板目・900℃過熱「地沸びっしり」**
+  - Catmull-Rom バイキュービック補間＋2オクターブ連続ノイズによるサブミリ有機輪郭変調、ドメインワープ多層鍛え目（**小板目・杢目・地景**）、8 層硬化深さ `martDepth` 連動の霜銀〜銀灰、mm 連続座標の 2 スケール結晶粒子（`evalCrystalGrain`）によるブロック化ゼロの **小沸・沸・砂流し・金筋**、水温連動の匂口光学、トルースタイト暗帯・映り・漆黒鏡面鎬地と棟焼きを物理直結描画。
+  - **サブミリ「足（あし）」＆「葉（よう）」合成（`ensureHatarakiCache` / `shadePixel`）**：1mm 空間バケットにより O(1) 参照。**足**は実際の刃文の谷（上方の地鉄側）へ物理アンカーされ、鍛え目に沿って揺らぎながら刃先へ抜ける明瞭な匂い足・小足・長足・連れ足を生成。**葉**は刃中の明葉・暗葉および匂口外縁〜谷間の飛び葉を木の葉シルエットで物理温度連動描画（低温直刃・生刃では自動抑制）。
   - **900℃ 以上過熱領域の粗粒光学表現（`shadePixel`）**：`hasCoarsePeak` が立っている場合のみ `peakHeatArr` を参照（通常時は追加コストゼロ）。`896℃` 超（`900℃` で `coarseAmt = 0.28` → `945℃` で `1.0`）の領域では、地鉄（`M < 0.68`）に 2 スケールの高輝度結晶粒子を密散布して **地沸びっしり** を描き、匂口は **荒沸化**、備前伝特有の **映り** は最大 `72%` 減退させる（`4096×512` Worker・拡大 Retina タイルにも完全同期）。
 - **軽量ゼロ GC 火床描画（`drawForgeBed`）**
   - 輻射光と炎の舌（15 本）を事前ベイク済みオフスクリーン・スプライト（`forgeGlowSprite` / `flameSprite`）の `drawImage` へ統一し、炭火（24 個）・火の粉（140 プール）の色は 32 段階パレット（`COAL_PALETTE` / `EMBER_PALETTE`）参照、炭床グラデーションは位置・高さ・加熱状態変化時のみキャッシュ再生成とすることで、60fps 描画時の毎フレーム GC 負荷をほぼゼロ化。
@@ -181,7 +182,7 @@
   - **横画面（例：`844×390`）**：ヘッダー `81px`（6 計器を極薄 1 行配置）・火色見本 `38px`（バー＋目盛りのみ）・キャンバス `257px`・フッター `52px` で `390px` 高さ内に完全収容し、`min-height: 150px` 緩和と `#forgeGuide` 実高さ参照の `getSwordYCenter()` により刀身との重なりをゼロ化。
   - **スマホ向け視界・操作配慮**：断面図インセットはスマホ起動時デフォルト OFF（ドロワーからいつでも ON 可能、`scale(0.68)` 縮小配置）。火床はコンパクト寸法（`bedH = 34`, `pillH = 26`, `13px`）＋左右画面端クランプを適用。
 - **自由ズーム＆パン**
-  - 4 段階ボタン（`1.0x / 3.0x / 5.0x / 7.5x`）＋ 2 本指ピンチ／ホイールズーム（`1.0x 〜 10.0x`）＋ドラッグパン、停止時にネイティブ Retina 1:1 タイル自動精細化。
+  - 5 段階ボタン（`1.0x / 3.0x / 6.0x / 10.0x / 16.0x`）＋ 2 本指ピンチ／ホイールズーム（`1.0x 〜 20.0x`）＋ドラッグパン、`1.65x` 以上の停止時にネイティブ Retina 1:1 タイル（最大 `2560×960`）自動精細化。
 - **全 68 DOM ID 一覧（HTML / JS 1:1 完全一致）**
   - `diagBanner`, `resBadge`, `phaseBadge`, `btnOpenRanking`, `btnModeGame`, `btnModeSim`, `soriBreakdown`, `soriVal`, `edgeTempVal`, `muneTempVal`, `coreThreshLabel`, `coreTempVal`, `timeLabel`, `timeVal`, `riskVal`, `mainCanvas`, `forgeGuide`, `fireColorBar`, `evalModal`, `evalGrade`, `evalScore`, `btnEvalClose`, `evalSub`, `evalPenaltyBanner`, `evalUniform`, `evalChoji`, `evalBoshi`, `evalHealth`, `evalTempSummary`, `evalTempCanvas`, `evalTips`, `evalRankBox`, `rankNameInput`, `btnRankSubmit`, `rankSubmitStatus`, `btnOpenRankingFromEval`, `btnEvalRetry`, `sectionInset`, `sectionCanvas`, `drawerBackdrop`, `controlDrawer`, `btnDrawerClose`, `slidersRow`, `heatSliderCard`, `heatVal`, `heatSlider`, `waterVal`, `waterSlider`, `carbonVal`, `carbonSlider`, `preSoriVal`, `preSoriSlider`, `btnSeed`, `btnSpeed`, `btnZoom`, `modeTemp`, `modeVapor`, `btnSection`, `btnStart`, `btnShowEval`, `btnReset`, `btnToggleDrawer`, `rankingModal`, `rankingSourceBadge`, `btnRankingRefresh`, `btnRankingClose`, `rankingStatus`, `rankingList`
 
