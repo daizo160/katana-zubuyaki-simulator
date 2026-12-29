@@ -1,6 +1,6 @@
 # 日本刀ずぶ焼き（裸焼き）シミュレータ 詳細仕様書（確定版 r4.28 / サウンド・表面脱炭・刀身画像ギャラリー・Supabase 1人1枠ランキング・900℃過熱粗粒ペナルティ・スマホ縦横完全対応・40cm火床ゲーム・8層3D物理）
 
-> 基準コード：[index.html](file:///home/antigravity/katana-zubuyaki-simulator/index.html) / [schema.sql](file:///home/antigravity/katana-zubuyaki-simulator/supabase/schema.sql)（`dev/sound-decarb-gallery` ブランチ）  
+> 基準コード：[index.html](file:///home/antigravity/katana-zubuyaki-simulator/index.html) / [schema.sql](file:///home/antigravity/katana-zubuyaki-simulator/supabase/schema.sql)（`main` ブランチ確定仕様）  
 > デプロイ構成：GitHub（`daizo160/katana-zubuyaki-simulator`）→ Vercel 自動デプロイ（https://katana-zubuyaki-simulator.vercel.app ）＋ Supabase（ランキング＆刀身画像 DB）
 
 ---
