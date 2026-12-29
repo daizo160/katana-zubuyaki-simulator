@@ -43,6 +43,15 @@
   }
   .title-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .title-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sound-toggle-btn {
+    min-height: 40px; padding: 5px 11px; font-size: 16px; border-radius: 9px;
+    background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.42);
+    color: #e0f2fe; line-height: 1;
+  }
+  .sound-toggle-btn.muted {
+    background: rgba(30, 41, 59, 0.72); border-color: rgba(148, 163, 184, 0.30);
+    color: #94a3b8;
+  }
   .rank-open-btn {
     min-height: 40px; padding: 5px 13px; font-size: 14.5px; border-radius: 9px;
     background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.52);
@@ -73,6 +82,7 @@
   .badge.ok { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.42); }
   .badge.busy { background: rgba(250, 204, 21, 0.18); color: #fde047; border-color: rgba(250, 204, 21, 0.45); }
   .badge.forge { background: rgba(234, 88, 12, 0.22); color: #fdba74; border-color: rgba(251, 146, 60, 0.55); }
+  .badge.err { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
   .metrics-grid {
     display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 8px; width: 100%;
@@ -105,6 +115,14 @@
     padding: 8px 18px; border-radius: 12px; max-width: calc(100% - 24px);
     background: rgba(10, 12, 18, 0.88); border: 1px solid rgba(251, 146, 60, 0.36);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); pointer-events: none; z-index: 12;
+  }
+  .forge-guide.decarb-warn {
+    border-color: rgba(251, 191, 36, 0.72);
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.25);
+  }
+  .forge-guide.decarb-err {
+    border-color: rgba(248, 113, 113, 0.85);
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.32);
   }
   .forge-guide-head {
     display: flex; align-items: center; gap: 8px; font-size: 15px; color: #f1f5f9;
@@ -234,11 +252,15 @@
     display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
   }
   .ranking-row {
-    display: grid; grid-template-columns: 44px minmax(0, 1.3fr) auto auto auto;
+    display: grid; grid-template-columns: 44px minmax(0, 1.2fr) auto auto auto auto;
     align-items: center; gap: 8px;
     padding: 8px 11px; border-radius: 10px;
     background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(120, 150, 195, 0.18);
-    font-size: 14px;
+    font-size: 14px; transition: border-color 0.14s, background 0.14s;
+  }
+  .ranking-row.has-blade { cursor: pointer; }
+  .ranking-row.has-blade:hover {
+    background: rgba(30, 41, 59, 0.94); border-color: rgba(125, 211, 252, 0.56);
   }
   .ranking-row.top-1 { background: rgba(245, 158, 11, 0.14); border-color: rgba(251, 191, 36, 0.45); }
   .ranking-row.top-2 { background: rgba(148, 163, 184, 0.14); border-color: rgba(203, 213, 225, 0.38); }
@@ -251,8 +273,60 @@
   .ranking-grade { font-size: 12.5px; font-weight: 800; }
   .ranking-meta { font-size: 12px; color: #94a3b8; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .ranking-date { font-size: 11.5px; color: #64748b; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ranking-view-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd; white-space: nowrap;
+  }
+  .ranking-view-pill.none {
+    background: transparent; border-color: transparent; color: #475569; padding: 3px 6px;
+  }
   .ranking-empty {
     text-align: center; padding: 28px 12px; color: var(--muted); font-size: 14px; line-height: 1.6;
+  }
+  .blade-viewer-modal {
+    position: fixed; inset: 0; z-index: 70; display: none;
+    align-items: center; justify-content: center;
+    padding: max(12px, var(--safe-top)) max(12px, var(--safe-right)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+    background: rgba(2, 5, 11, 0.84); backdrop-filter: blur(5px);
+  }
+  .blade-viewer-modal.open { display: flex; }
+  .blade-viewer-card {
+    width: 960px; max-width: 100%; max-height: 92dvh;
+    display: flex; flex-direction: column; gap: 10px;
+    border-radius: 15px; padding: 14px 16px;
+    background: rgba(8, 12, 20, 0.98);
+    border: 1px solid rgba(125, 211, 252, 0.42);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.82);
+  }
+  .blade-viewer-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .blade-viewer-title-wrap { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .blade-viewer-title { font-size: 18px; font-weight: 900; color: #fef3c7; }
+  .blade-viewer-meta { font-size: 12.5px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+  .blade-viewer-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .blade-viewer-btns button { min-height: 36px; padding: 5px 12px; font-size: 13px; }
+  .blade-viewer-body {
+    flex: 1 1 auto; min-height: 160px; overflow: auto; -webkit-overflow-scrolling: touch;
+    background: #06090f; border: 1px solid rgba(120, 150, 195, 0.22);
+    border-radius: 10px; padding: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .blade-viewer-body.is-zoomed { align-items: flex-start; justify-content: flex-start; }
+  .blade-viewer-status {
+    font-size: 13.5px; color: #cbd5e1; text-align: center; padding: 24px 12px;
+  }
+  .blade-viewer-img {
+    display: none; width: 100%; max-width: 100%; height: auto;
+    border-radius: 6px; cursor: zoom-in;
+  }
+  .blade-viewer-img.show { display: block; }
+  .blade-viewer-img.zoomed {
+    width: 200%; max-width: none; cursor: zoom-out;
   }
   .section-inset {
     position: absolute; left: 14px; bottom: 14px;
@@ -440,13 +514,14 @@
     .title-group { flex-wrap: nowrap; gap: 6px; }
     .title-left { min-width: 0; gap: 6px; flex-wrap: nowrap; }
     .title-right { gap: 5px; flex-wrap: nowrap; flex: 0 0 auto; }
-    .rank-open-btn { min-height: 32px; padding: 3px 8px; font-size: 13px; border-radius: 7px; }
+    .sound-toggle-btn { min-height: 32px; padding: 3px 6px; font-size: 13.5px; border-radius: 7px; }
+    .rank-open-btn { min-height: 32px; padding: 3px 7px; font-size: 13px; border-radius: 7px; }
     .rank-btn-text { display: none; }
     .title-full { display: none; }
-    .app-title { font-size: 15.5px; white-space: nowrap; }
+    .app-title { font-size: 14.5px; white-space: nowrap; }
     #phaseBadge { display: none; }
     .mode-switch { flex: 0 0 auto; padding: 2px; gap: 2px; }
-    .mode-switch button { min-height: 30px; padding: 3px 9px; font-size: 12.5px; }
+    .mode-switch button { min-height: 30px; padding: 3px 8px; font-size: 12px; }
     .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
     .metric { padding: 3px 6px; border-radius: 7px; }
     .metric-label { font-size: 10px; }
@@ -460,6 +535,14 @@
     .forge-guide-bar-wrap, #fireColorBar { height: 12px; }
     .forge-guide-ticks { font-size: 10.5px; gap: 4px; }
     .forge-guide-hint { font-size: 11px; line-height: 1.28; }
+    .forge-guide.decarb-warn::after {
+      content: "⚠ 長時間加熱で脱炭開始・早めに入水を！";
+      display: block; font-size: 11px; font-weight: 700; color: #fde68a; margin-top: 2px;
+    }
+    .forge-guide.decarb-err::after {
+      content: "⚠ 脱炭進行！皮鉄の炭素が抜けています";
+      display: block; font-size: 11px; font-weight: 700; color: #fecaca; margin-top: 2px;
+    }
     .sliders-row, .sliders-row.game-3col { grid-template-columns: 1fr; gap: 7px; }
     .reset-full { display: none; }
     .eval-rank-form { flex-direction: column; align-items: stretch; gap: 6px; }
@@ -468,14 +551,18 @@
     .ranking-card { padding: 12px 12px; }
     .ranking-title { font-size: 16.5px; }
     .ranking-row {
-      grid-template-columns: 34px minmax(0, 1fr) auto;
-      grid-template-rows: auto auto; gap: 2px 8px; padding: 7px 9px;
+      grid-template-columns: 32px minmax(0, 1fr) auto auto;
+      grid-template-rows: auto auto; gap: 2px 6px; padding: 7px 8px;
     }
     .ranking-pos { grid-row: 1 / span 2; font-size: 15px; }
     .ranking-name { font-size: 14px; }
-    .ranking-score-cell { justify-self: end; }
+    .ranking-score-cell { grid-column: 3 / span 2; justify-self: end; }
     .ranking-meta { grid-column: 2; font-size: 11px; }
     .ranking-date { grid-column: 3; justify-self: end; font-size: 10.5px; }
+    .ranking-view-pill { grid-column: 4; justify-self: end; padding: 2px 6px; font-size: 10.5px; }
+    .blade-viewer-card { padding: 11px 11px; gap: 8px; }
+    .blade-viewer-title { font-size: 15.5px; }
+    .blade-viewer-btns button { min-height: 34px; padding: 4px 10px; font-size: 12px; }
   }
   /* スマートフォン横画面専用（<=520px 高さ） */
   @media (max-height: 520px) {
@@ -485,6 +572,7 @@
     .title-group { flex-wrap: nowrap; gap: 8px; }
     .title-left { min-width: 0; gap: 6px; flex-wrap: nowrap; }
     .title-right { gap: 6px; flex-wrap: nowrap; flex: 0 0 auto; }
+    .sound-toggle-btn { min-height: 28px; padding: 2px 8px; font-size: 13px; border-radius: 7px; }
     .rank-open-btn { min-height: 28px; padding: 2px 9px; font-size: 12px; border-radius: 7px; }
     .rank-btn-text { display: inline; }
     .title-full { display: none; }
@@ -513,6 +601,8 @@
     .eval-bars { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     #evalTempCanvas { height: 86px; }
     .ranking-card { max-height: 92dvh; padding: 10px 14px; gap: 7px; }
+    .blade-viewer-card { max-height: 94dvh; padding: 9px 12px; gap: 6px; }
+    .blade-viewer-title { font-size: 15.5px; }
   }
 </style>
 </head>
@@ -527,6 +617,7 @@
         <span id="phaseBadge" class="badge forge">炉前待機中</span>
       </div>
       <div class="title-right">
+        <button id="btnSoundToggle" class="sound-toggle-btn" title="サウンド ON / OFF" aria-label="サウンド切替">🔊</button>
         <button id="btnOpenRanking" class="rank-open-btn" title="ずぶ焼きランキング (Top 20)">🏆<span class="rank-btn-text"> ランキング</span></button>
         <div class="mode-switch">
           <button id="btnModeGame" class="active">火床ゲーム</button>
@@ -682,6 +773,26 @@
     </div>
   </div>
 
+  <div id="bladeViewerModal" class="blade-viewer-modal" role="dialog" aria-modal="true" aria-label="登録刀身の鑑賞">
+    <div class="blade-viewer-card">
+      <div class="blade-viewer-head">
+        <div class="blade-viewer-title-wrap">
+          <div id="bladeViewerTitle" class="blade-viewer-title">刀身鑑賞</div>
+          <div id="bladeViewerMeta" class="blade-viewer-meta"></div>
+        </div>
+        <div class="blade-viewer-btns">
+          <button id="btnBladeZoom" disabled>🔍 拡大 (2x)</button>
+          <button id="btnBladeDownload" disabled>💾 保存</button>
+          <button id="btnBladeViewerClose">✕ 閉じる</button>
+        </div>
+      </div>
+      <div id="bladeViewerBody" class="blade-viewer-body">
+        <div id="bladeViewerStatus" class="blade-viewer-status">刀身画像を読み込み中...</div>
+        <img id="bladeViewerImg" class="blade-viewer-img" alt="登録された日本刀の刀身画像">
+      </div>
+    </div>
+  </div>
+
 <script>
 (() => {
   "use strict";
@@ -710,6 +821,17 @@
     const LS_RANK_KEY = "katana_zubuyaki_rankings_v1";
     const LS_NAME_KEY = "katana_zubuyaki_player_name_v1";
     const VALID_GRADES = new Set(["最上作", "上々作", "上作", "中作", "失敗作", "刃切れ (失敗)"]);
+    const MAX_IMG_LEN = 260000;
+    const IMG_URL_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+    const imageCache = new Map();
+
+    function isValidImageDataUrl(s) {
+      return typeof s === "string" && s.length > 32 && s.length <= MAX_IMG_LEN && IMG_URL_RE.test(s);
+    }
+
+    function hasCachedImage(id) {
+      return !!(id && imageCache.has(id));
+    }
 
     function isRemoteEnabled() {
       const u = String(SUPABASE_CONFIG.url || "").trim();
@@ -802,7 +924,21 @@
     }
 
     function writeLocalRows(rows) {
-      try { localStorage.setItem(LS_RANK_KEY, JSON.stringify(rows.slice(0, 100))); } catch (_) {}
+      const list = rows.slice(0, 100);
+      try {
+        localStorage.setItem(LS_RANK_KEY, JSON.stringify(list));
+        return;
+      } catch (_) {}
+      // 容量超過時は下位／古い記録の画像から順に外して確実にスコアは保持
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i] && list[i].blade_image) {
+          list[i] = Object.assign({}, list[i], { blade_image: null, has_image: false });
+          try {
+            localStorage.setItem(LS_RANK_KEY, JSON.stringify(list));
+            return;
+          } catch (_) {}
+        }
+      }
     }
 
     function buildPayload(playerName, ev, waterTemp, carbon) {
@@ -844,75 +980,153 @@
       }
       // DB側に既存重複が残っている間も確実に Top 20 の異なる刀工を揃えるため余裕を持って取得し重複排除
       const fetchLim = Math.max(lim, 200);
-      const query = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
-      const res = await fetchWithTimeout(`${getRestEndpoint()}?${query}`, {
+      const qWithImg = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at,has_image&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
+      let res = await fetchWithTimeout(`${getRestEndpoint()}?${qWithImg}`, {
         method: "GET",
         headers: buildHeaders({ Accept: "application/json" })
       }, 10000);
       if (!res.ok) {
         const txt = await res.text().catch(() => "");
-        throw new Error(`Supabase取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
+        // 新 schema.sql 未適用の環境では has_image 無しで自動リトライし一覧表示を継続
+        const missingCol = res.status === 400 && (txt.indexOf("has_image") >= 0 || txt.indexOf("42703") >= 0);
+        if (!missingCol) {
+          throw new Error(`Supabase取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
+        }
+        const qLegacy = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
+        res = await fetchWithTimeout(`${getRestEndpoint()}?${qLegacy}`, {
+          method: "GET",
+          headers: buildHeaders({ Accept: "application/json" })
+        }, 10000);
+        if (!res.ok) {
+          const txt2 = await res.text().catch(() => "");
+          throw new Error(`Supabase取得エラー (${res.status})${txt2 ? ": " + txt2.slice(0, 80) : ""}`);
+        }
       }
       const rows = await res.json();
       return { source: "supabase", rows: dedupeBestByPlayer(rows).slice(0, lim) };
     }
 
-    async function submitScore(playerName, ev, waterTemp, carbon) {
+    async function fetchBladeImage(row) {
+      if (!row) return null;
+      if (row.id && imageCache.has(row.id)) return imageCache.get(row.id);
+      if (isValidImageDataUrl(row.blade_image)) {
+        if (row.id) imageCache.set(row.id, row.blade_image);
+        return row.blade_image;
+      }
+      if (!isRemoteEnabled() || !row.id) return null;
+      const query = `id=eq.${encodeURIComponent(row.id)}&select=id,blade_image&limit=1`;
+      const res = await fetchWithTimeout(`${getRestEndpoint()}?${query}`, {
+        method: "GET",
+        headers: buildHeaders({ Accept: "application/json" })
+      }, 12000);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => "");
+        throw new Error(`画像取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
+      }
+      const arr = await res.json().catch(() => []);
+      const img = Array.isArray(arr) && arr[0] ? arr[0].blade_image : null;
+      if (isValidImageDataUrl(img)) {
+        imageCache.set(row.id, img);
+        return img;
+      }
+      return null;
+    }
+
+    async function submitScore(playerName, ev, waterTemp, carbon, bladeImage) {
       const payload = buildPayload(playerName, ev, waterTemp, carbon);
+      const validImg = isValidImageDataUrl(bladeImage) ? bladeImage : null;
       saveName(payload.player_name);
+
       if (!isRemoteEnabled()) {
         const rows = dedupeBestByPlayer(readLocalRows());
         const key = nameKey(payload.player_name);
         const existingIdx = rows.findIndex((r) => nameKey(r.player_name) === key);
         const row = Object.assign(
-          { id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, created_at: new Date().toISOString() },
+          {
+            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            created_at: new Date().toISOString(),
+            blade_image: validImg,
+            has_image: !!validImg
+          },
           payload
         );
         if (existingIdx >= 0) {
           const prev = rows[existingIdx];
           if (!isBetterRow(row, prev)) {
             writeLocalRows(rows);
-            return { source: "local", status: "kept_best", row: prev };
+            return { source: "local", status: "kept_best", row: prev, imageSaved: !!prev.blade_image };
+          }
+          if (!row.blade_image && isValidImageDataUrl(prev.blade_image)) {
+            row.blade_image = prev.blade_image;
+            row.has_image = true;
           }
           rows[existingIdx] = row;
           writeLocalRows(sortRows(rows));
-          return { source: "local", status: "updated", row };
+          if (validImg) imageCache.set(row.id, validImg);
+          return { source: "local", status: "updated", row, imageSaved: !!row.blade_image };
         }
         writeLocalRows(sortRows(rows.concat([row])));
-        return { source: "local", status: "inserted", row };
+        if (validImg) imageCache.set(row.id, validImg);
+        return { source: "local", status: "inserted", row, imageSaved: !!validImg };
       }
 
-      // 優先：Supabase 自己ベスト更新 RPC（1刀工名1レコード・高得点時のみ安全に更新）
+      const rpcBody = {
+        p_player_name: payload.player_name,
+        p_score: payload.score,
+        p_grade: payload.grade,
+        p_mean_temp: payload.mean_temp,
+        p_temp_std: payload.temp_std,
+        p_water_temp: payload.water_temp,
+        p_carbon: payload.carbon,
+        p_sori_mm: payload.sori_mm
+      };
+
+      // 優先：新 9 引数 submit_ranking RPC（1刀工名1レコード・自己ベスト更新＋刀身画像保存）
       const rpcRes = await fetchWithTimeout(getRpcEndpoint("submit_ranking"), {
         method: "POST",
         headers: buildHeaders({
           "Content-Type": "application/json",
           Accept: "application/json"
         }),
-        body: JSON.stringify({
-          p_player_name: payload.player_name,
-          p_score: payload.score,
-          p_grade: payload.grade,
-          p_mean_temp: payload.mean_temp,
-          p_temp_std: payload.temp_std,
-          p_water_temp: payload.water_temp,
-          p_carbon: payload.carbon,
-          p_sori_mm: payload.sori_mm
-        })
-      }, 10000);
+        body: JSON.stringify(Object.assign({}, rpcBody, { p_blade_image: validImg }))
+      }, 15000);
 
       if (rpcRes.ok) {
         const data = await rpcRes.json().catch(() => null);
         const row = (data && data.row) ? data.row : payload;
         const status = (data && data.status) ? data.status : "inserted";
-        return { source: "supabase", status, row };
+        if (validImg && status !== "kept_best" && row && row.id) {
+          imageCache.set(row.id, validImg);
+        }
+        return { source: "supabase", status, row, imageSaved: !!(validImg && status !== "kept_best") };
       }
 
       const rpcTxt = await rpcRes.text().catch(() => "");
-      // RPC未適用（404 / PGRST202）の間は旧INSERTへ自動フォールバック
+      // 新 RPC 未適用（404 / PGRST202）の間は旧 8 引数 RPC → 旧 INSERT の順に自動フォールバック
       const rpcMissing = rpcRes.status === 404 || rpcTxt.indexOf("PGRST202") >= 0;
       if (!rpcMissing) {
         throw new Error(`Supabase登録エラー (${rpcRes.status})${rpcTxt ? ": " + rpcTxt.slice(0, 80) : ""}`);
+      }
+
+      const legacyRpcRes = await fetchWithTimeout(getRpcEndpoint("submit_ranking"), {
+        method: "POST",
+        headers: buildHeaders({
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        }),
+        body: JSON.stringify(rpcBody)
+      }, 10000);
+      if (legacyRpcRes.ok) {
+        const data = await legacyRpcRes.json().catch(() => null);
+        const row = (data && data.row) ? data.row : payload;
+        const status = (data && data.status) ? data.status : "inserted";
+        return { source: "supabase", status, row, imageSaved: false, schemaLegacy: true };
+      }
+
+      const legacyTxt = await legacyRpcRes.text().catch(() => "");
+      const legacyMissing = legacyRpcRes.status === 404 || legacyTxt.indexOf("PGRST202") >= 0;
+      if (!legacyMissing) {
+        throw new Error(`Supabase登録エラー (${legacyRpcRes.status})${legacyTxt ? ": " + legacyTxt.slice(0, 80) : ""}`);
       }
 
       const res = await fetchWithTimeout(getRestEndpoint(), {
@@ -930,10 +1144,551 @@
       }
       const data = await res.json().catch(() => []);
       const row = Array.isArray(data) && data.length > 0 ? data[0] : payload;
-      return { source: "supabase", status: "inserted", row };
+      return { source: "supabase", status: "inserted", row, imageSaved: false, schemaLegacy: true };
     }
 
-    return { isRemoteEnabled, loadSavedName, sanitizeName, nameKey, dedupeBestByPlayer, fetchTop, submitScore };
+    return {
+      isRemoteEnabled, isValidImageDataUrl, hasCachedImage, loadSavedName, sanitizeName, nameKey,
+      dedupeBestByPlayer, fetchTop, fetchBladeImage, submitScore
+    };
+  })();
+
+  // ========================================================================
+  // 0.5 Web Audio プロシージャル鍛冶場・焼入れサウンドエンジン（外部ファイルゼロ）
+  // ========================================================================
+  const Sound = (() => {
+    const LS_SOUND_KEY = "katana_zubuyaki_sound_v1";
+    const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+    let enabled = true;
+    try {
+      const saved = localStorage.getItem(LS_SOUND_KEY);
+      if (saved === "0") enabled = false;
+    } catch (_) {}
+
+    let ctx = null;
+    let initialized = false;
+    let iosAudioKicked = false;
+    let masterGain = null;
+    let compressor = null;
+    let whiteBuf = null;
+    let pinkBuf = null;
+    let brownBuf = null;
+
+    let forgeLp = null, forgeGain = null;
+    let forgeSubLp = null, forgeSubGain = null;
+    let forgeBp = null, forgeHissGain = null;
+    let boilBp = null, boilGain = null;
+    let bubBp = null, bubGain = null;
+
+    function clampV(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+    function normalizePeak(data, targetPeak) {
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const a = Math.abs(data[i]);
+        if (a > peak) peak = a;
+      }
+      if (peak > 1e-6) {
+        const s = targetPeak / peak;
+        for (let i = 0; i < data.length; i++) data[i] *= s;
+      }
+    }
+
+    function createNoiseBuffer(audioCtx, seconds, mode) {
+      const len = Math.max(1024, Math.floor(audioCtx.sampleRate * seconds));
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      if (mode === "pink") {
+        // Paul Kellet 7-pole pink noise: スマホ／PC スピーカーでも通る 120Hz–4kHz の豊かな帯域エネルギー
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + w * 0.0555179;
+          b1 = 0.99332 * b1 + w * 0.0750759;
+          b2 = 0.96900 * b2 + w * 0.1538520;
+          b3 = 0.86650 * b3 + w * 0.3104856;
+          b4 = 0.55000 * b4 + w * 0.5329522;
+          b5 = -0.7616 * b5 - w * 0.0168980;
+          data[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362;
+          b6 = w * 0.115926;
+        }
+        normalizePeak(data, 0.92);
+      } else if (mode === "brown") {
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          last = (last + 0.045 * w) / 1.045;
+          data[i] = last;
+        }
+        normalizePeak(data, 0.92);
+      } else {
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
+      return buf;
+    }
+
+    function kickSilentIosAudio() {
+      if (iosAudioKicked) return;
+      iosAudioKicked = true;
+      try {
+        const a = new Audio(SILENT_WAV);
+        a.playsInline = true;
+        a.volume = 0.01;
+        const p = a.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => { iosAudioKicked = false; });
+        }
+      } catch (_) {
+        iosAudioKicked = false;
+      }
+    }
+
+    function kickSilentBuffer() {
+      if (!ctx) return;
+      try {
+        const b = ctx.createBuffer(1, 1, ctx.sampleRate || 44100);
+        const s = ctx.createBufferSource();
+        s.buffer = b;
+        s.connect(ctx.destination);
+        s.start(0);
+      } catch (_) {}
+    }
+
+    function silenceContinuous(tau) {
+      if (!ctx || !initialized) return;
+      const now = ctx.currentTime;
+      const t = tau || 0.08;
+      if (forgeGain) forgeGain.gain.setTargetAtTime(0.0001, now, t);
+      if (forgeSubGain) forgeSubGain.gain.setTargetAtTime(0.0001, now, t);
+      if (forgeHissGain) forgeHissGain.gain.setTargetAtTime(0.0001, now, t);
+      if (boilGain) boilGain.gain.setTargetAtTime(0.0001, now, t);
+      if (bubGain) bubGain.gain.setTargetAtTime(0.0001, now, t);
+    }
+
+    function initGraph() {
+      if (initialized || !ctx) return;
+      masterGain = ctx.createGain();
+      masterGain.gain.value = enabled ? 1.0 : 0.0001;
+
+      if (typeof ctx.createDynamicsCompressor === "function") {
+        compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.004;
+        compressor.release.value = 0.15;
+        masterGain.connect(compressor);
+        compressor.connect(ctx.destination);
+      } else {
+        masterGain.connect(ctx.destination);
+      }
+
+      whiteBuf = createNoiseBuffer(ctx, 3.0, "white");
+      pinkBuf = createNoiseBuffer(ctx, 3.0, "pink");
+      brownBuf = createNoiseBuffer(ctx, 3.0, "brown");
+
+      // 炭火・炎の主唸り（正規化ピンクノイズ：小型スピーカーでも聞こえる存在感）
+      const forgeSrc = ctx.createBufferSource();
+      forgeSrc.buffer = pinkBuf;
+      forgeSrc.loop = true;
+      forgeLp = ctx.createBiquadFilter();
+      forgeLp.type = "lowpass";
+      forgeLp.frequency.value = 420;
+      forgeLp.Q.value = 0.85;
+      forgeGain = ctx.createGain();
+      forgeGain.gain.value = 0.0001;
+      forgeSrc.connect(forgeLp);
+      forgeLp.connect(forgeGain);
+      forgeGain.connect(masterGain);
+      forgeSrc.start();
+
+      // 炉の胴鳴り（正規化ブラウンノイズ：低域の厚み）
+      const forgeSubSrc = ctx.createBufferSource();
+      forgeSubSrc.buffer = brownBuf;
+      forgeSubSrc.loop = true;
+      forgeSubLp = ctx.createBiquadFilter();
+      forgeSubLp.type = "lowpass";
+      forgeSubLp.frequency.value = 220;
+      forgeSubLp.Q.value = 0.7;
+      forgeSubGain = ctx.createGain();
+      forgeSubGain.gain.value = 0.0001;
+      forgeSubSrc.connect(forgeSubLp);
+      forgeSubLp.connect(forgeSubGain);
+      forgeSubGain.connect(masterGain);
+      forgeSubSrc.start();
+
+      // 炎の揺らぎ・上昇気流ヒス（ホワイトノイズ＋3.2Hz LFO）
+      const forgeHissSrc = ctx.createBufferSource();
+      forgeHissSrc.buffer = whiteBuf;
+      forgeHissSrc.loop = true;
+      forgeBp = ctx.createBiquadFilter();
+      forgeBp.type = "bandpass";
+      forgeBp.frequency.value = 1100;
+      forgeBp.Q.value = 0.85;
+      const forgeLfo = ctx.createOscillator();
+      forgeLfo.type = "sine";
+      forgeLfo.frequency.value = 3.2;
+      const forgeLfoAmt = ctx.createGain();
+      forgeLfoAmt.gain.value = 160;
+      forgeLfo.connect(forgeLfoAmt);
+      forgeLfoAmt.connect(forgeBp.frequency);
+      forgeLfo.start();
+      forgeHissGain = ctx.createGain();
+      forgeHissGain.gain.value = 0.0001;
+      forgeHissSrc.connect(forgeBp);
+      forgeBp.connect(forgeHissGain);
+      forgeHissGain.connect(masterGain);
+      forgeHissSrc.start();
+
+      // 入水・沸騰音（蒸気膜ジュワーッ＋ピンクノイズ泡揺らぎ＋7.2Hz LFO）
+      const boilSrc = ctx.createBufferSource();
+      boilSrc.buffer = whiteBuf;
+      boilSrc.loop = true;
+      boilBp = ctx.createBiquadFilter();
+      boilBp.type = "bandpass";
+      boilBp.frequency.value = 1900;
+      boilBp.Q.value = 0.72;
+      boilGain = ctx.createGain();
+      boilGain.gain.value = 0.0001;
+      boilSrc.connect(boilBp);
+      boilBp.connect(boilGain);
+      boilGain.connect(masterGain);
+      boilSrc.start();
+
+      const bubSrc = ctx.createBufferSource();
+      bubSrc.buffer = pinkBuf;
+      bubSrc.loop = true;
+      bubBp = ctx.createBiquadFilter();
+      bubBp.type = "bandpass";
+      bubBp.frequency.value = 380;
+      bubBp.Q.value = 1.5;
+      const bubLfo = ctx.createOscillator();
+      bubLfo.type = "sine";
+      bubLfo.frequency.value = 7.2;
+      const bubLfoAmt = ctx.createGain();
+      bubLfoAmt.gain.value = 140;
+      bubLfo.connect(bubLfoAmt);
+      bubLfoAmt.connect(bubBp.frequency);
+      bubLfo.start();
+      bubGain = ctx.createGain();
+      bubGain.gain.value = 0.0001;
+      bubSrc.connect(bubBp);
+      bubBp.connect(bubGain);
+      bubGain.connect(masterGain);
+      bubSrc.start();
+
+      initialized = true;
+    }
+
+    function unlock() {
+      try {
+        try {
+          if (typeof navigator !== "undefined" && navigator.audioSession) {
+            navigator.audioSession.type = "playback";
+          }
+        } catch (_) {}
+        kickSilentIosAudio();
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        if (!ctx) ctx = new AudioCtx();
+        if (!initialized) initGraph();
+        kickSilentBuffer();
+        if (ctx.state !== "running") {
+          ctx.resume().catch(() => {});
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function runWhenRunning(fn) {
+      if (!enabled) return;
+      if (!ctx || !initialized) {
+        if (!unlock()) return;
+      }
+      if (!ctx || !initialized) return;
+      if (ctx.state === "running") {
+        fn();
+        return;
+      }
+      try {
+        const res = ctx.resume();
+        if (res && typeof res.then === "function") {
+          res.then(() => {
+            if (enabled && ctx && ctx.state === "running") fn();
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function setEnabled(on) {
+      enabled = !!on;
+      try { localStorage.setItem(LS_SOUND_KEY, enabled ? "1" : "0"); } catch (_) {}
+      if (ctx && masterGain) {
+        const now = ctx.currentTime;
+        masterGain.gain.setTargetAtTime(enabled ? 1.0 : 0.0001, now, 0.03);
+      }
+      if (!enabled) silenceContinuous(0.05);
+      return enabled;
+    }
+
+    function playToneRaw(freq, dur, vol, type, delaySec) {
+      if (!enabled || !initialized || !ctx || ctx.state !== "running") return;
+      try {
+        const t0 = ctx.currentTime + (delaySec || 0);
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.04);
+      } catch (_) {}
+    }
+
+    function playTone(freq, dur, vol, type, delaySec) {
+      runWhenRunning(() => playToneRaw(freq, dur, vol, type, delaySec));
+    }
+
+    function playNoiseBurstRaw(buf, freq, q, type, dur, vol, pitchEnd) {
+      if (!enabled || !initialized || !ctx || ctx.state !== "running" || !buf) return;
+      try {
+        const now = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const flt = ctx.createBiquadFilter();
+        flt.type = type;
+        flt.frequency.setValueAtTime(freq, now);
+        if (pitchEnd) flt.frequency.exponentialRampToValueAtTime(Math.max(40, pitchEnd), now + dur);
+        flt.Q.value = q;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(vol, now + Math.min(0.014, dur * 0.22));
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(flt);
+        flt.connect(g);
+        g.connect(masterGain);
+        const startOff = Math.random() * 2.0;
+        src.start(now, startOff, dur + 0.02);
+        src.stop(now + dur + 0.03);
+      } catch (_) {}
+    }
+
+    function playCrackleRaw(power) {
+      const p = clampV(power, 0, 1);
+      playNoiseBurstRaw(
+        whiteBuf,
+        2200 + Math.random() * 3000,
+        1.4,
+        "bandpass",
+        0.024 + Math.random() * 0.028,
+        0.22 + 0.34 * p
+      );
+      if (Math.random() < 0.35) {
+        playNoiseBurstRaw(
+          pinkBuf,
+          950 + Math.random() * 750,
+          1.6,
+          "bandpass",
+          0.032,
+          0.16 + 0.18 * p
+        );
+      }
+    }
+
+    function playBubblePopRaw(subAct, tAct) {
+      if (!enabled || !initialized || !ctx || ctx.state !== "running") return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const f0 = 190 + Math.random() * 360;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f0, now);
+        osc.frequency.exponentialRampToValueAtTime(f0 * 2.4, now + 0.055);
+        const vol = clampV(0.08 + 0.18 * subAct * tAct, 0.06, 0.26);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(vol, now + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      } catch (_) {}
+    }
+
+    function playToggleOn() {
+      playTone(880, 0.18, 0.16, "sine", 0);
+    }
+
+    function toggle() {
+      const next = !enabled;
+      setEnabled(next);
+      if (next) {
+        unlock();
+        playToggleOn();
+      }
+      return next;
+    }
+
+    function updateContinuous(p) {
+      if (!enabled || !initialized || !ctx || document.hidden || !p || p.isBatch) {
+        silenceContinuous(0.1);
+        return;
+      }
+      if (ctx.state !== "running") return;
+      const now = ctx.currentTime;
+      const ph = p.phase;
+      const rawDt = p.rawDt || 0.016;
+
+      if (ph === "FORGE_HEATING") {
+        const power = clampV(1.0 - (p.distNorm === undefined ? 0.35 : p.distNorm), 0.0, 1.0);
+        forgeLp.frequency.setTargetAtTime(240 + 680 * power, now, 0.08);
+        forgeGain.gain.setTargetAtTime(0.14 + 0.48 * power, now, 0.08);
+        forgeSubLp.frequency.setTargetAtTime(160 + 180 * power, now, 0.08);
+        forgeSubGain.gain.setTargetAtTime(0.10 + 0.30 * power, now, 0.08);
+        forgeBp.frequency.setTargetAtTime(780 + 1020 * power, now, 0.08);
+        forgeHissGain.gain.setTargetAtTime(0.045 + 0.165 * power, now, 0.08);
+
+        if (Math.random() < (2.8 + 8.0 * power) * rawDt) playCrackleRaw(power);
+
+        boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
+      } else if (ph === "HEATING") {
+        forgeLp.frequency.setTargetAtTime(480, now, 0.10);
+        forgeGain.gain.setTargetAtTime(0.34, now, 0.12);
+        forgeSubLp.frequency.setTargetAtTime(240, now, 0.10);
+        forgeSubGain.gain.setTargetAtTime(0.22, now, 0.12);
+        forgeBp.frequency.setTargetAtTime(1150, now, 0.10);
+        forgeHissGain.gain.setTargetAtTime(0.09, now, 0.12);
+        if (Math.random() < 3.5 * rawDt) playCrackleRaw(0.55);
+        boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
+      } else if (ph === "SUBMERGING" || ph === "QUENCHING") {
+        forgeGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        forgeSubGain.gain.setTargetAtTime(0.0001, now, 0.08);
+        forgeHissGain.gain.setTargetAtTime(0.0001, now, 0.08);
+
+        const wTemp = p.waterTemp === undefined ? 28 : p.waterTemp;
+        const wNorm = clampV((wTemp - 5.0) / 60.0, 0.0, 1.0);
+        const boilFreq = clampV(2900 - 32 * wTemp, 950, 2750);
+        const rawSub = p.subRatio === undefined ? (ph === "QUENCHING" ? 1.0 : 0.0) : p.subRatio;
+        const subAct = ph === "QUENCHING"
+          ? Math.max(0.85, clampV(rawSub, 0.0, 1.0))
+          : clampV(rawSub, 0.0, 1.0);
+        const boilPow = clampV(p.boilPow || 0, 0.0, 1.0);
+        const vapMix = 0.45 + 0.55 * clampV(p.meanVapor || 0, 0.0, 1.4);
+        const wetMix = 0.55 + 0.45 * clampV(p.meanWet || 0, 0.0, 1.0);
+
+        if (boilPow <= 0.004 || subAct <= 0.005) {
+          boilGain.gain.setTargetAtTime(0.0001, now, 0.10);
+          bubGain.gain.setTargetAtTime(0.0001, now, 0.10);
+        } else {
+          const tDrive = Math.pow(boilPow, 0.72);
+          const bubDrive = Math.pow(boilPow, 0.58);
+          boilBp.frequency.setTargetAtTime(boilFreq * (0.72 + 0.28 * tDrive), now, 0.09);
+          boilGain.gain.setTargetAtTime(0.0001 + subAct * tDrive * vapMix * (0.56 + 0.24 * (1.0 - wNorm)), now, 0.08);
+          bubBp.frequency.setTargetAtTime((280 + 180 * (1.0 - wNorm)) * (0.78 + 0.22 * bubDrive), now, 0.09);
+          bubGain.gain.setTargetAtTime(0.0001 + subAct * bubDrive * wetMix * 0.56, now, 0.09);
+
+          if (subAct > 0.1 && boilPow > 0.02 && Math.random() < (2.0 + 22.0 * subAct * tDrive * wetMix) * rawDt) {
+            playBubblePopRaw(subAct, tDrive);
+          }
+        }
+      } else {
+        silenceContinuous(0.12);
+      }
+    }
+
+    function playIgnite() {
+      runWhenRunning(() => {
+        playNoiseBurstRaw(pinkBuf, 620, 0.7, "bandpass", 0.46, 0.68, 200);
+        playCrackleRaw(0.9);
+      });
+    }
+
+    function playSplash(hotScale) {
+      const hs = clampV(hotScale === undefined ? 1.0 : hotScale, 0.0, 1.0);
+      runWhenRunning(() => {
+        playNoiseBurstRaw(pinkBuf, 420, 1.0, "lowpass", 0.30, 0.46, 140);
+        if (hs > 0.04) {
+          playNoiseBurstRaw(whiteBuf, 2400, 0.65, "bandpass", 0.22 + 0.58 * hs, 0.16 + 0.58 * hs, 680);
+        }
+      });
+    }
+
+    function playLift() {
+      runWhenRunning(() => {
+        playNoiseBurstRaw(whiteBuf, 1200, 1.0, "bandpass", 0.52, 0.30, 360);
+        playToneRaw(1046.5, 0.55, 0.07, "sine", 0.04);
+      });
+    }
+
+    function playResult(ev) {
+      if (!ev) return;
+      runWhenRunning(() => {
+        if (ev.cracked) {
+          // 刃切れ（金属破断）：鋭い「ピキッ…！」
+          playNoiseBurstRaw(whiteBuf, 3800, 1.1, "highpass", 0.03, 0.65);
+          playToneRaw(3180, 0.46, 0.28, "sine", 0.0);
+          playToneRaw(4790, 0.34, 0.22, "sine", 0.004);
+          playToneRaw(6310, 0.25, 0.16, "triangle", 0.006);
+          try {
+            const now = ctx.currentTime;
+            const thud = ctx.createOscillator();
+            const tg = ctx.createGain();
+            thud.type = "triangle";
+            thud.frequency.setValueAtTime(120, now);
+            thud.frequency.exponentialRampToValueAtTime(45, now + 0.24);
+            tg.gain.setValueAtTime(0.38, now);
+            tg.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+            thud.connect(tg);
+            tg.connect(masterGain);
+            thud.start(now);
+            thud.stop(now + 0.28);
+          } catch (_) {}
+        } else if (ev.total >= 90) {
+          // 最上作：澄んだ和風の響き
+          playToneRaw(587.33, 1.4, 0.24, "sine", 0.0);
+          playToneRaw(880.0, 1.3, 0.19, "sine", 0.09);
+          playToneRaw(1174.66, 1.5, 0.16, "sine", 0.18);
+        } else if (ev.total >= 65) {
+          // 上々作・上作
+          playToneRaw(587.33, 1.0, 0.22, "sine", 0.0);
+          playToneRaw(880.0, 1.1, 0.16, "sine", 0.11);
+        } else {
+          // 中作・失敗作：控えめな低音
+          playToneRaw(196, 0.50, 0.22, "triangle", 0.0);
+          playToneRaw(146.8, 0.65, 0.18, "triangle", 0.06);
+        }
+      });
+    }
+
+    // グローバル Capture フェーズで初回操作／suspended・interrupted 復帰を確実にアンロック
+    function onGlobalGesture() {
+      if (enabled && (!initialized || !ctx || ctx.state !== "running")) {
+        unlock();
+      }
+    }
+    ["pointerdown", "touchstart", "touchend", "click", "keydown"].forEach((evName) => {
+      window.addEventListener(evName, onGlobalGesture, { capture: true, passive: true });
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) silenceContinuous(0.05);
+    });
+
+    return {
+      isEnabled: () => enabled,
+      getStatus: () => ({ enabled, initialized, state: ctx ? ctx.state : "none" }),
+      unlock, setEnabled, toggle, updateContinuous,
+      playIgnite, playSplash, playLift, playToggleOn, playResult
+    };
   })();
 
   // ========================================================================
@@ -1169,6 +1924,13 @@
     const peakHeatArr = new Float32Array(N);
     const peakHeatCol = new Float32Array(NX);
     let hasCoarsePeak = false;
+    // 火床ゲーム用：表面脱炭履歴（750℃超の長時間加熱で不可逆的に進行する炭素損失 %C）
+    const decarbArr = new Float32Array(N);
+    const decarbCol = new Float32Array(NX);
+    let hasDecarb = false;
+    let liveMeanDecarb = 0.0;
+    let liveMaxDecarb = 0.0;
+    let livePeakTemp = 25.0;
     const forgeProfCol = new Float32Array(NX);
     const colAustFrac = new Float32Array(NX);
     const colAustCore = new Float32Array(NX);
@@ -1491,6 +2253,12 @@
       initHeatCol.fill(T0);
       peakHeatCol.fill(T0);
       hasCoarsePeak = T0 >= 900.0;
+      decarbArr.fill(0.0);
+      decarbCol.fill(0.0);
+      hasDecarb = false;
+      liveMeanDecarb = 0.0;
+      liveMaxDecarb = 0.0;
+      livePeakTemp = T0;
       secTemp.fill(T0);
       clearQuenchFields(initVapor);
     }
@@ -1548,6 +2316,7 @@
       const nearBiasAmp = 0.08 * Math.pow(clamp(1.0 - dNorm * 1.45, 0.0, 1.0), 1.3);
       const yBiasBase = 1.0 - 0.5 * nearBiasAmp;
 
+      let pkTNow = 25.0, sumD = 0.0, cntD = 0, maxD = 0.0;
       for (let s = 0; s < subSteps; s++) {
         const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
         const nT0A = t0Next, nT1A = t1Next, nT2A = t2Next, nT3A = t3Next;
@@ -1620,6 +2389,23 @@
                 peakHeatArr[idx] = cellPeak;
                 if (cellPeak >= 896.0) hasCoarsePeak = true;
               }
+              if (nT0 > 750.0) {
+                const uT = (nT0 - 750.0) * 0.01;
+                const edgeMult = 1.0 + 0.35 * ny;
+                const dC = 0.00032 * (Math.exp(2.25 * uT) - 1.0) * edgeMult * dt;
+                const nd = decarbArr[idx] + dC;
+                decarbArr[idx] = nd > 0.38 ? 0.38 : nd;
+                if (nd >= 0.03) hasDecarb = true;
+              }
+              if (ix >= 8 && ix < NX - 2) {
+                if (nT0 > pkTNow) pkTNow = nT0;
+                if (ny >= shinogiNormYArr[ix]) {
+                  const dv = decarbArr[idx];
+                  sumD += dv;
+                  cntD++;
+                  if (dv > maxD) maxD = dv;
+                }
+              }
             }
           }
         }
@@ -1628,6 +2414,9 @@
         t2 = nT2A; t2Next = aT2;
         t3 = nT3A; t3Next = aT3;
       }
+      livePeakTemp = pkTNow;
+      liveMeanDecarb = cntD > 0 ? sumD / cntD : 0.0;
+      liveMaxDecarb = maxD;
     }
 
     // 火床で部分加熱した8層温度分布をそのまま入水初期条件としてスナップショット＆焼入れ準備
@@ -1636,6 +2425,7 @@
       noseActive = true;
       useLocalHeat = true;
       hasCoarsePeak = false;
+      hasDecarb = false;
 
       for (let idx = 0; idx < N; idx++) {
         const avgT = F0 * t0[idx] + F1 * t1[idx] + F2 * t2[idx] + F3 * t3[idx];
@@ -1643,33 +2433,42 @@
         initHeatArr[idx] = curT;
         if (curT > peakHeatArr[idx]) peakHeatArr[idx] = curT;
         if (peakHeatArr[idx] >= 896.0) hasCoarsePeak = true;
+        if (decarbArr[idx] >= 0.03) hasDecarb = true;
         tempSurf[idx] = t0[idx];
         temp[idx] = avgT;
       }
 
-      // 各列の刃文帯（平地〜刃先）代表加熱温度 ＆ 加熱中最高到達温度を算出
+      // 各列の刃文帯（平地〜刃先）代表加熱温度 ＆ 加熱中最高到達温度 ＆ 脱炭量を算出
       let sumBody = 0, cntBody = 0;
+      let sumDecarb = 0, maxDecarb = 0;
       const bodyTemps = [];
       for (let ix = 0; ix < NX; ix++) {
         const sNorm = shinogiNormYArr[ix];
         const iy0 = clamp(Math.floor(NY * (sNorm + 0.14 * (1.0 - sNorm))), 0, NY - 2);
         const iy1 = NY - 2;
-        let sT = 0, sPk = 0, cT = 0;
+        let sT = 0, sPk = 0, sDc = 0, cT = 0;
         for (let iy = iy0; iy <= iy1; iy++) {
           const id = iy * NX + ix;
           sT += initHeatArr[id];
           sPk += peakHeatArr[id];
+          sDc += decarbArr[id];
           cT++;
         }
         const colT = cT > 0 ? sT / cT : 25.0;
+        const colDc = cT > 0 ? sDc / cT : 0.0;
         initHeatCol[ix] = colT;
         peakHeatCol[ix] = cT > 0 ? sPk / cT : colT;
+        decarbCol[ix] = colDc;
         if (ix >= 8 && ix < NX - 4) {
           sumBody += colT;
+          sumDecarb += colDc;
+          if (colDc > maxDecarb) maxDecarb = colDc;
           cntBody++;
           bodyTemps.push(colT);
         }
       }
+      liveMeanDecarb = cntBody > 0 ? sumDecarb / cntBody : 0.0;
+      liveMaxDecarb = maxDecarb;
       bodyTemps.sort((a, b) => a - b);
       localMeanHeat = cntBody > 0 ? sumBody / cntBody : 25.0;
       const p95Idx = Math.min(bodyTemps.length - 1, Math.floor(bodyTemps.length * 0.95));
@@ -1847,12 +2646,14 @@
       // 肉厚依存の炉加熱到達温度（火床ゲーム時は実加熱スナップショット initHeatArr[idx]）から局所オーステナイト化率を算出
       const localHeat = p.useLocalHeat ? initHeatArr[idx] : (p.heatTemp - 18.0 * thickGradArr[idx]);
       const localAust = clamp((localHeat - 727.0) * p.invAcSpan, 0.0, 1.0);
+      const locDecarb = p.useLocalHeat ? decarbArr[idx] : 0.0;
+      const decarbSoft = locDecarb > 0.03 ? clamp((locDecarb - 0.03) / 0.16, 0.0, 1.0) : 0.0;
       const rNose0 = 200.0 / (noseT0[idx] > 0.14 ? noseT0[idx] : 0.14);
-      const rCrit0 = (p.useLocalHeat ? colRcritBase[ix] : p.RcritBase) * hadaMod * effNear;
+      const rCrit0 = ((p.useLocalHeat ? colRcritBase[ix] : p.RcritBase) + 260.0 * locDecarb) * hadaMod * effNear;
       const ratioPure = rNose0 / (rCrit0 > 20.0 ? rCrit0 : 20.0);
       const ratio = ratioPure + muneEdgeBoostArr[idx];
-      const slopeUse = p.useLocalHeat ? colCctSlope[ix] : cctSlope;
-      const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * slopeUse))) * localAust;
+      const slopeUse = (p.useLocalHeat ? colCctSlope[ix] : cctSlope) * (1.0 - 0.42 * decarbSoft);
+      const fM0 = (1.0 / (1.0 + Math.exp(-(ratio - 1.0) * slopeUse))) * localAust * (1.0 - 0.28 * decarbSoft);
       mart[idx] = fM0 * (0.04 + 0.96 * muneKeep);
       if (!isMune) {
         const dTro = (ratioPure - 0.80) / p.troSigma;
@@ -2133,7 +2934,7 @@
                   fl |= 0x20; depthChanged = true;
                   if ((fl & 0x02) && locAust0 > 0.02) {
                     const rNose1 = 200.0 / (noseT1[idx] > 0.16 ? noseT1[idx] : 0.16);
-                    const rCrit1 = locRc1 * hadaMod * (isMune ? 1.85 : 1.06);
+                    const rCrit1 = (locRc1 + (useLocal ? 110.0 * decarbArr[idx] : 0.0)) * hadaMod * (isMune ? 1.85 : 1.06);
                     const fM1 = (1.0 / (1.0 + Math.exp(-((rNose1 / (rCrit1 > 20 ? rCrit1 : 20)) - 1.0) * locSlope))) * locAust0;
                     mart1[idx] = isMune ? fM1 * 0.06 : fM1;
                   }
@@ -2440,7 +3241,7 @@
     }
 
     // 火床ゲーム鑑定評価：全長10区間＋切先の焼刃起伏・温度均一性・帽子・健全性から100点満点で採点
-    function evaluateForgeResult(crackRisk, soriMm) {
+    function evaluateForgeResult(crackRisk, soriMm, forgeHeatTime) {
       const ixStart = Math.max(8, Math.round((15.0 / BLADE_LEN) * (NX - 1)));
       const ixEnd = Math.min(kissakiIxStart - 2, NX - 12);
       const bodySpan = Math.max(1, ixEnd - ixStart);
@@ -2545,14 +3346,24 @@
       const kHardFit = kissakiHardRatio < 0.08 ? 0.0 : clamp(1.0 - Math.max(0, Math.abs(kissakiHardRatio - 0.48) - 0.22) / 0.40, 0.2, 1.0);
       const boshiScore = clamp(15.0 * (0.60 * kTempFit + 0.40 * kHardFit), 0, 15);
 
-      // 4. 健全性・焼き割れ回避（15点）＆ 900℃以上 結晶粒粗大化・地沸びっしり（備前伝ペナルティ）
+      // 4. 健全性・焼き割れ回避（15点）＆ 900℃以上 結晶粒粗大化 ＆ 脱炭（長時間高温加熱）ペナルティ
       let peakMaxT = 25.0, over900Cols = 0, totalBladeCols = 0;
+      let sumDecarb = 0.0, maxDecarb = 0.0;
       for (let ix = ixStart; ix < NX - 2; ix++) {
         const pt = peakHeatCol[ix];
         if (pt > peakMaxT) peakMaxT = pt;
         if (pt >= 900.0) over900Cols++;
+        const dc = decarbCol[ix];
+        sumDecarb += dc;
+        if (dc > maxDecarb) maxDecarb = dc;
         totalBladeCols++;
       }
+      const meanDecarb = totalBladeCols > 0 ? sumDecarb / totalBladeCols : 0.0;
+      const decarbPenalty = Math.round(clamp(
+        Math.max(0.0, meanDecarb - 0.038) * 145.0 + Math.max(0.0, maxDecarb - 0.080) * 55.0,
+        0.0, 26.0
+      ));
+      const decarbWarn = decarbPenalty >= 2;
       const over900Ratio = totalBladeCols > 0 ? over900Cols / totalBladeCols : 0.0;
       const coarseGrain = peakMaxT >= 900.0;
       const coarsePenalty = coarseGrain
@@ -2565,9 +3376,11 @@
         : clamp(15.0 * clamp(1.0 - Math.max(0, crackRisk - 30.0) / 38.0, 0, 1), 0, 15);
 
       const rawTotal = Math.round(uniformScore + chojiScore + boshiScore + healthScore);
-      let total = Math.max(0, rawTotal - coarsePenalty);
+      let total = Math.max(0, rawTotal - coarsePenalty - decarbPenalty);
       // 900℃以上に加熱されると結晶粒粗大化・地沸びっしりとなり備前伝の「最上作」「上々作」には届かない
       if (coarseGrain) total = Math.min(total, 77);
+      // 重度の脱炭（長時間高温保持）では皮鉄が甘焼きとなり「最上作」不可
+      if (decarbPenalty >= 12) total = Math.min(total, 84);
       if (cracked) total = Math.min(total, 46);
       if (rawRatio > 0.35) total = Math.min(total, 49);
 
@@ -2597,6 +3410,8 @@
       }
       if (!cracked && coarseGrain) {
         gradeSub = "900℃超の過熱で結晶粒粗大化・地沸びっしり（備前伝不適）";
+      } else if (!cracked && decarbPenalty >= 12) {
+        gradeSub = "長時間加熱による脱炭で刃が甘焼き化（手早い加熱が鍵）";
       }
 
       // 部位別の具体的アドバイス生成
@@ -2612,6 +3427,11 @@
           tips.push(`最高 ${Math.round(peakMaxT)}℃（900℃以上・範囲 ${Math.round(over900Ratio * 100)}%）の過熱により結晶粒粗大化・地沸びっしりが生じ、備前伝として -${coarsePenalty}点 減点されました。黄橙に光る前に遠火で抑えましょう。`);
         }
       }
+      if (decarbWarn) {
+        const lostMean = meanDecarb.toFixed(2);
+        const lostMax = maxDecarb.toFixed(2);
+        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。25〜38秒前後で手早く適温へ揃えて入水しましょう。`);
+      }
       if (rawRatio > 0.12) tips.push("暗赤の箇所が Ac1(727℃) に届かず「生刃」が残っています。元〜切先までしっかり朱赤に揃えましょう。");
       if (motoT < 792) tips.push(`ハバキ元側が低温（約${Math.round(motoT)}℃）で直刃気味になりました。肉厚な元側を少し長めに炙るのがコツです。`);
       else if (motoT > 842) tips.push(`ハバキ元側が過熱（約${Math.round(motoT)}℃）し谷が潰れ気味です。`);
@@ -2624,7 +3444,7 @@
       }
 
       return {
-        total, grade, gradeSub, gradeColor, cracked, coarseGrain, coarsePenalty,
+        total, grade, gradeSub, gradeColor, cracked, coarseGrain, coarsePenalty, decarbWarn, decarbPenalty,
         scores: {
           uniform: Math.round(uniformScore),
           choji: Math.round(chojiScore),
@@ -2634,10 +3454,13 @@
         stats: {
           meanT, stdT, minT, maxT, peakMaxT, over900Ratio, inWinRatio,
           motoT, nakaT, sakiT, kissakiMeanT,
-          soriMm, crackRisk
+          soriMm, crackRisk,
+          meanDecarb, maxDecarb,
+          forgeHeatTime: Number.isFinite(Number(forgeHeatTime)) ? Number(forgeHeatTime) : 0
         },
         profile: new Float32Array(initHeatCol),
         peakProfile: new Float32Array(peakHeatCol),
+        decarbProfile: new Float32Array(decarbCol),
         tips
       };
     }
@@ -2686,6 +3509,13 @@
       get peakHeatCol() { return peakHeatCol; },
       get hasCoarsePeak() { return hasCoarsePeak; },
       set hasCoarsePeak(v) { hasCoarsePeak = !!v; },
+      get decarbArr() { return decarbArr; },
+      get decarbCol() { return decarbCol; },
+      get hasDecarb() { return hasDecarb; },
+      set hasDecarb(v) { hasDecarb = !!v; },
+      get liveMeanDecarb() { return liveMeanDecarb; },
+      get liveMaxDecarb() { return liveMaxDecarb; },
+      get livePeakTemp() { return livePeakTemp; },
       get useLocalHeat() { return useLocalHeat; },
       get hasQuenchFields() { return hasQuenchFields; },
       set hasQuenchFields(v) { hasQuenchFields = !!v; },
@@ -2999,6 +3829,8 @@
         pulseArr: src.frontPulse, trapArr: src.vaporTrap,
         peakHeatArr: src.peakHeatArr || null,
         hasCoarsePeak: !!(src.hasCoarsePeak && src.peakHeatArr),
+        decarbArr: src.decarbArr || null,
+        hasDecarb: !!(src.hasDecarb && src.decarbArr),
         isHiRes, isTile: !!isTile, visMode, seed,
         hatarakiHeatGate,
         nieThresh, nieInv: 1.0 / (1.0 - nieThresh),
@@ -3271,6 +4103,12 @@
               : (pkT - 896.0) * 0.07;
           }
         }
+        // 長時間高温加熱による表面脱炭（匂口・沸・葉の冴え低下＋わずかな曇り膜）
+        let dcAmt = 0;
+        if (opt.hasDecarb) {
+          const dc = sampleBilinear(opt.decarbArr, srcW, srcH, fxBase, fyBase);
+          if (dc > 0.035) dcAmt = clamp((dc - 0.035) / 0.14, 0.0, 1.0);
+        }
 
         const polishStreak = isHiRes
           ? (Math.sin(ny * 520.0 + xMm * 0.42 + hadaRing * 0.5) * 1.6 + (smoothNoise(xMm * 3.8, ny * 260.0, opt.seed + 701) - 0.5) * 5.2 + (fNoise - 0.5) * 4.5)
@@ -3315,7 +4153,8 @@
         const coreShape = opt.hasWarmSoft
           ? (cb2 * opt.invWarmSoft + coreBand * Math.sqrt(coreBand) * opt.warmSoft)
           : (opt.hasColdSharp ? cb2 * (opt.invColdShapeK + opt.coldShapeK * coreBand) : cb2);
-        const tightCore = coreShape * (0.86 + 0.28 * hadaTex);
+        const dcFade = 1.0 - 0.45 * dcAmt;
+        const tightCore = coreShape * (0.86 + 0.28 * hadaTex) * dcFade;
         const delicateMist = coreBand * (1.0 - microM) * (0.85 + 0.30 * hadaTex);
         const wideHaze = hazeGain > 0.1 ? (Math.sqrt(coreBand) * (0.48 + 0.52 * (1.0 - microM)) * (0.78 + 0.40 * hadaTex) * hazeGain) : 0;
         const innerPetal = microM * clamp(pulse * 0.62, 0, 1.0) * (1.10 - 0.42 * depthFactor) * (0.78 + 0.42 * hadaTex);
@@ -3337,13 +4176,13 @@
             const cMid = evalCrystalGrain(xMm, yMm, 7.2, opt.seed + 773, Math.min(0.96, effNieThresh + 0.02));
             const cSum = cFine * 1.15 + cMid * 0.95;
             if (cSum > 0) {
-              nieSpark = cSum * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone);
+              nieSpark = cSum * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone) * dcFade;
             }
           } else {
             const nNoise = fastHash(px, py, opt.seed + 503);
             if (nNoise > effNieThresh) {
               const effInv = coarseAmt > 0.01 ? (1.0 / (1.0 - effNieThresh)) : opt.nieInv;
-              nieSpark = (nNoise - effNieThresh) * effInv * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone);
+              nieSpark = (nNoise - effNieThresh) * effInv * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone) * dcFade;
             }
           }
         }
@@ -3356,7 +4195,7 @@
 
         // 足・葉の匂い霞と明るい葉・飛び葉の冴え
         const ashiLum = ashiNioi * (12.0 - 2.0 * opt.coldSharp + 5.0 * opt.warmSoft) * (0.76 + 0.40 * hadaTex);
-        const yoLum = yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (34.0 - 10.0 * opt.warmSoft);
+        const yoLum = (yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (34.0 - 10.0 * opt.warmSoft)) * dcFade;
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
         const utsLum = utsVeil * 36.0 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
@@ -3365,6 +4204,11 @@
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
         const nioiLum = (tightCore * opt.tightGain + delicateMist * opt.mistGain + wideHaze + cloudLayer * opt.cloudGain + innerPetal * opt.petalGain + sunagashi + ashiLum + yoLum) * boost + nieSpark * boost;
         lum += nioiLum + utsLum;
+        if (dcAmt > 0.01) {
+          // 脱炭部：マットな灰味をわずかに混ぜて「眠く甘い」肌質を視覚化
+          const veil = 0.22 * dcAmt;
+          lum = lum * (1.0 - veil) + 92.0 * veil;
+        }
 
         if (isYokote) lum += 16;
         const warmNioi = clamp(nioiLum * 0.022, 0, 3.0);
@@ -3725,7 +4569,7 @@
     }
 
     function evaluateForgeResult() {
-      state.lastEval = fullKernel.evaluateForgeResult(state.crackRisk, state.soriMm);
+      state.lastEval = fullKernel.evaluateForgeResult(state.crackRisk, state.soriMm, state.forgeHeatTime);
       return state.lastEval;
     }
 
@@ -3775,6 +4619,9 @@
       fullKernel.hadaField.set(msg.hadaField);
       if (msg.peakHeatArr) fullKernel.peakHeatArr.set(msg.peakHeatArr);
       fullKernel.hasCoarsePeak = !!msg.hasCoarsePeak;
+      if (msg.decarbArr) fullKernel.decarbArr.set(msg.decarbArr);
+      else fullKernel.decarbArr.fill(0.0);
+      fullKernel.hasDecarb = !!msg.hasDecarb;
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
       fullKernel.hasQuenchFields = true;
@@ -3797,6 +4644,32 @@
       state.muneTemp += dM * rate;
       state.coreTemp += dC * rate;
       return true;
+    }
+
+    const boilStatsOut = { boilPow: 0, boilFrac: 0, meanVapor: 0, meanWet: 0 };
+    function sampleBoilStats() {
+      const ts = fullKernel.tempSurf;
+      const vap = fullKernel.vapor;
+      const wet = fullKernel.wet;
+      const nLen = Math.min(ts.length, vap.length, wet.length);
+      const tBoilStart = Math.max(92.0, state.waterTemp + 32.0);
+      let sBoil = 0, hotCnt = 0, sv = 0, sw = 0, sc = 0;
+      for (let i = 0; i < nLen; i += 8) {
+        const tv = ts[i];
+        sv += vap[i];
+        sw += wet[i];
+        if (tv > tBoilStart) {
+          const u = clamp((tv - tBoilStart) / 520.0, 0.0, 1.0);
+          sBoil += Math.pow(u, 0.72);
+          if (tv > 100.0) hotCnt++;
+        }
+        sc++;
+      }
+      boilStatsOut.boilPow = sc > 0 ? sBoil / sc : 0;
+      boilStatsOut.boilFrac = sc > 0 ? hotCnt / sc : 0;
+      boilStatsOut.meanVapor = sc > 0 ? sv / sc : 0;
+      boilStatsOut.meanWet = sc > 0 ? sw / sc : 0;
+      return boilStatsOut;
     }
 
     fullKernel.rebuildSeedFields(state.seed);
@@ -3824,10 +4697,16 @@
       get peakHeatArr() { return fullKernel.peakHeatArr; },
       get peakHeatCol() { return fullKernel.peakHeatCol; },
       get hasCoarsePeak() { return fullKernel.hasCoarsePeak; },
+      get decarbArr() { return fullKernel.decarbArr; },
+      get decarbCol() { return fullKernel.decarbCol; },
+      get hasDecarb() { return fullKernel.hasDecarb; },
+      get liveMeanDecarb() { return fullKernel.liveMeanDecarb; },
+      get liveMaxDecarb() { return fullKernel.liveMaxDecarb; },
+      get livePeakTemp() { return fullKernel.livePeakTemp; },
       state, getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
       resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
-      runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
+      runFullBatchMainThread, applyWorkerPhysics, stepAirCooling, sampleBoilStats
     };
   })();
 
@@ -3951,6 +4830,8 @@
     return {
       STD_W, STD_H, HI_W, HI_H, TILE_MAX_W, TILE_MAX_H,
       getActiveCanvas: () => activeCanvas,
+      getHiResCanvas: () => hiResCanvas,
+      isHiResActive: () => activeCanvas === hiResCanvas,
       getTile: () => tileState,
       getVisMode: () => visMode,
       setVisMode: (m) => { visMode = m; },
@@ -3959,7 +4840,7 @@
   })();
 
   // ========================================================================
-  // 4. Renderer モジュール（360分割アフィン転写・3倍増量2,700泡・断面図）
+  // 4. Renderer モジュール（360分割アフィン転写・8,100泡温度連動・断面図）
   // ========================================================================
   const Renderer = (() => {
     const { NX, BLADE_LEN, NAKAGO_LEN, YOKOTE_X, getBladeWidthMm, getShinogiNormY, clamp } = Geometry;
@@ -3974,10 +4855,11 @@
     let showSection = true;
     let sceneDirty = true;
     let activeBubbleCount = 0;
+    let curBoilPower = 0;
     let lastVisMinU = 0.0, lastVisMaxU = 1.0;
 
-    // r4.28: 沸騰泡3倍増量（MAX_BUBBLES = 2700）・型付き配列プール
-    const MAX_BUBBLES = 2700;
+    // r4.28: 沸騰泡さらに3倍増量（MAX_BUBBLES = 8100）・温度連動型付き配列プール
+    const MAX_BUBBLES = 8100;
     const bubActive = new Uint8Array(MAX_BUBBLES);
     const bubLayer = new Uint8Array(MAX_BUBBLES); // 0:微細 1:中径 2:大径剥離泡
     const bubX = new Float32Array(MAX_BUBBLES);
@@ -4066,6 +4948,7 @@
       bubActive.fill(0);
       embActive.fill(0);
       activeBubbleCount = 0;
+      curBoilPower = 0;
       lastSubmergedRatio = 0;
       sceneDirty = true;
     }
@@ -4075,7 +4958,8 @@
       return st.gameMode && (st.phase === "IDLE" || st.phase === "FORGE_HEATING");
     }
 
-    function spawnBubble(x, y, layer, minY) {
+    function spawnBubble(x, y, layer, minY, tempScale) {
+      const ts = clamp(tempScale === undefined ? 0.8 : tempScale, 0.0, 1.0);
       for (let tries = 0; tries < 8; tries++) {
         const i = (bubCursor++) % MAX_BUBBLES;
         if (!bubActive[i] || tries === 7) {
@@ -4085,9 +4969,9 @@
           bubX[i] = x + (Math.random() - 0.5) * 10;
           bubY[i] = Math.max(minY, y + (Math.random() - 0.5) * 6);
           bubVx[i] = (Math.random() - 0.5) * (layer === 2 ? 32 : 18);
-          bubVy[i] = -(45 + Math.random() * (layer === 0 ? 55 : layer === 1 ? 95 : 140));
-          bubR[i] = layer === 0 ? (0.8 + Math.random() * 1.1) : layer === 1 ? (1.7 + Math.random() * 2.0) : (3.2 + Math.random() * 2.8);
-          bubLife[i] = 0.55 + Math.random() * 1.25;
+          bubVy[i] = -(38 + 26 * ts + Math.random() * ((layer === 0 ? 48 : layer === 1 ? 88 : 132) * (0.65 + 0.55 * ts)));
+          bubR[i] = (layer === 0 ? (0.75 + Math.random() * 1.05) : layer === 1 ? (1.6 + Math.random() * 2.0) : (3.0 + Math.random() * 2.9)) * (0.72 + 0.36 * ts);
+          bubLife[i] = (0.32 + 0.42 * ts) + Math.random() * (0.55 + 0.95 * ts);
           return;
         }
       }
@@ -4360,34 +5244,35 @@
       }
       lastSubmergedRatio = subCount / nPts;
 
-      // 3倍増量発生レート（実水没セグメント限定・火床ゲーム時は局所温度に応じて沸騰量を重み付け）
-      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0) {
-        const tempIntensity = clamp((Physics.state.edgeTemp + Physics.state.muneTemp - 110) / 700, 0.08, 1.3);
+      // 3倍増量発生レート（実水没セグメント限定・2D局所表面温度 tempSurf に連動し冷却後は自然に停止）
+      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0 && curBoilPower > 0.003) {
+        const tBoilStart = Math.max(92.0, Physics.state.waterTemp + 32.0);
+        const tempDrive = clamp(Math.pow(curBoilPower, 0.65) * 1.45, 0.0, 1.45);
         const pierceRatio = pierceCount / nPts;
         const burst = 1.0 + 1.55 * pierceRatio;
-        const count = Math.floor(42 * tempIntensity * subFactor * lastSubmergedRatio * burst);
+        const count = Math.floor(126 * tempDrive * subFactor * lastSubmergedRatio * burst);
         const minBubbleY = waterY + 1.5;
-        const useLocalTemp = Physics.state.gameMode;
         const tSurf = Physics.tempSurf;
-        const sampleRow = Math.floor(Geometry.NY * 0.78) * NX;
+        const nyMax = Geometry.NY - 1;
         for (let k = 0; k < count; k++) {
           const idx = subSegIdx[(Math.random() * subCount) | 0];
-          if (useLocalTemp) {
-            const ix = clamp((segU[idx] * (NX - 1)) | 0, 0, NX - 1);
-            const locT = tSurf[sampleRow + ix];
-            const prob = clamp((locT - 115.0) / 380.0, 0.0, 1.0);
-            if (Math.random() > prob) continue;
-          }
           const tX = topX[idx], tY = topY[idx];
           const bX = botX[idx], bY = botY[idx];
           const totalDy = bY - tY;
           const fracStart = totalDy > 0.5 ? clamp((waterY - tY) / totalDy, 0, 1) : 0;
           const frac = fracStart + Math.random() * (1.0 - fracStart);
+          const ix = clamp((segU[idx] * (NX - 1)) | 0, 0, NX - 1);
+          const iy = clamp((frac * nyMax) | 0, 0, nyMax);
+          const locT = tSurf[iy * NX + ix];
+          if (locT <= tBoilStart) continue;
+          const locScale = clamp((locT - tBoilStart) / 420.0, 0.0, 1.0);
+          const prob = Math.pow(locScale, 0.52);
+          if (Math.random() > prob) continue;
           const rx = tX + (bX - tX) * frac;
           const ry = Math.max(minBubbleY, tY + totalDy * frac);
           const r = Math.random();
           const layer = r < 0.52 ? 0 : (r < 0.86 ? 1 : 2);
-          spawnBubble(rx, ry, layer, minBubbleY);
+          spawnBubble(rx, ry, layer, minBubbleY, locScale);
         }
       }
 
@@ -4409,15 +5294,23 @@
       activeBubbleCount = alive;
       if (alive <= 0) return;
 
-      // 3層バッチ描画（beginPath ～ fill を層ごとに1回で実行）
+      // 3層バッチ描画（微細層は rect で高速化し 8,100 泡でも 60fps 維持）
       for (let layer = 0; layer < 3; layer++) {
         ctx.beginPath();
         ctx.fillStyle = BUBBLE_STYLES[layer];
-        for (let i = 0; i < MAX_BUBBLES; i++) {
-          if (!bubActive[i] || bubLayer[i] !== layer) continue;
-          const x = bubX[i], y = bubY[i], rad = bubR[i];
-          ctx.moveTo(x + rad, y);
-          ctx.arc(x, y, rad, 0, Math.PI * 2);
+        if (layer === 0) {
+          for (let i = 0; i < MAX_BUBBLES; i++) {
+            if (!bubActive[i] || bubLayer[i] !== 0) continue;
+            const rad = bubR[i];
+            ctx.rect(bubX[i] - rad, bubY[i] - rad, rad * 2, rad * 2);
+          }
+        } else {
+          for (let i = 0; i < MAX_BUBBLES; i++) {
+            if (!bubActive[i] || bubLayer[i] !== layer) continue;
+            const x = bubX[i], y = bubY[i], rad = bubR[i];
+            ctx.moveTo(x + rad, y);
+            ctx.arc(x, y, rad, 0, Math.PI * 2);
+          }
         }
         ctx.fill();
       }
@@ -4841,6 +5734,276 @@
       return { u0, u1, tileW, tileH };
     }
 
+    function captureBladeShowcase(ev, st) {
+      const CW = 1200, CH = 440;
+      const sc = document.createElement("canvas");
+      sc.width = CW; sc.height = CH;
+      const c = sc.getContext("2d");
+      if (!c) return null;
+
+      c.fillStyle = "#070b12";
+      c.fillRect(0, 0, CW, CH);
+
+      const tex = Optics.isHiResActive() ? Optics.getHiResCanvas() : Optics.getActiveCanvas();
+      const tw = tex.width, th = tex.height;
+      const spine = Physics.spineY;
+      const dxStep = BLADE_LEN / (NX - 1);
+      function getSlopeAt(ix) {
+        const iL = ix >= 2 ? ix - 2 : 0;
+        const iR = ix <= NX - 3 ? ix + 2 : NX - 1;
+        return (spine[iR] - spine[iL]) / Math.max(1e-4, (iR - iL) * dxStep);
+      }
+
+      const curSt = st || Physics.state;
+      const soriMm = Number.isFinite(Number(curSt.soriMm)) ? Number(curSt.soriMm) : 0;
+      const y0 = spine[0];
+      const y1 = spine[NX - 1];
+      const slope0 = getSlopeAt(0);
+      const invLen0 = 1.0 / Math.sqrt(1.0 + slope0 * slope0);
+      const t0x = invLen0, t0y = slope0 * invLen0;
+      const n0x = -t0y, n0y = t0x;
+      const muneStep = 2.6, haStep = 3.2;
+      const soriExtK = -0.000010 * soriMm;
+      const tailDist = NAKAGO_LEN - 9.0;
+      const tailSoriExt = soriExtK * tailDist * tailDist;
+      const nkTopTailWx = -tailDist * t0x + (muneStep + 2.8 + tailSoriExt) * n0x;
+      const nkTopTailWy = y0 - tailDist * t0y + (muneStep + 2.8 + tailSoriExt) * n0y;
+      const kissakiLiftMm = 3.5 * clamp(soriMm / 18.0, 0, 1.25);
+      const chordAngle = Math.atan2((y1 - (nkTopTailWy - (muneStep + 2.8))) + kissakiLiftMm, BLADE_LEN - nkTopTailWx);
+      const ca1 = Math.cos(-chordAngle);
+      const sa1 = Math.sin(-chordAngle);
+
+      // 隔離ローカル頂点配列（表示中ビューポートの topX/botX・lastVisMinU を一切変更しない）
+      const wtX = new Float32Array(TOTAL_SEGS + 1);
+      const wtY = new Float32Array(TOTAL_SEGS + 1);
+      const wbX = new Float32Array(TOTAL_SEGS + 1);
+      const wbY = new Float32Array(TOTAL_SEGS + 1);
+      const rxT = new Float32Array(TOTAL_SEGS + 1);
+      const ryT = new Float32Array(TOTAL_SEGS + 1);
+      const rxB = new Float32Array(TOTAL_SEGS + 1);
+      const ryB = new Float32Array(TOTAL_SEGS + 1);
+      const nxScale = NX - 1;
+      for (let i = 0; i <= TOTAL_SEGS; i++) {
+        const xMm = segXMm[i];
+        const fIx = segU[i] * nxScale;
+        const ix0 = fIx < 0 ? 0 : (fIx >= nxScale ? nxScale : fIx | 0);
+        const ix1 = ix0 + 1 < NX ? ix0 + 1 : ix0;
+        const frac = fIx - ix0;
+        const sy = spine[ix0] + (spine[ix1] - spine[ix0]) * frac;
+        const slope = getSlopeAt(ix0) * (1 - frac) + getSlopeAt(ix1) * frac;
+        const invL = 1.0 / Math.sqrt(1.0 + slope * slope);
+        const w = segW[i];
+        const bx = xMm - w * slope * invL;
+        const by = sy + w * invL;
+        wtX[i] = xMm; wtY[i] = sy; wbX[i] = bx; wbY[i] = by;
+        rxT[i] = xMm * ca1 - sy * sa1;
+        ryT[i] = xMm * sa1 + sy * ca1;
+        rxB[i] = bx * ca1 - by * sa1;
+        ryB[i] = bx * sa1 + by * ca1;
+      }
+
+      function nkRotPt(distBack, offNormal) {
+        const off = offNormal + soriExtK * distBack * distBack;
+        const wx = -distBack * t0x + off * n0x;
+        const wy = y0 - distBack * t0y + off * n0y;
+        return [wx * ca1 - wy * sa1, wx * sa1 + wy * ca1];
+      }
+
+      const nkTR = nkRotPt(0, muneStep);
+      const nkBR = nkRotPt(0, W0_MM - haStep);
+      const nkTM = nkRotPt(NAKAGO_LEN * 0.50, muneStep + 1.3);
+      const nkBM = nkRotPt(NAKAGO_LEN * 0.50, W0_MM - haStep - 4.1);
+      const nkTT = [nkTopTailWx * ca1 - nkTopTailWy * sa1, nkTopTailWx * sa1 + nkTopTailWy * ca1];
+      const nkBT = nkRotPt(tailDist, W0_MM - haStep - 8.6);
+      const jiriOff = (muneStep + 2.8 + (W0_MM - haStep - 8.6)) * 0.5;
+      const nkJT = nkRotPt(NAKAGO_LEN, jiriOff);
+      const holeOff = 0.5 * ((muneStep + 0.9) + (W0_MM - haStep - 2.8));
+      const nkHole = nkRotPt(NAKAGO_LEN * 0.34, holeOff);
+
+      function drawShowcasePanel(panel, xStartMm, xEndMm, includeNakago, title, subText) {
+        c.save();
+        traceRoundRect(c, panel.x, panel.y, panel.w, panel.h, 10);
+        c.fillStyle = "#0a101b";
+        c.fill();
+        c.strokeStyle = "rgba(120, 150, 195, 0.28)";
+        c.lineWidth = 1.2;
+        c.stroke();
+        c.clip();
+
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i <= TOTAL_SEGS; i++) {
+          const xm = segXMm[i];
+          if (xm < xStartMm || xm > xEndMm) continue;
+          if (rxT[i] < minX) minX = rxT[i];
+          if (rxT[i] > maxX) maxX = rxT[i];
+          if (ryT[i] < minY) minY = ryT[i];
+          if (ryT[i] > maxY) maxY = ryT[i];
+          if (rxB[i] < minX) minX = rxB[i];
+          if (rxB[i] > maxX) maxX = rxB[i];
+          if (ryB[i] < minY) minY = ryB[i];
+          if (ryB[i] > maxY) maxY = ryB[i];
+        }
+        if (includeNakago) {
+          const pts = [nkTR, nkBR, nkTM, nkBM, nkTT, nkBT, nkJT];
+          for (let k = 0; k < pts.length; k++) {
+            const p = pts[k];
+            if (p[0] < minX) minX = p[0];
+            if (p[0] > maxX) maxX = p[0];
+            if (p[1] < minY) minY = p[1];
+            if (p[1] > maxY) maxY = p[1];
+          }
+        }
+        const availW = Math.max(10, panel.w - panel.padX * 2);
+        const availH = Math.max(10, panel.h - panel.padT - panel.padB);
+        const scale = Math.min(availW / Math.max(1e-3, maxX - minX), availH / Math.max(1e-3, maxY - minY));
+        const ox = panel.x + panel.w * 0.5 - (minX + maxX) * 0.5 * scale;
+        const oy = panel.y + panel.padT + availH * 0.5 - (minY + maxY) * 0.5 * scale;
+        const sx = (rx) => ox + rx * scale;
+        const sy = (ry) => oy + ry * scale;
+
+        if (includeNakago) {
+          c.beginPath();
+          c.moveTo(sx(nkTR[0]), sy(nkTR[1]));
+          c.quadraticCurveTo(sx(nkTM[0]), sy(nkTM[1]), sx(nkTT[0]), sy(nkTT[1]));
+          c.quadraticCurveTo(sx(nkJT[0]), sy(nkJT[1]), sx(nkBT[0]), sy(nkBT[1]));
+          c.quadraticCurveTo(sx(nkBM[0]), sy(nkBM[1]), sx(nkBR[0]), sy(nkBR[1]));
+          c.closePath();
+          c.fillStyle = "#262f3f";
+          c.fill();
+          c.strokeStyle = "rgba(148,163,184,0.34)";
+          c.lineWidth = 1;
+          c.stroke();
+
+          c.beginPath();
+          c.arc(sx(nkHole[0]), sy(nkHole[1]), Math.max(1.8, 2.5 * scale), 0, Math.PI * 2);
+          c.fillStyle = "#0b0f17";
+          c.fill();
+        }
+
+        c.save();
+        c.beginPath();
+        c.moveTo(sx(rxT[0]), sy(ryT[0]));
+        for (let i = 1; i <= TOTAL_SEGS; i++) c.lineTo(sx(rxT[i]), sy(ryT[i]));
+        for (let i = TOTAL_SEGS; i >= 0; i--) c.lineTo(sx(rxB[i]), sy(ryB[i]));
+        c.closePath();
+        c.fillStyle = "#7c8696";
+        c.fill();
+        c.clip();
+
+        c.imageSmoothingEnabled = true;
+        c.imageSmoothingQuality = "high";
+        for (let i = 0; i < TOTAL_SEGS; i++) {
+          const p0x = sx(rxT[i]), p0y = sy(ryT[i]);
+          const p1x = sx(rxT[i + 1]), p1y = sy(ryT[i + 1]);
+          const p2x = sx(rxB[i]), p2y = sy(ryB[i]);
+          const p3x = sx(rxB[i + 1]), p3y = sy(ryB[i + 1]);
+          if (Math.max(p0x, p1x, p2x, p3x) < panel.x - 4 || Math.min(p0x, p1x, p2x, p3x) > panel.x + panel.w + 4) continue;
+
+          const f0 = segU[i] * (tw - 1);
+          const f1 = segU[i + 1] * (tw - 1);
+          const fSpan = f1 - f0;
+          if (fSpan < 1e-4) continue;
+          const sx0 = clamp(Math.floor(f0), 0, tw - 1);
+          const sx1 = Math.min(tw, Math.max(sx0 + 1, Math.ceil(f1) + 1));
+          const sw = sx1 - sx0;
+          if (sw < 1 || sx0 >= tw) continue;
+
+          const a = (p1x - p0x) / fSpan;
+          const b = (p1y - p0y) / fSpan;
+          const cc = (p2x - p0x) / th;
+          const d = (p2y - p0y) / th;
+          const det = Math.abs(a * d - b * cc);
+          if (!Number.isFinite(det) || det < 1e-4) continue;
+
+          c.save();
+          c.transform(a, b, cc, d, p0x - a * f0, p0y - b * f0);
+          c.drawImage(tex, sx0, 0, sw, th, sx0, 0, sw, th);
+          c.restore();
+        }
+        c.restore();
+
+        // 輪郭・棟区/刃区・横手筋エッジ
+        c.strokeStyle = "rgba(215, 228, 245, 0.45)";
+        c.lineWidth = 1.0;
+        c.beginPath();
+        c.moveTo(sx(rxT[0]), sy(ryT[0]));
+        for (let i = 1; i <= TOTAL_SEGS; i++) c.lineTo(sx(rxT[i]), sy(ryT[i]));
+        for (let i = TOTAL_SEGS; i >= 0; i--) c.lineTo(sx(rxB[i]), sy(ryB[i]));
+        c.closePath();
+        c.stroke();
+
+        if (includeNakago) {
+          c.strokeStyle = "rgba(226, 238, 255, 0.72)";
+          c.lineWidth = 1.25;
+          c.beginPath();
+          c.moveTo(sx(rxT[0]), sy(ryT[0]));
+          c.lineTo(sx(nkTR[0]), sy(nkTR[1]));
+          c.moveTo(sx(rxB[0]), sy(ryB[0]));
+          c.lineTo(sx(nkBR[0]), sy(nkBR[1]));
+          c.stroke();
+        }
+
+        const yTx = sx(rxT[BODY_SEGS]), yTy = sy(ryT[BODY_SEGS]);
+        const yBx = sx(rxB[BODY_SEGS]), yBy = sy(ryB[BODY_SEGS]);
+        if (yTx >= panel.x - 10 && yTx <= panel.x + panel.w + 10) {
+          c.strokeStyle = "rgba(225, 238, 255, 0.58)";
+          c.lineWidth = 1.0;
+          c.beginPath();
+          c.moveTo(yTx + (yBx - yTx) * YOKOTE_SHIN_Y, yTy + (yBy - yTy) * YOKOTE_SHIN_Y);
+          c.lineTo(yBx, yBy);
+          c.stroke();
+        }
+
+        // パネルラベル
+        c.font = `700 13.5px ${FONT_STACK}`;
+        c.fillStyle = "#e2e8f0";
+        c.textAlign = "left";
+        c.fillText(title, panel.x + 12, panel.y + 20);
+        if (subText) {
+          c.font = `600 12px ${FONT_STACK}`;
+          c.fillStyle = "#94a3b8";
+          c.textAlign = "right";
+          c.fillText(subText, panel.x + panel.w - 12, panel.y + 20);
+        }
+        c.restore();
+      }
+
+      const sSign = soriMm >= 0 ? "+" : "";
+      const wTemp = Number.isFinite(Number(curSt.waterTemp)) ? Math.round(Number(curSt.waterTemp)) : 28;
+      const carb = Number.isFinite(Number(curSt.carbon)) ? Number(curSt.carbon).toFixed(2) : "0.78";
+      const gradeMeta = ev ? `${ev.grade} ${ev.total}点 / ` : "";
+      const topMeta = `${gradeMeta}反り ${sSign}${soriMm.toFixed(1)}mm / 水温 ${wTemp}℃ / ${carb}%C`;
+
+      drawShowcasePanel(
+        { x: 14, y: 12, w: 1172, h: 142, padX: 28, padT: 30, padB: 16 },
+        0, BLADE_LEN, true, "全長姿", topMeta
+      );
+      drawShowcasePanel(
+        { x: 14, y: 166, w: 764, h: 260, padX: 16, padT: 32, padB: 14 },
+        290, 470, false, "本体・物打ち 刃文拡大", "重花丁子・足・葉・小沸"
+      );
+      drawShowcasePanel(
+        { x: 790, y: 166, w: 396, h: 260, padX: 18, padT: 32, padB: 14 },
+        595, BLADE_LEN, false, "切先・帽子・返り拡大", "横手・大丸帽子・返り"
+      );
+
+      let url = "";
+      try { url = sc.toDataURL("image/webp", 0.82); } catch (_) { url = ""; }
+      if (!url || !url.startsWith("data:image/webp")) {
+        try { url = sc.toDataURL("image/jpeg", 0.84); } catch (_) { return null; }
+      }
+      if (url.length > 220000) {
+        try { url = sc.toDataURL("image/jpeg", 0.72); } catch (_) {}
+      }
+      if (url.length > 220000) {
+        try { url = sc.toDataURL("image/jpeg", 0.62); } catch (_) {}
+      }
+      if (url.length > 260000) {
+        try { url = sc.toDataURL("image/jpeg", 0.50); } catch (_) {}
+      }
+      return url && url.length <= 260000 ? url : null;
+    }
+
     return {
       canvas, MIN_ZOOM, MAX_ZOOM,
       setZoom: (z) => {
@@ -4869,8 +6032,10 @@
       getForgeVerticalMetrics: () => ({ minY: lastForgeMinY, maxY: lastForgeMaxY, bedY: lastForgeBedY }),
       getPxPerMm: () => lastPxPerMm,
       hasActiveBubbles: () => activeBubbleCount > 0,
+      setBoilPower: (v) => { curBoilPower = clamp(v || 0, 0, 1); },
       getSubmergedRatio: () => lastSubmergedRatio,
       getVisibleTileRequest,
+      captureBladeShowcase,
       clearBubbles, drawMainScene, drawSectionInset
     };
   })();
@@ -4944,7 +6109,17 @@
       btnRankingRefresh: document.getElementById("btnRankingRefresh"),
       btnRankingClose: document.getElementById("btnRankingClose"),
       rankingStatus: document.getElementById("rankingStatus"),
-      rankingList: document.getElementById("rankingList")
+      rankingList: document.getElementById("rankingList"),
+      btnSoundToggle: document.getElementById("btnSoundToggle"),
+      bladeViewerModal: document.getElementById("bladeViewerModal"),
+      bladeViewerTitle: document.getElementById("bladeViewerTitle"),
+      bladeViewerMeta: document.getElementById("bladeViewerMeta"),
+      btnBladeZoom: document.getElementById("btnBladeZoom"),
+      btnBladeDownload: document.getElementById("btnBladeDownload"),
+      btnBladeViewerClose: document.getElementById("btnBladeViewerClose"),
+      bladeViewerBody: document.getElementById("bladeViewerBody"),
+      bladeViewerStatus: document.getElementById("bladeViewerStatus"),
+      bladeViewerImg: document.getElementById("bladeViewerImg")
     };
 
     const zoomStops = [
@@ -4977,6 +6152,58 @@
     let submittedEvalRef = null;
     let lastSubmittedId = null;
     let lastSubmittedNameKey = "";
+    let cachedGameBladeImage = null;
+    let hiResWaiters = [];
+    let bladeViewerOpen = false;
+    let bladeViewerZoomed = false;
+    let bladeViewerCurUrl = "";
+    let bladeViewerCurFilename = "";
+    let bladeViewerReqGen = 0;
+    let splashPlayedThisSubmerge = false;
+
+    function syncSoundButton() {
+      const on = Sound.isEnabled();
+      el.btnSoundToggle.textContent = on ? "🔊" : "🔇";
+      el.btnSoundToggle.classList.toggle("muted", !on);
+      el.btnSoundToggle.title = on ? "サウンド ON（クリックで消音）" : "サウンド OFF（クリックで有効化）";
+      el.btnSoundToggle.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    syncSoundButton();
+
+    function resolveHiResWaiters() {
+      if (hiResWaiters.length === 0) return;
+      const list = hiResWaiters.slice();
+      hiResWaiters.length = 0;
+      for (let i = 0; i < list.length; i++) list[i]();
+    }
+
+    function captureCurrentGameBladeImage() {
+      const st = Physics.state;
+      if (st.gameMode && st.phase === "COMPLETE" && Optics.getVisMode() === "nioi") {
+        try {
+          const img = Renderer.captureBladeShowcase(st.lastEval, st);
+          if (img) cachedGameBladeImage = img;
+        } catch (_) {}
+      }
+    }
+
+    function waitForHiResIfNeeded(timeoutMs) {
+      if (cachedGameBladeImage || Optics.isHiResActive()) {
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(finish, timeoutMs || 2500);
+        hiResWaiters.push(finish);
+      });
+    }
+
     el.rankNameInput.value = Ranking.loadSavedName();
     let keyLeftDown = false;
     let keyRightDown = false;
@@ -5046,6 +6273,7 @@
             const trapC = new Float32Array(full.vaporTrap);
             const hadaC = new Float32Array(full.hadaField);
             const peakHeatC = new Float32Array(full.peakHeatArr);
+            const decarbC = new Float32Array(full.decarbArr);
             const secTempC = new Float32Array(full.secTemp);
             const secMartC = new Float32Array(full.secMart);
 
@@ -5055,11 +6283,12 @@
               mart: martC, martDepth: depthC, troostite: troC, utsuri: utsC,
               frontPulse: pulseC, vaporTrap: trapC, hadaField: hadaC,
               peakHeatArr: peakHeatC, hasCoarsePeak: full.hasCoarsePeak,
+              decarbArr: decarbC, hasDecarb: full.hasDecarb,
               secTemp: secTempC, secMart: secMartC
             }, [
               rgba.buffer, tempC.buffer, tempSurfC.buffer, wetC.buffer, vaporC.buffer,
               martC.buffer, depthC.buffer, troC.buffer, utsC.buffer, pulseC.buffer, trapC.buffer,
-              hadaC.buffer, peakHeatC.buffer, secTempC.buffer, secMartC.buffer
+              hadaC.buffer, peakHeatC.buffer, decarbC.buffer, secTempC.buffer, secMartC.buffer
             ]);
           } else if (msg.cmd === "renderHiResOnly") {
             const gen = msg.gen;
@@ -5077,6 +6306,9 @@
               full.hadaField.set(msg.fields.hadaField);
               if (msg.fields.peakHeatArr) full.peakHeatArr.set(msg.fields.peakHeatArr);
               full.hasCoarsePeak = !!msg.fields.hasCoarsePeak;
+              if (msg.fields.decarbArr) full.decarbArr.set(msg.fields.decarbArr);
+              else full.decarbArr.fill(0.0);
+              full.hasDecarb = !!msg.fields.hasDecarb;
               full.hasQuenchFields = true;
               lastSeed = msg.seed;
               lastHeat = msg.heatTemp;
@@ -5299,8 +6531,69 @@
       if (!alreadyDone) {
         el.rankSubmitStatus.className = "eval-rank-status";
         el.rankSubmitStatus.textContent = Ranking.isRemoteEnabled()
-          ? "名前を入力するとグローバルランキング（Top 20・刀工名ごとに自己ベスト1枠）へ登録されます。"
-          : "※ Supabase 未設定のため、現在はブラウザ内ローカルランキングに保存されます。";
+          ? "名前を入力すると刀身画像つきでグローバルランキング（Top 20・1人1枠）へ登録されます。"
+          : "※ Supabase 未設定のため、刀身画像つきでブラウザ内ローカルランキングに保存されます。";
+      }
+    }
+
+    function setBladeViewerZoom(zoomed) {
+      bladeViewerZoomed = !!zoomed;
+      el.bladeViewerImg.classList.toggle("zoomed", bladeViewerZoomed);
+      el.bladeViewerBody.classList.toggle("is-zoomed", bladeViewerZoomed);
+      el.btnBladeZoom.textContent = bladeViewerZoomed ? "全体表示" : "🔍 拡大 (2x)";
+      el.btnBladeZoom.classList.toggle("active", bladeViewerZoomed);
+    }
+
+    function closeBladeViewer() {
+      bladeViewerReqGen++;
+      bladeViewerOpen = false;
+      el.bladeViewerModal.classList.remove("open");
+      setBladeViewerZoom(false);
+    }
+
+    async function openBladeViewer(row, rankPos) {
+      if (!row) return;
+      const myReq = ++bladeViewerReqGen;
+      bladeViewerOpen = true;
+      bladeViewerCurUrl = "";
+      const pName = String(row.player_name || "無銘");
+      const scoreNum = Math.round(Number(row.score) || 0);
+      const medal = rankPos === 1 ? "🥇 " : (rankPos === 2 ? "🥈 " : (rankPos === 3 ? "🥉 " : `#${rankPos} `));
+      el.bladeViewerTitle.textContent = `${medal}${pName} の一振り`;
+      const soriVal = Number.isFinite(Number(row.sori_mm)) ? `${Number(row.sori_mm) >= 0 ? "+" : ""}${Number(row.sori_mm).toFixed(1)}mm` : "-";
+      const stdVal = Number.isFinite(Number(row.temp_std)) ? `±${Number(row.temp_std).toFixed(1)}℃` : "-";
+      const wVal = Number.isFinite(Number(row.water_temp)) ? `${Math.round(Number(row.water_temp))}℃` : "-";
+      const cVal = Number.isFinite(Number(row.carbon)) ? `${Number(row.carbon).toFixed(2)}%C` : "-";
+      const dTxt = formatRankDate(row.created_at);
+      el.bladeViewerMeta.textContent = `${scoreNum}点（${String(row.grade || "")}）・反り ${soriVal}・ムラ ${stdVal}・水温 ${wVal} / ${cVal}${dTxt ? " ・ " + dTxt : ""}`;
+      setBladeViewerZoom(false);
+      el.bladeViewerImg.classList.remove("show");
+      el.bladeViewerImg.removeAttribute("src");
+      el.bladeViewerStatus.style.display = "block";
+      el.bladeViewerStatus.textContent = "刀身画像を読み込み中...";
+      el.btnBladeZoom.disabled = true;
+      el.btnBladeDownload.disabled = true;
+      el.bladeViewerModal.classList.add("open");
+
+      try {
+        const imgUrl = await Ranking.fetchBladeImage(row);
+        if (myReq !== bladeViewerReqGen || !bladeViewerOpen) return;
+        if (!Ranking.isValidImageDataUrl(imgUrl)) {
+          el.bladeViewerStatus.textContent = "この記録には刀身画像が保存されていません。";
+          return;
+        }
+        const ext = imgUrl.startsWith("data:image/webp") ? "webp" : (imgUrl.startsWith("data:image/png") ? "png" : "jpg");
+        const safeName = pName.replace(/[^\w\u3040-\u30ff\u4e00-\u9faf\-]+/g, "_").slice(0, 16) || "blade";
+        bladeViewerCurUrl = imgUrl;
+        bladeViewerCurFilename = `katana_${safeName}_${scoreNum}pt.${ext}`;
+        el.bladeViewerStatus.style.display = "none";
+        el.bladeViewerImg.src = imgUrl;
+        el.bladeViewerImg.classList.add("show");
+        el.btnBladeZoom.disabled = false;
+        el.btnBladeDownload.disabled = false;
+      } catch (err) {
+        if (myReq !== bladeViewerReqGen || !bladeViewerOpen) return;
+        el.bladeViewerStatus.textContent = `読み込みに失敗しました: ${err && err.message ? err.message : String(err)}`;
       }
     }
 
@@ -5316,6 +6609,7 @@
       const frag = document.createDocumentFragment();
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
+        const hasBlade = !!(r.has_image || Ranking.isValidImageDataUrl(r.blade_image) || Ranking.hasCachedImage(r.id));
         const rowEl = document.createElement("div");
         let cls = "ranking-row";
         if (i === 0) cls += " top-1";
@@ -5324,6 +6618,7 @@
         const isMe = (lastSubmittedId && r.id === lastSubmittedId)
           || (lastSubmittedNameKey && Ranking.nameKey(r.player_name) === lastSubmittedNameKey);
         if (isMe) cls += " is-me";
+        if (hasBlade) cls += " has-blade";
         rowEl.className = cls;
 
         const posEl = document.createElement("div");
@@ -5358,11 +6653,22 @@
         dateEl.className = "ranking-date";
         dateEl.textContent = formatRankDate(r.created_at);
 
+        const pillEl = document.createElement("div");
+        pillEl.className = hasBlade ? "ranking-view-pill" : "ranking-view-pill none";
+        pillEl.textContent = hasBlade ? "🗡 鑑賞" : "—";
+
+        if (hasBlade) {
+          const rankNum = i + 1;
+          rowEl.title = "クリックして登録された刀身画像を鑑賞";
+          rowEl.addEventListener("click", () => openBladeViewer(r, rankNum));
+        }
+
         rowEl.appendChild(posEl);
         rowEl.appendChild(nameEl);
         rowEl.appendChild(scoreWrap);
         rowEl.appendChild(metaEl);
         rowEl.appendChild(dateEl);
+        rowEl.appendChild(pillEl);
         frag.appendChild(rowEl);
       }
       el.rankingList.appendChild(frag);
@@ -5377,8 +6683,8 @@
         syncRankSourceBadge(res.source);
         renderRankingRows(res.rows);
         el.rankingStatus.textContent = res.source === "supabase"
-          ? `グローバル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・同点は温度ムラが少ない順）`
-          : `ローカル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・Supabase設定で共有へ自動切替）`;
+          ? `グローバル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・🗡 鑑賞の行をクリックで拡大鑑賞）`
+          : `ローカル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・🗡 鑑賞の行をクリックで拡大鑑賞）`;
       } catch (err) {
         el.rankingStatus.textContent = `読み込み失敗: ${err && err.message ? err.message : String(err)}`;
       } finally {
@@ -5394,6 +6700,7 @@
     }
 
     function closeRankingModal() {
+      closeBladeViewer();
       rankingModalOpen = false;
       el.rankingModal.classList.remove("open");
     }
@@ -5413,9 +6720,31 @@
       el.btnRankSubmit.disabled = true;
       el.btnRankSubmit.textContent = "登録中...";
       el.rankSubmitStatus.className = "eval-rank-status";
-      el.rankSubmitStatus.textContent = "ランキングへ送信しています...";
       try {
-        const res = await Ranking.submitScore(name, ev, Physics.state.waterTemp, Physics.state.carbon);
+        let imgData = cachedGameBladeImage;
+        if (!imgData) {
+          if (!Optics.isHiResActive()) {
+            el.rankSubmitStatus.textContent = "高精細刀身画像を生成しています...";
+            await waitForHiResIfNeeded(2500);
+          }
+          if (!cachedGameBladeImage) {
+            try {
+              const prevVis = Optics.getVisMode();
+              if (prevVis !== "nioi") {
+                Optics.setVisMode("nioi");
+                Optics.renderStandardSync(false);
+                cachedGameBladeImage = Renderer.captureBladeShowcase(ev, Physics.state);
+                Optics.setVisMode(prevVis);
+                Optics.renderStandardSync(false);
+              } else {
+                cachedGameBladeImage = Renderer.captureBladeShowcase(ev, Physics.state);
+              }
+            } catch (_) {}
+          }
+          imgData = cachedGameBladeImage;
+        }
+        el.rankSubmitStatus.textContent = "ランキングへ送信しています...";
+        const res = await Ranking.submitScore(name, ev, Physics.state.waterTemp, Physics.state.carbon, imgData);
         submittedEvalRef = ev;
         lastSubmittedId = res.row && res.row.id ? res.row.id : null;
         lastSubmittedNameKey = Ranking.nameKey(name);
@@ -5427,16 +6756,19 @@
           );
           if (idx >= 0) rankHint = `（現在 Top 20 中 ${idx + 1} 位！）`;
         } catch (_) {}
+        const imgNote = res.schemaLegacy
+          ? "（※刀身画像の共有保存は supabase/schema.sql 適用後に有効化）"
+          : (res.imageSaved ? "（刀身画像つき）" : "");
         el.btnRankSubmit.classList.add("done");
         el.btnRankSubmit.textContent = res.status === "kept_best" ? "✓ 確認済み" : "✓ 登録済み";
         el.rankSubmitStatus.className = "eval-rank-status ok";
         if (res.status === "updated") {
-          el.rankSubmitStatus.textContent = `🎉 自己ベスト更新！「${name}」の記録を更新しました${rankHint}`;
+          el.rankSubmitStatus.textContent = `🎉 自己ベスト更新！「${name}」の記録を更新しました${imgNote}${rankHint}`;
         } else if (res.status === "kept_best") {
           const bestSc = res.row && Number.isFinite(Number(res.row.score)) ? `${Math.round(Number(res.row.score))}点` : "既存記録";
           el.rankSubmitStatus.textContent = `ℹ 「${name}」の自己ベスト（${bestSc}）の方が高いため、既存記録を維持しました${rankHint}`;
         } else {
-          el.rankSubmitStatus.textContent = `✓ 「${name}」で登録しました${rankHint}`;
+          el.rankSubmitStatus.textContent = `✓ 「${name}」で登録しました${imgNote}${rankHint}`;
         }
       } catch (err) {
         el.btnRankSubmit.disabled = false;
@@ -5454,9 +6786,17 @@
       el.evalGrade.style.color = ev.gradeColor;
       el.evalScore.textContent = `${ev.total} / 100点`;
       el.evalSub.textContent = ev.gradeSub;
+      const penaltyLines = [];
       if (ev.coarseGrain && ev.coarsePenalty > 0) {
         const pct900 = Math.max(1, Math.round((ev.stats.over900Ratio || 0) * 100));
-        el.evalPenaltyBanner.textContent = `⚠ 備前伝 過熱粗粒ペナルティ -${ev.coarsePenalty}点（最高 ${Math.round(ev.stats.peakMaxT)}℃ / 900℃超 ${pct900}%：結晶粒粗大化・地沸びっしりのため最上作・上々作不可）`;
+        penaltyLines.push(`⚠ 備前伝 過熱粗粒ペナルティ -${ev.coarsePenalty}点（最高 ${Math.round(ev.stats.peakMaxT)}℃ / 900℃超 ${pct900}%：結晶粒粗大化・地沸びっしりのため最上作・上々作不可）`);
+      }
+      if (ev.decarbWarn && ev.decarbPenalty > 0) {
+        const capTxt = ev.decarbPenalty >= 12 ? "・最上作不可" : "";
+        penaltyLines.push(`⚠ 表面脱炭ペナルティ -${ev.decarbPenalty}点（平均 -${(ev.stats.meanDecarb || 0).toFixed(2)}%C / 最大 -${(ev.stats.maxDecarb || 0).toFixed(2)}%C：長時間高温加熱による甘焼き化${capTxt}）`);
+      }
+      if (penaltyLines.length > 0) {
+        el.evalPenaltyBanner.textContent = penaltyLines.join(" ／ ");
         el.evalPenaltyBanner.classList.add("show");
       } else {
         el.evalPenaltyBanner.textContent = "";
@@ -5467,7 +6807,8 @@
       el.evalBoshi.textContent = `${ev.scores.boshi} / 15`;
       el.evalHealth.textContent = `${ev.scores.health} / 15`;
       const pkLabel = (ev.stats && ev.stats.peakMaxT >= 860) ? ` / 最高 ${Math.round(ev.stats.peakMaxT)}℃` : "";
-      el.evalTempSummary.textContent = `本体平均 ${Math.round(ev.stats.meanT)}℃ / 適温率 ${Math.round(ev.stats.inWinRatio * 100)}% / 切先 ${Math.round(ev.stats.kissakiMeanT)}℃${pkLabel}`;
+      const dcLabel = (ev.stats && ev.stats.meanDecarb >= 0.02) ? ` / 脱炭 -${ev.stats.meanDecarb.toFixed(2)}%C` : "";
+      el.evalTempSummary.textContent = `本体平均 ${Math.round(ev.stats.meanT)}℃ / 適温率 ${Math.round(ev.stats.inWinRatio * 100)}% / 切先 ${Math.round(ev.stats.kissakiMeanT)}℃${pkLabel}${dcLabel}`;
       el.evalTips.textContent = ev.tips.join(" ");
       syncRankFormForEval(ev);
       el.evalModal.classList.add("open");
@@ -5574,6 +6915,7 @@
       el.riskVal.textContent = hideRisk ? "--- %" : `${st.crackRisk.toFixed(1)} %`;
 
       syncGameControlsVisibility();
+      el.forgeGuide.classList.remove("decarb-warn", "decarb-err");
 
       if (st.isBatchComputing) {
         el.phaseBadge.className = "badge busy";
@@ -5584,6 +6926,22 @@
         el.phaseBadge.textContent = "炉前待機中 (40cm火床)";
         el.phaseBadge.className = "badge forge";
         return;
+      }
+      if (st.gameMode && st.phase === "FORGE_HEATING") {
+        const mDc = Physics.liveMeanDecarb;
+        const xDc = Physics.liveMaxDecarb;
+        if (mDc >= 0.085 || xDc >= 0.14) {
+          el.forgeGuide.classList.add("decarb-err");
+          el.phaseBadge.textContent = "⚠ 脱炭進行！皮鉄の炭素が抜けています";
+          el.phaseBadge.className = "badge err";
+          return;
+        }
+        if (mDc >= 0.042 || xDc >= 0.075) {
+          el.forgeGuide.classList.add("decarb-warn");
+          el.phaseBadge.textContent = "⚠ 長時間加熱で脱炭開始・早めに入水を！";
+          el.phaseBadge.className = "badge busy";
+          return;
+        }
       }
       const [txt, cls] = PHASE_BADGE_MAP[st.phase] || ["稼働中", "badge"];
       el.phaseBadge.textContent = txt;
@@ -5684,7 +7042,8 @@
             temp: Physics.temp, tempSurf: Physics.tempSurf, wet: Physics.wet, vapor: Physics.vapor,
             mart: Physics.mart, martDepth: Physics.martDepth, troostite: Physics.troostite, utsuri: Physics.utsuri,
             frontPulse: Physics.frontPulse, vaporTrap: Physics.vaporTrap, hadaField: Physics.hadaField,
-            peakHeatArr: Physics.peakHeatArr, hasCoarsePeak: Physics.hasCoarsePeak
+            peakHeatArr: Physics.peakHeatArr, hasCoarsePeak: Physics.hasCoarsePeak,
+            decarbArr: Physics.decarbArr, hasDecarb: Physics.hasDecarb
           };
           workerHasFullPhysics = true;
         }
@@ -5697,6 +7056,8 @@
         () => {
           el.resBadge.textContent = "r4.28 560×80×8層→4096×512 超高精細";
           Renderer.markDirty();
+          captureCurrentGameBladeImage();
+          resolveHiResWaiters();
         }
       );
     }
@@ -5775,6 +7136,8 @@
           Optics.applyHiResBuffer(msg.rgba);
           el.resBadge.textContent = "r4.28 560×80×8層→4096×512 超高精細";
           Renderer.markDirty();
+          captureCurrentGameBladeImage();
+          resolveHiResWaiters();
           hudDirty = true;
           scheduleRetinaTile(40);
         } else if (msg.type === "tileDone") {
@@ -5956,6 +7319,8 @@
       workerHasFullPhysics = false;
       lastPreviewKey = "";
       lastFullKey = "";
+      cachedGameBladeImage = null;
+      resolveHiResWaiters();
       closeEvalModal();
       Optics.cancelHiRes();
       Optics.clearTile();
@@ -5989,6 +7354,7 @@
     el.drawerBackdrop.addEventListener("click", () => setDrawerOpen(false));
 
     function startForgeHeatingAction() {
+      Sound.unlock();
       setDrawerOpen(false);
       cancelActivePipeline();
       resetForgeViewState(true);
@@ -5999,11 +7365,14 @@
       Renderer.markDirty();
       sectionDirty = true;
       hudDirty = true;
+      Sound.playIgnite();
     }
 
     function triggerForgeQuenchAction() {
       const st = Physics.state;
       if (!st.gameMode || st.phase !== "FORGE_HEATING") return;
+      Sound.unlock();
+      splashPlayedThisSubmerge = false;
       setDrawerOpen(false);
       Physics.startForgeQuench();
       st.phase = "SUBMERGING";
@@ -6032,6 +7401,7 @@
     el.btnModeSim.addEventListener("click", () => setGameMode(false));
 
     el.btnStart.addEventListener("click", () => {
+      Sound.unlock();
       const st = Physics.state;
       if (!st.gameMode) {
         setDrawerOpen(false);
@@ -6042,6 +7412,7 @@
         Renderer.markDirty();
         sectionDirty = true;
         hudDirty = true;
+        Sound.playIgnite();
         return;
       }
       if (st.phase === "FORGE_HEATING") {
@@ -6057,6 +7428,7 @@
     });
     el.btnEvalClose.addEventListener("click", closeEvalModal);
     el.btnEvalRetry.addEventListener("click", () => {
+      Sound.unlock();
       closeEvalModal();
       startForgeHeatingAction();
     });
@@ -6156,6 +7528,11 @@
       });
     });
 
+    el.btnSoundToggle.addEventListener("click", () => {
+      Sound.toggle();
+      syncSoundButton();
+    });
+
     el.btnOpenRanking.addEventListener("click", openRankingModal);
     el.btnOpenRankingFromEval.addEventListener("click", openRankingModal);
     el.btnRankingClose.addEventListener("click", closeRankingModal);
@@ -6171,15 +7548,33 @@
       }
     });
 
+    el.btnBladeZoom.addEventListener("click", () => setBladeViewerZoom(!bladeViewerZoomed));
+    el.bladeViewerImg.addEventListener("click", () => setBladeViewerZoom(!bladeViewerZoomed));
+    el.btnBladeViewerClose.addEventListener("click", closeBladeViewer);
+    el.bladeViewerModal.addEventListener("click", (e) => {
+      if (e.target === el.bladeViewerModal) closeBladeViewer();
+    });
+    el.btnBladeDownload.addEventListener("click", () => {
+      if (!bladeViewerCurUrl) return;
+      const a = document.createElement("a");
+      a.href = bladeViewerCurUrl;
+      a.download = bladeViewerCurFilename || "katana.jpg";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
     // キーボード操作（火床ゲーム：↑↓←→・WASD で火床移動＆距離調整、Space/Enter で加熱開始・焼き入れ！）
     window.addEventListener("keydown", (e) => {
       if (e.code === "Escape") {
+        if (bladeViewerOpen) { closeBladeViewer(); return; }
         if (rankingModalOpen) { closeRankingModal(); return; }
         if (el.evalModal.classList.contains("open")) { closeEvalModal(); return; }
         if (drawerOpen) { setDrawerOpen(false); return; }
       }
       const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "";
-      if (tag === "INPUT" || tag === "TEXTAREA" || rankingModalOpen) return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || rankingModalOpen || bladeViewerOpen) return;
+      Sound.unlock();
       if (!Physics.state.gameMode) return;
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
         keyLeftDown = true;
@@ -6239,6 +7634,7 @@
     }
 
     Renderer.canvas.addEventListener("pointerdown", (e) => {
+      Sound.unlock();
       const pt = getCanvasLocalPoint(e.clientX, e.clientY);
       activePointers.set(e.pointerId, pt);
       try { Renderer.canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -6380,12 +7776,17 @@
             Optics.renderStandardSync(false);
             if (p >= 1) {
               Physics.initQuenchState();
+              splashPlayedThisSubmerge = false;
               st.phase = "SUBMERGING";
               st.phaseTime = 0;
             }
           } else if (st.phase === "SUBMERGING") {
             st.phaseTime += dt;
             const subR = Renderer.getSubmergedRatio();
+            if (!splashPlayedThisSubmerge && (subR >= 0.06 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44))) {
+              splashPlayedThisSubmerge = true;
+              Sound.playSplash(Physics.sampleBoilStats().boilPow);
+            }
             if (subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44)) {
               Physics.computePhysicsStep(dt * Math.max(0.25, subR * 0.75));
               Optics.renderStandardSync(false);
@@ -6401,6 +7802,7 @@
             if (st.coreTemp <= Physics.getLiftThresholdTemp() || st.simTime >= Physics.MAX_SIM_TIME) {
               st.phase = "LIFTING";
               st.phaseTime = 0;
+              Sound.playLift();
               Optics.renderStandardSync(false);
             }
           } else if (st.phase === "LIFTING") {
@@ -6416,6 +7818,7 @@
               triggerHiResUpgrade(true);
               if (st.gameMode) {
                 const ev = Physics.evaluateForgeResult();
+                Sound.playResult(ev);
                 openEvalModal(ev);
               }
             }
@@ -6433,6 +7836,30 @@
           showDiag("物理計算: " + (err && err.message ? err.message : String(err)));
         }
       }
+
+      let boilPow = 0, boilFrac = 0, meanVapor = 0, meanWet = 0;
+      if (!st.isBatchComputing && (st.phase === "SUBMERGING" || st.phase === "QUENCHING")) {
+        const bs = Physics.sampleBoilStats();
+        boilPow = bs.boilPow;
+        boilFrac = bs.boilFrac;
+        meanVapor = bs.meanVapor;
+        meanWet = bs.meanWet;
+        Renderer.setBoilPower(boilPow);
+      } else {
+        Renderer.setBoilPower(0);
+      }
+      Sound.updateContinuous({
+        phase: st.phase,
+        rawDt,
+        distNorm: st.forgeDistNorm,
+        waterTemp: st.waterTemp,
+        subRatio: Renderer.getSubmergedRatio(),
+        boilPow,
+        boilFrac,
+        meanVapor,
+        meanWet,
+        isBatch: st.isBatchComputing
+      });
 
       if (isAnimating || inForge || Renderer.isDirty() || Renderer.hasActiveBubbles()) {
         try { Renderer.drawMainScene(rawDt); } catch (err) { showDiag("描画: " + err.message); }
