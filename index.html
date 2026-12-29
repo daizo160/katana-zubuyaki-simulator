@@ -1177,7 +1177,6 @@
     let forgeLp = null, forgeGain = null;
     let forgeSubLp = null, forgeSubGain = null;
     let forgeBp = null, forgeHissGain = null;
-    let ovOsc = null, ovOsc2 = null, ovGain = null;
     let boilBp = null, boilGain = null;
     let bubBp = null, bubGain = null;
 
@@ -1262,7 +1261,6 @@
       if (forgeGain) forgeGain.gain.setTargetAtTime(0.0001, now, t);
       if (forgeSubGain) forgeSubGain.gain.setTargetAtTime(0.0001, now, t);
       if (forgeHissGain) forgeHissGain.gain.setTargetAtTime(0.0001, now, t);
-      if (ovGain) ovGain.gain.setTargetAtTime(0.0001, now, t);
       if (boilGain) boilGain.gain.setTargetAtTime(0.0001, now, t);
       if (bubGain) bubGain.gain.setTargetAtTime(0.0001, now, t);
     }
@@ -1341,25 +1339,6 @@
       forgeBp.connect(forgeHissGain);
       forgeHissGain.connect(masterGain);
       forgeHissSrc.start();
-
-      // 過熱接近（860〜900℃+）の高音緊張シマー（数値秘匿の聴覚ヒント）
-      ovOsc = ctx.createOscillator();
-      ovOsc.type = "sine";
-      ovOsc.frequency.value = 520;
-      ovOsc2 = ctx.createOscillator();
-      ovOsc2.type = "triangle";
-      ovOsc2.frequency.value = 785;
-      const ovLp = ctx.createBiquadFilter();
-      ovLp.type = "lowpass";
-      ovLp.frequency.value = 1800;
-      ovGain = ctx.createGain();
-      ovGain.gain.value = 0.0001;
-      ovOsc.connect(ovLp);
-      ovOsc2.connect(ovLp);
-      ovLp.connect(ovGain);
-      ovGain.connect(masterGain);
-      ovOsc.start();
-      ovOsc2.start();
 
       // 入水・沸騰音（蒸気膜ジュワーッ＋ピンクノイズ泡揺らぎ＋7.2Hz LFO）
       const boilSrc = ctx.createBufferSource();
@@ -1578,16 +1557,6 @@
 
         if (Math.random() < (2.8 + 8.0 * power) * rawDt) playCrackleRaw(power);
 
-        const pk = p.livePeakTemp || 25.0;
-        if (pk > 860.0) {
-          const ov = clampV((pk - 860.0) / 55.0, 0.0, 1.0);
-          ovOsc.frequency.setTargetAtTime(520 + 200 * ov, now, 0.08);
-          ovOsc2.frequency.setTargetAtTime(785 + 300 * ov, now, 0.08);
-          ovGain.gain.setTargetAtTime(0.0001 + 0.095 * ov * ov, now, 0.10);
-        } else {
-          ovGain.gain.setTargetAtTime(0.0001, now, 0.10);
-        }
-
         boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
         bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
       } else if (ph === "HEATING") {
@@ -1598,14 +1567,12 @@
         forgeBp.frequency.setTargetAtTime(1150, now, 0.10);
         forgeHissGain.gain.setTargetAtTime(0.09, now, 0.12);
         if (Math.random() < 3.5 * rawDt) playCrackleRaw(0.55);
-        ovGain.gain.setTargetAtTime(0.0001, now, 0.10);
         boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
         bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
       } else if (ph === "SUBMERGING" || ph === "QUENCHING") {
         forgeGain.gain.setTargetAtTime(0.0001, now, 0.08);
         forgeSubGain.gain.setTargetAtTime(0.0001, now, 0.08);
         forgeHissGain.gain.setTargetAtTime(0.0001, now, 0.08);
-        ovGain.gain.setTargetAtTime(0.0001, now, 0.08);
 
         const wTemp = p.waterTemp === undefined ? 28 : p.waterTemp;
         const wNorm = clampV((wTemp - 5.0) / 60.0, 0.0, 1.0);
@@ -1614,17 +1581,24 @@
         const subAct = ph === "QUENCHING"
           ? Math.max(0.85, clampV(rawSub, 0.0, 1.0))
           : clampV(rawSub, 0.0, 1.0);
-        const tAct = clampV(((p.edgeTemp || 25) - wTemp) / 620.0, 0.0, 1.0);
+        const boilPow = clampV(p.boilPow || 0, 0.0, 1.0);
         const vapMix = 0.45 + 0.55 * clampV(p.meanVapor || 0, 0.0, 1.4);
         const wetMix = 0.55 + 0.45 * clampV(p.meanWet || 0, 0.0, 1.0);
 
-        boilBp.frequency.setTargetAtTime(boilFreq, now, 0.09);
-        boilGain.gain.setTargetAtTime(0.0001 + subAct * (0.18 + 0.82 * tAct) * vapMix * (0.48 + 0.24 * (1.0 - wNorm)), now, 0.07);
-        bubBp.frequency.setTargetAtTime(320 + 180 * (1.0 - wNorm), now, 0.09);
-        bubGain.gain.setTargetAtTime(0.0001 + subAct * Math.sqrt(Math.max(0.05, tAct)) * wetMix * 0.52, now, 0.08);
+        if (boilPow <= 0.004 || subAct <= 0.005) {
+          boilGain.gain.setTargetAtTime(0.0001, now, 0.10);
+          bubGain.gain.setTargetAtTime(0.0001, now, 0.10);
+        } else {
+          const tDrive = Math.pow(boilPow, 0.72);
+          const bubDrive = Math.pow(boilPow, 0.58);
+          boilBp.frequency.setTargetAtTime(boilFreq * (0.72 + 0.28 * tDrive), now, 0.09);
+          boilGain.gain.setTargetAtTime(0.0001 + subAct * tDrive * vapMix * (0.56 + 0.24 * (1.0 - wNorm)), now, 0.08);
+          bubBp.frequency.setTargetAtTime((280 + 180 * (1.0 - wNorm)) * (0.78 + 0.22 * bubDrive), now, 0.09);
+          bubGain.gain.setTargetAtTime(0.0001 + subAct * bubDrive * wetMix * 0.56, now, 0.09);
 
-        if (subAct > 0.1 && tAct > 0.05 && Math.random() < (3.0 + 16.0 * subAct * tAct * wetMix) * rawDt) {
-          playBubblePopRaw(subAct, tAct);
+          if (subAct > 0.1 && boilPow > 0.02 && Math.random() < (2.0 + 22.0 * subAct * tDrive * wetMix) * rawDt) {
+            playBubblePopRaw(subAct, tDrive);
+          }
         }
       } else {
         silenceContinuous(0.12);
@@ -1638,10 +1612,13 @@
       });
     }
 
-    function playSplash() {
+    function playSplash(hotScale) {
+      const hs = clampV(hotScale === undefined ? 1.0 : hotScale, 0.0, 1.0);
       runWhenRunning(() => {
-        playNoiseBurstRaw(whiteBuf, 2400, 0.65, "bandpass", 0.65, 0.68, 680);
-        playNoiseBurstRaw(pinkBuf, 420, 1.0, "lowpass", 0.34, 0.56, 140);
+        playNoiseBurstRaw(pinkBuf, 420, 1.0, "lowpass", 0.30, 0.46, 140);
+        if (hs > 0.04) {
+          playNoiseBurstRaw(whiteBuf, 2400, 0.65, "bandpass", 0.22 + 0.58 * hs, 0.16 + 0.58 * hs, 680);
+        }
       });
     }
 
@@ -4669,6 +4646,32 @@
       return true;
     }
 
+    const boilStatsOut = { boilPow: 0, boilFrac: 0, meanVapor: 0, meanWet: 0 };
+    function sampleBoilStats() {
+      const ts = fullKernel.tempSurf;
+      const vap = fullKernel.vapor;
+      const wet = fullKernel.wet;
+      const nLen = Math.min(ts.length, vap.length, wet.length);
+      const tBoilStart = Math.max(92.0, state.waterTemp + 32.0);
+      let sBoil = 0, hotCnt = 0, sv = 0, sw = 0, sc = 0;
+      for (let i = 0; i < nLen; i += 8) {
+        const tv = ts[i];
+        sv += vap[i];
+        sw += wet[i];
+        if (tv > tBoilStart) {
+          const u = clamp((tv - tBoilStart) / 520.0, 0.0, 1.0);
+          sBoil += Math.pow(u, 0.72);
+          if (tv > 100.0) hotCnt++;
+        }
+        sc++;
+      }
+      boilStatsOut.boilPow = sc > 0 ? sBoil / sc : 0;
+      boilStatsOut.boilFrac = sc > 0 ? hotCnt / sc : 0;
+      boilStatsOut.meanVapor = sc > 0 ? sv / sc : 0;
+      boilStatsOut.meanWet = sc > 0 ? sw / sc : 0;
+      return boilStatsOut;
+    }
+
     fullKernel.rebuildSeedFields(state.seed);
     resetToIdle();
 
@@ -4703,7 +4706,7 @@
       state, getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
       resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
-      runFullBatchMainThread, applyWorkerPhysics, stepAirCooling
+      runFullBatchMainThread, applyWorkerPhysics, stepAirCooling, sampleBoilStats
     };
   })();
 
@@ -4837,7 +4840,7 @@
   })();
 
   // ========================================================================
-  // 4. Renderer モジュール（360分割アフィン転写・3倍増量2,700泡・断面図）
+  // 4. Renderer モジュール（360分割アフィン転写・8,100泡温度連動・断面図）
   // ========================================================================
   const Renderer = (() => {
     const { NX, BLADE_LEN, NAKAGO_LEN, YOKOTE_X, getBladeWidthMm, getShinogiNormY, clamp } = Geometry;
@@ -4852,10 +4855,11 @@
     let showSection = true;
     let sceneDirty = true;
     let activeBubbleCount = 0;
+    let curBoilPower = 0;
     let lastVisMinU = 0.0, lastVisMaxU = 1.0;
 
-    // r4.28: 沸騰泡3倍増量（MAX_BUBBLES = 2700）・型付き配列プール
-    const MAX_BUBBLES = 2700;
+    // r4.28: 沸騰泡さらに3倍増量（MAX_BUBBLES = 8100）・温度連動型付き配列プール
+    const MAX_BUBBLES = 8100;
     const bubActive = new Uint8Array(MAX_BUBBLES);
     const bubLayer = new Uint8Array(MAX_BUBBLES); // 0:微細 1:中径 2:大径剥離泡
     const bubX = new Float32Array(MAX_BUBBLES);
@@ -4944,6 +4948,7 @@
       bubActive.fill(0);
       embActive.fill(0);
       activeBubbleCount = 0;
+      curBoilPower = 0;
       lastSubmergedRatio = 0;
       sceneDirty = true;
     }
@@ -4953,7 +4958,8 @@
       return st.gameMode && (st.phase === "IDLE" || st.phase === "FORGE_HEATING");
     }
 
-    function spawnBubble(x, y, layer, minY) {
+    function spawnBubble(x, y, layer, minY, tempScale) {
+      const ts = clamp(tempScale === undefined ? 0.8 : tempScale, 0.0, 1.0);
       for (let tries = 0; tries < 8; tries++) {
         const i = (bubCursor++) % MAX_BUBBLES;
         if (!bubActive[i] || tries === 7) {
@@ -4963,9 +4969,9 @@
           bubX[i] = x + (Math.random() - 0.5) * 10;
           bubY[i] = Math.max(minY, y + (Math.random() - 0.5) * 6);
           bubVx[i] = (Math.random() - 0.5) * (layer === 2 ? 32 : 18);
-          bubVy[i] = -(45 + Math.random() * (layer === 0 ? 55 : layer === 1 ? 95 : 140));
-          bubR[i] = layer === 0 ? (0.8 + Math.random() * 1.1) : layer === 1 ? (1.7 + Math.random() * 2.0) : (3.2 + Math.random() * 2.8);
-          bubLife[i] = 0.55 + Math.random() * 1.25;
+          bubVy[i] = -(38 + 26 * ts + Math.random() * ((layer === 0 ? 48 : layer === 1 ? 88 : 132) * (0.65 + 0.55 * ts)));
+          bubR[i] = (layer === 0 ? (0.75 + Math.random() * 1.05) : layer === 1 ? (1.6 + Math.random() * 2.0) : (3.0 + Math.random() * 2.9)) * (0.72 + 0.36 * ts);
+          bubLife[i] = (0.32 + 0.42 * ts) + Math.random() * (0.55 + 0.95 * ts);
           return;
         }
       }
@@ -5238,34 +5244,35 @@
       }
       lastSubmergedRatio = subCount / nPts;
 
-      // 3倍増量発生レート（実水没セグメント限定・火床ゲーム時は局所温度に応じて沸騰量を重み付け）
-      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0) {
-        const tempIntensity = clamp((Physics.state.edgeTemp + Physics.state.muneTemp - 110) / 700, 0.08, 1.3);
+      // 3倍増量発生レート（実水没セグメント限定・2D局所表面温度 tempSurf に連動し冷却後は自然に停止）
+      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0 && curBoilPower > 0.003) {
+        const tBoilStart = Math.max(92.0, Physics.state.waterTemp + 32.0);
+        const tempDrive = clamp(Math.pow(curBoilPower, 0.65) * 1.45, 0.0, 1.45);
         const pierceRatio = pierceCount / nPts;
         const burst = 1.0 + 1.55 * pierceRatio;
-        const count = Math.floor(42 * tempIntensity * subFactor * lastSubmergedRatio * burst);
+        const count = Math.floor(126 * tempDrive * subFactor * lastSubmergedRatio * burst);
         const minBubbleY = waterY + 1.5;
-        const useLocalTemp = Physics.state.gameMode;
         const tSurf = Physics.tempSurf;
-        const sampleRow = Math.floor(Geometry.NY * 0.78) * NX;
+        const nyMax = Geometry.NY - 1;
         for (let k = 0; k < count; k++) {
           const idx = subSegIdx[(Math.random() * subCount) | 0];
-          if (useLocalTemp) {
-            const ix = clamp((segU[idx] * (NX - 1)) | 0, 0, NX - 1);
-            const locT = tSurf[sampleRow + ix];
-            const prob = clamp((locT - 115.0) / 380.0, 0.0, 1.0);
-            if (Math.random() > prob) continue;
-          }
           const tX = topX[idx], tY = topY[idx];
           const bX = botX[idx], bY = botY[idx];
           const totalDy = bY - tY;
           const fracStart = totalDy > 0.5 ? clamp((waterY - tY) / totalDy, 0, 1) : 0;
           const frac = fracStart + Math.random() * (1.0 - fracStart);
+          const ix = clamp((segU[idx] * (NX - 1)) | 0, 0, NX - 1);
+          const iy = clamp((frac * nyMax) | 0, 0, nyMax);
+          const locT = tSurf[iy * NX + ix];
+          if (locT <= tBoilStart) continue;
+          const locScale = clamp((locT - tBoilStart) / 420.0, 0.0, 1.0);
+          const prob = Math.pow(locScale, 0.52);
+          if (Math.random() > prob) continue;
           const rx = tX + (bX - tX) * frac;
           const ry = Math.max(minBubbleY, tY + totalDy * frac);
           const r = Math.random();
           const layer = r < 0.52 ? 0 : (r < 0.86 ? 1 : 2);
-          spawnBubble(rx, ry, layer, minBubbleY);
+          spawnBubble(rx, ry, layer, minBubbleY, locScale);
         }
       }
 
@@ -5287,15 +5294,23 @@
       activeBubbleCount = alive;
       if (alive <= 0) return;
 
-      // 3層バッチ描画（beginPath ～ fill を層ごとに1回で実行）
+      // 3層バッチ描画（微細層は rect で高速化し 8,100 泡でも 60fps 維持）
       for (let layer = 0; layer < 3; layer++) {
         ctx.beginPath();
         ctx.fillStyle = BUBBLE_STYLES[layer];
-        for (let i = 0; i < MAX_BUBBLES; i++) {
-          if (!bubActive[i] || bubLayer[i] !== layer) continue;
-          const x = bubX[i], y = bubY[i], rad = bubR[i];
-          ctx.moveTo(x + rad, y);
-          ctx.arc(x, y, rad, 0, Math.PI * 2);
+        if (layer === 0) {
+          for (let i = 0; i < MAX_BUBBLES; i++) {
+            if (!bubActive[i] || bubLayer[i] !== 0) continue;
+            const rad = bubR[i];
+            ctx.rect(bubX[i] - rad, bubY[i] - rad, rad * 2, rad * 2);
+          }
+        } else {
+          for (let i = 0; i < MAX_BUBBLES; i++) {
+            if (!bubActive[i] || bubLayer[i] !== layer) continue;
+            const x = bubX[i], y = bubY[i], rad = bubR[i];
+            ctx.moveTo(x + rad, y);
+            ctx.arc(x, y, rad, 0, Math.PI * 2);
+          }
         }
         ctx.fill();
       }
@@ -6017,6 +6032,7 @@
       getForgeVerticalMetrics: () => ({ minY: lastForgeMinY, maxY: lastForgeMaxY, bedY: lastForgeBedY }),
       getPxPerMm: () => lastPxPerMm,
       hasActiveBubbles: () => activeBubbleCount > 0,
+      setBoilPower: (v) => { curBoilPower = clamp(v || 0, 0, 1); },
       getSubmergedRatio: () => lastSubmergedRatio,
       getVisibleTileRequest,
       captureBladeShowcase,
@@ -7769,7 +7785,7 @@
             const subR = Renderer.getSubmergedRatio();
             if (!splashPlayedThisSubmerge && (subR >= 0.06 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44))) {
               splashPlayedThisSubmerge = true;
-              Sound.playSplash();
+              Sound.playSplash(Physics.sampleBoilStats().boilPow);
             }
             if (subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44)) {
               Physics.computePhysicsStep(dt * Math.max(0.25, subR * 0.75));
@@ -7821,27 +7837,25 @@
         }
       }
 
-      let meanVapor = 0, meanWet = 0;
+      let boilPow = 0, boilFrac = 0, meanVapor = 0, meanWet = 0;
       if (!st.isBatchComputing && (st.phase === "SUBMERGING" || st.phase === "QUENCHING")) {
-        const vap = Physics.vapor;
-        const wet = Physics.wet;
-        const nLen = Math.min(vap.length, wet.length);
-        let sv = 0, sw = 0, sc = 0;
-        for (let i = 0; i < nLen; i += 8) {
-          sv += vap[i];
-          sw += wet[i];
-          sc++;
-        }
-        if (sc > 0) { meanVapor = sv / sc; meanWet = sw / sc; }
+        const bs = Physics.sampleBoilStats();
+        boilPow = bs.boilPow;
+        boilFrac = bs.boilFrac;
+        meanVapor = bs.meanVapor;
+        meanWet = bs.meanWet;
+        Renderer.setBoilPower(boilPow);
+      } else {
+        Renderer.setBoilPower(0);
       }
       Sound.updateContinuous({
         phase: st.phase,
         rawDt,
         distNorm: st.forgeDistNorm,
-        livePeakTemp: Physics.livePeakTemp,
         waterTemp: st.waterTemp,
-        edgeTemp: st.edgeTemp,
         subRatio: Renderer.getSubmergedRatio(),
+        boilPow,
+        boilFrac,
         meanVapor,
         meanWet,
         isBatch: st.isBatchComputing

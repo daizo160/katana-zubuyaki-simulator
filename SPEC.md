@@ -147,22 +147,23 @@
 
 ---
 
-## 6. フェーズ遷移・実水没限定 2,700 沸騰泡・自動水揚げ・プロシージャル音響
+## 6. フェーズ遷移・実水没限定 8,100 沸騰泡・自動水揚げ・プロシージャル音響
 
 - **フェーズ遷移**
   - **火床ゲーム**：`IDLE`（炉前待機中）→ `FORGE_HEATING`（リアルタイム部分加熱・上下左右操作）→（入水操作）→ `SUBMERGING` → `QUENCHING` → `LIFTING` → `COMPLETE`（自動採点モーダル表示・ランキング登録受付・`4096×512` 昇格・刀身画像キャッシュ生成）。
   - **シミュレータ**：`IDLE`（素延べ待機中・空中高さ `27%`）→ `HEATING`（`1.2s` 昇温赤熱）→ `SUBMERGING`（`0.85s` `easeInOutCubic` で水中深さ `76%` へ沈下、水面位置 `55%`）→ `QUENCHING`（水中急冷・沸騰）→ `LIFTING`（心鉄温度が `max(50.0, waterTemp + 5.0) ℃` 以下で自動水揚げ、`1.4s` で水平整姿）→ `COMPLETE`（自然空冷・`4096×512` 昇格）。
-- **実水没セグメント限定の沸騰泡（`MAX_BUBBLES = 2,700`）**
-  - 刀身 360 分割の実画面座標を `waterY` と照合し、実際に水面下に入ったセグメント（`botY >= waterY`）からのみ 3 層型付き配列プールでバッチ描画。`SUBMERGING` 中の冷却開始も実水没率（`getSubmergedRatio()`）に連動。
+- **実水没セグメント限定の温度連動沸騰泡（`MAX_BUBBLES = 8,100`・従来比 3 倍）**
+  - 刀身 360 分割の実画面座標を `waterY` と照合し、実際に水面下に入ったセグメントかつ局所 2D 表面温度 `tempSurf` が沸騰開始閾値（`max(92℃, waterTemp + 32℃)`）を超える部位からのみ 3 層型付き配列プールでバッチ描画（微細層は `rect` 高速化）。
+  - 発生量・泡サイズ・上昇速度・持続時間すべてが `Physics.sampleBoilStats()` の `boilPow` と局所 `tempSurf` に連動し、低温の刀身や冷めきった部位からは泡が自然停止する。
 - **Web Audio プロシージャル音響エンジン（`Sound` モジュール・外部音声ゼロ）**
   - ヘッダーの `#btnSoundToggle`（🔊 / 🔇）でミュート切替可能（`localStorage` キー `katana_zubuyaki_sound_v1` に保存・初期値 ON・ON 切替時に確認チャイム `playToggleOn` 再生）。
   - `masterGain` → `DynamicsCompressorNode`（未対応環境は直結フォールバック）で小型スピーカーでも聴き取りやすく歪みゼロの出力を実現。正規化済みのピンク／ホワイト／ブラウンノイズを層別合成。
   - グローバル capture フェーズ操作リスナー（`pointerdown` / `touchstart` / `touchend` / `click` / `keydown`）＋ `navigator.audioSession.type = "playback"` ＋ サイレント WAV `<audio>` / 1 サンプル無音バッファ起動 ＋ `suspended` / iOS `interrupted` 復帰（`runWhenRunning` 非同期待機）により、初回クリックや iOS 消音スイッチ環境での音落ちを防止。バックグラウンド非表示時（`visibilitychange`）は自動消音。
   - **連続音（`updateContinuous`）**：
-    - `FORGE_HEATING`：火床距離（`distNorm`）連動の主唸り（ピンクノイズ）・胴鳴り（ブラウンノイズ）・上昇気流ヒス（ホワイトノイズ＋3.2Hz LFO）・松炭のはぜ音（クラックル）、**`livePeakTemp > 860℃`** で高周波テンションシマー（過熱警告倍音）。
+    - `FORGE_HEATING`：火床距離（`distNorm`）連動の主唸り（ピンクノイズ）・胴鳴り（ブラウンノイズ）・上昇気流ヒス（ホワイトノイズ＋3.2Hz LFO）・松炭のはぜ音（クラックル）。※過熱時のサイレン／高音シマー発振器は不使用。
     - `HEATING`：中程度の炉鳴り＆クラックル。
-    - `SUBMERGING` / `QUENCHING`：水温（`waterTemp`）連動の沸騰帯域周波数（`950〜2750 Hz`）、実水没率（`subRatio`・`QUENCHING` 中は拡大時も `>= 0.85` 保証）・刃先温度・ストライド 8 平均の蒸気量（`meanVapor`）・濡れ率（`meanWet`）連動の蒸気膜音・ピンクノイズ泡揺らぎ（7.2Hz LFO）・気泡ポップ音。
-  - **ワンショット音（`runWhenRunning` 経由）**：点火音（`playIgnite`）、入水飛沫＆蒸気ジュワー音（`playSplash`・`subRatio >= 0.06` で 1 回のみ再生）、水揚げ音（`playLift`・排水音＋微かな鋼の響き）、ON 確認チャイム（`playToggleOn`）、鑑定結果音（`playResult`：最上作／上々作・上作・中作以下・**刃切れ破断音**）。
+    - `SUBMERGING` / `QUENCHING`：水温（`waterTemp`）連動の沸騰帯域周波数（`950〜2750 Hz`）、実水没率（`subRatio`・`QUENCHING` 中は拡大時も `>= 0.85` 保証）・`Physics.sampleBoilStats()` の **`boilPow`（2D 表面温度ベース沸騰強度）**・蒸気量（`meanVapor`）・濡れ率（`meanWet`）連動の蒸気膜音・ピンクノイズ泡揺らぎ（7.2Hz LFO）・気泡ポップ音。`boilPow <= 0.004` で自然に消音し、音の持続時間も刀身温度に連動。
+  - **ワンショット音（`runWhenRunning` 経由）**：点火音（`playIgnite`）、入水飛沫＆温度連動蒸気ジュワー音（`playSplash(boilPow)`・`subRatio >= 0.06` で 1 回のみ再生、低温時は水音のみ）、水揚げ音（`playLift`・排水音＋微かな鋼の響き）、ON 確認チャイム（`playToggleOn`）、鑑定結果音（`playResult`：最上作／上々作・上作・中作以下・**刃切れ破断音**）。
 
 ---
 
