@@ -2012,7 +2012,7 @@
         const forgeEffThick = Math.max(0.70, (2.40 + 0.03 * thick) * (0.88 + 0.12 * taper) * (isKissaki ? (1.0 - 0.16 * Math.pow(u, 1.25)) : 1.0));
         forgeInvC0Arr[idx] = 1.0 / (RHO_CP * (forgeEffThick * 0.0005) * F0);
         const lenRatio = 1.0 - 0.34 * (xMm / BLADE_LEN);
-        const forgeEffThickPro = Math.max(0.75, (2.05 + 0.085 * thick) * (0.92 + 0.28 * (lenRatio - 0.66)) * (isKissaki ? (1.0 - 0.32 * Math.pow(u, 1.15)) : 1.0));
+        const forgeEffThickPro = Math.max(1.00, (2.72 + 0.112 * thick) * (0.92 + 0.28 * (lenRatio - 0.66)) * (isKissaki ? (1.0 - 0.32 * Math.pow(u, 1.15)) : 1.0));
         forgeInvC0ProArr[idx] = 1.0 / (RHO_CP * (forgeEffThickPro * 0.0005) * F0);
         invL2Arr[idx] = ALPHA_Z / (halfM * halfM);
         const isMune = ny < sNorm ? 1 : 0;
@@ -2501,7 +2501,7 @@
           const dx = Math.abs(xMmArr[ix] - effCenter);
           if (dx < outerR) {
             const c = 0.5 * (1.0 + Math.cos((Math.PI * dx) / outerR));
-            forgeProfCol[ix] = 1.18 * Math.pow(c, 1.15);
+            forgeProfCol[ix] = 1.04 * Math.pow(c, 0.78);
           } else {
             forgeProfCol[ix] = 0.0;
           }
@@ -2526,13 +2526,13 @@
         }
       }
 
-      const T_FURNACE = isPro ? 1005.0 : 980.0;
+      const T_FURNACE = 980.0;
       const T_AMB = 25.0;
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
-      const EPS_SIGMA = isPro ? 1.85e-8 : 1.08e-8;
-      const H_FORGE = (isPro ? 1320.0 : 1040.0) * distPower * liveForgeBreath;
-      const H_AIR = isPro ? 11.5 : 6.8;
+      const EPS_SIGMA = isPro ? 1.12e-8 : 1.08e-8;
+      const H_FORGE = (isPro ? 980.0 : 1040.0) * distPower * liveForgeBreath;
+      const H_AIR = isPro ? 7.0 : 6.8;
       const sKXf = sdt * (isPro ? 1.75 : 1.85) * gridScaleX;
       const sKYf = sdt * (isPro ? 10.5 : 12.5) * gridScaleY;
       const invNyMax = 1.0 / (NY - 1);
@@ -2542,7 +2542,7 @@
       const invC0Use = isPro ? forgeInvC0ProArr : forgeInvC0Arr;
       const coarseStart = isPro ? 876.0 : 896.0;
       const dcBase = isPro ? 745.0 : 750.0;
-      const dcRate = isPro ? 0.00046 : 0.00032;
+      const dcRate = isPro ? 0.00028 : 0.00032;
 
       let pkTNow = 25.0, sumD = 0.0, cntD = 0, maxD = 0.0;
       for (let s = 0; s < subSteps; s++) {
@@ -2688,8 +2688,8 @@
       const T_AMB = 25.0;
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
-      const EPS_SIGMA = 1.85e-8 * 2.1;
-      const H_AIR = 11.5 * 2.1;
+      const EPS_SIGMA = 1.85e-8 * 2.82;
+      const H_AIR = 11.5 * 2.82;
       const sKXf = sdt * 1.75 * gridScaleX;
       const sKYf = sdt * 10.5 * gridScaleY;
 
@@ -3871,7 +3871,7 @@
       if (decarbWarn) {
         const lostMean = meanDecarb.toFixed(2);
         const lostMax = maxDecarb.toFixed(2);
-        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。${isPro ? "24〜34秒" : "25〜38秒"}前後で手早く適温へ揃えて入水しましょう。`);
+        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。${isPro ? "35〜50秒" : "25〜38秒"}前後で手早く適温へ揃えて入水しましょう。`);
       }
       if (isPro && pullDropMean >= 4.0 && (meanT < 802.0 || kissakiMeanT < 798.0)) {
         tips.push(`引き抜き空冷で本体 -${Math.round(pullDropMean)}℃・切先 -${Math.round(pullDropKissaki)}℃ 降温しました。少し高め（825〜830℃）の柿色で引き抜くのがコツです。`);
