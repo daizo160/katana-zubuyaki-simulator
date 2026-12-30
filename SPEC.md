@@ -1,6 +1,6 @@
-# 日本刀ずぶ焼き（裸焼き）シミュレータ 詳細仕様書（確定版 r4.28 / 火床ゲーム Pro・Easy 難易度分離＆ランキング別管理・棟下入水・サウンド・表面脱炭・刀身画像ギャラリー・900℃/880℃過熱粗粒ペナルティ・スマホ縦横完全対応・8層3D物理）
+# 日本刀ずぶ焼き（裸焼き）シミュレータ 詳細仕様書（確定版 r5.0 / 真・物理＆冶金エンジン Phases 1–3・水温ゆらぎ/炉加熱ムラ/入水角度・火床ゲーム Pro/Easy・ランキング別管理・棟下入水・サウンド・表面脱炭・スマホ縦横完全対応・8層3D物理）
 
-> 基準コード：[index.html](file:///home/antigravity/katana-zubuyaki-simulator/index.html) / [schema.sql](file:///home/antigravity/katana-zubuyaki-simulator/supabase/schema.sql)（開発ブランチ `dev/forge-pro-mode` 仕様）  
+> 基準コード：[index.html](file:///home/antigravity/katana-zubuyaki-simulator/index.html) / [schema.sql](file:///home/antigravity/katana-zubuyaki-simulator/supabase/schema.sql)（開発ブランチ `dev/true-physics-hamon` 仕様）  
 > デプロイ構成：GitHub（`daizo160/katana-zubuyaki-simulator`）→ Vercel 自動デプロイ（https://katana-zubuyaki-simulator.vercel.app ）＋ Supabase（難易度別ランキング＆刀身画像 DB）
 
 ---
@@ -12,18 +12,18 @@
   - Supabase 連携も標準 `fetch()` による PostgREST / RPC 直接呼び出しで実装し、ゼロ依存を維持。
   - DB 定義・RLS・RPC は [supabase/schema.sql](file:///home/antigravity/katana-zubuyaki-simulator/supabase/schema.sql) に分離管理（既存テーブルへ再実行可能な冪等 SQL・既存レコードはすべて Easy ランキングへ自動分類）。
 - **デュアルモード構成（デフォルト：火床ゲーム **Pro**）**
-  - **火床ゲーム（`gameMode = true`・初期起動モード・難易度デフォルト `pro`）**：**Pro**（幅 `28 cm` 狭炉・実物寄り肉厚差・放冷強化・炭火ゆらぎ・加熱中火色見本非表示・`0.80s` 引き抜き空冷・`800〜825℃` 適温窓・`880℃` 過熱粗粒）と **Easy**（従来仕様：幅 `40 cm`・白枠付き火色見本・`793〜838℃` 適温窓・`900℃` 過熱粗粒）の 2 難易度を搭載し、ランキングも完全分離管理（常に通常の刃下入水固定）。
-  - **シミュレータ（`gameMode = false`）**：加熱温度・水槽水温・皮鉄炭素量・事前反りを数値指定し、ゼロブロック 2 段階 Worker パイプラインで即座に刃文・反り・断面硬化深さを検証できる解析モード。専用トグル **`#btnFlipMune`**（`⇅ 刃下入水` / `⇅ 棟下入水`）により、刀身を上下反転して棟を下にして焼入れし、**相州伝風の皆焼（ひたつら）・湯走り・棟焼き**を検証できる。
+  - **火床ゲーム（`gameMode = true`・初期起動モード・難易度デフォルト `pro`）**：**Pro**（幅 `28 cm` 狭炉・2 倍高 8 段/84 個炭山・青紫炎・炭山下部差し込み・実物寄り肉厚差・放冷強化・炭火ゆらぎ・加熱中火色見本非表示・`0.80s` 引き抜き空冷・`800〜825℃` 適温窓・`880℃` 過熱粗粒）と **Easy**（従来仕様：幅 `40 cm`・白枠付き火色見本・`793〜838℃` 適温窓・`900℃` 過熱粗粒）の 2 難易度を搭載し、ランキングも完全分離管理（常に通常の刃下入水固定）。
+  - **シミュレータ（`gameMode = false`）**：加熱温度・水槽水温・皮鉄炭素量・事前反りに加え、環境パラメータ 3 種（**水温ゆらぎ・対流** `0〜100%` / **炉加熱ムラ** `±0〜30℃` / **入水角度** `-10〜+10°`）を指定し、ゼロブロック 2 段階 Worker パイプラインで真・物理 PDE による刃文・反り・断面硬化深さを検証できる解析モード。専用トグル **`#btnFlipMune`**（`⇅ 刃下入水` / `⇅ 棟下入水`）により、刀身を上下反転して棟を下にして焼入れし、**相州伝風の皆焼（ひたつら）・湯走り・棟焼き**を検証できる。
   - ヘッダー右上のモード切替トグル（`#btnModeGame` / `#btnModeSim`）でいつでも相互切替可能。
 - **モジュール構成（8領域 + 共有純粋カーネル）**
   - `SUPABASE_CONFIG`・`Ranking` / `Sound` / 共有ジオメトリ生成（`createBladeGeom`） / `Geometry` / 共有純粋カーネル（`createFastPhysicsKernel`・`createFastOpticsKernel`） / `Physics` / `Optics` / `Renderer` / `UI` に責務を明確分離。
-  - 物理・光学・UI の共通計算を一本化（`evalHeatWindow`・`clearQuenchFields`・`resetForgeViewState`・事前確保バッファ再利用）し、モード間ズレと不要な GC を構造的に排除。
-  - 全 **90 箇所**の DOM ID を HTML と JS で 1:1 完全一致させ、未定義参照ゼロを保証する。
+  - 従来のスタンプ型（`lobes/valleys/pockets/tobi/hitaDrive`）重花丁子モデルを全面廃止し、抜山沸騰曲線＋酸化スケール・炭素偏析＋Scheil-Avrami 連続 CCT＋2D 局所水温・対流渦＋時間差入水の真・物理エンジン（Phases 1–3）へ置換。
+  - 全 **97 箇所**の DOM ID を HTML と JS で 1:1 完全一致させ、未定義参照ゼロを保証する。
   - メインスレッド用の高精細・速報フォールバックカーネルは遅延初期化とし、Worker 利用時の不要な常駐メモリ消費を削減。
 - **デュアル・インライン Web Worker（ゼロブロック2段階パイプライン）**
   - `Blob` + `URL.createObjectURL` により外部 JS なしで 2 本のインライン Web Worker を起動。
-  - **速報 Worker（`previewWorker`）**：シミュレータモードのスライダー操作・入水向き切替時に `192 × 32 × 8層` 物理 + `1400 × 160` 光学を実行し、メインスレッド負荷 0ms で追従。
-  - **本計算・超高精細 Worker（`simWorker`）**：`560 × 80 × 8層` 物理 + `4096 × 512` 全体超高精細テクスチャ + 拡大時オンデマンド **ネイティブ Retina 1:1 タイル（最大 `2560 × 960`）** を生成し、`Transferable ArrayBuffer` でゼロコピー転送する（`muneDown` / `coarseThresh` フラグ・火床ゲーム完了後の `4096 × 512` 昇格・`peakHeatArr` / `hasCoarsePeak` 地沸描画・`decarbArr` / `hasDecarb` 脱炭曇り描画・Retina 拡大タイルにも共通利用）。
+  - **速報 Worker（`previewWorker`）**：シミュレータモードのスライダー操作・入水向き切替時に `192 × 32 × 8層` 物理 + `1400 × 160` 光学を実行し、`simOpts`（`waterFluct` / `heatSpread` / `entryTilt`）を引き継いでメインスレッド負荷 0ms で追従。
+  - **本計算・超高精細 Worker（`simWorker`）**：`560 × 80 × 8層` 物理 + `4096 × 512` 全体超高精細テクスチャ + 拡大時オンデマンド **ネイティブ Retina 1:1 タイル（最大 `2560 × 960`）** を生成し、`waterT` を含む物理場すべてを `Transferable ArrayBuffer` でゼロコピー転送する（`simOpts`・`muneDown` / `coarseThresh` フラグ・火床ゲーム完了後の `4096 × 512` 昇格・`peakHeatArr` / `hasCoarsePeak` 地沸描画・`decarbArr` / `hasDecarb` 脱炭曇り描画・Retina 拡大タイルにも共通利用）。
   - Worker 非対応環境向けにメインスレッド非同期チャンクフォールバック（12ms タイムスライス）を保持。
 - **初回描画保証・例外隔離・iOS / iPadOS / Android 保護**
   - 起動直後は `stdCanvas`（`1400 × 160`）を同期生成して 1 フレーム目を即座に描画。`hiResCanvas`（`4096 × 512`）および `tileCanvas`（`2560 × 960`）は事前確保の固定サイズ Canvas とし、Safari での動的リサイズによる `IndexSizeError` を構造的に排除。
@@ -57,33 +57,29 @@
 
 ---
 
-## 3. 物理・冶金モデル（全厚8層3D陰解法＋甲伏せCCT＋Euler-Bernoulli反り）
+## 3. 物理・冶金モデル（真・物理＆冶金エンジン Phases 1–3：全厚8層3D陰解法＋抜山沸騰＋Scheil-Avrami連続CCT＋2D局所水温・対流渦）
 
-- **全厚 8 層（表裏対称 4 層・不等間隔表層細密化）陰解法 Thomas 法**
-  - 肉厚方向を片側 4 層（全厚 8 層対称）へ分割：
-    - Layer 0：表層皮鉄 `12%`（焼刃表面・薄層表層焼き・棟角焼きの担い手）
-    - Layer 1：亜表層皮鉄 `21%`
-    - Layer 2：内皮鉄／心鉄遷移 `30%`（`ny <= 0.54` で皮鉄・心鉄中間組成）
-    - Layer 3：心鉄中心 `37%`（`ny <= 0.78` で心鉄 `0.60%C` 固定、刃先寄りは皮鉄）
-  - オーステナイト実熱伝導率 `K_STEEL = 20.0 W/(m·K)`・体積比熱 `ρ·c_p = 3.85 × 10⁶ J/(m³·K)` を用い、各セルの厚み方向 4×4 三重対角連立方程式を陰解法 Thomas 法で無条件安定に解く。
-- **2次元リウェッティング前線 `w(x,y,t)` × 上昇蒸気流束 `v(x,y,t)` 連成PDE**
-  - 細密ピッチ（`5.5〜12.5 mm`）の多段入道雲クラスタ（通常花・小丁子に加え、約 24% の確率で鎬筋〜鎬地へ迫る高い主峰クラスタ）、狭い深い谷、密な足スリット、クラスタ内部の暗い袋（蒸気滞留ポケット）、飛び焼き小雲をシード依存で生成。
-  - 横方向濡れ拡散（`D_WX`）および横熱拡散（`kAlphaX`）は水温（サブクール度）連動の `diffScale`（`0.62〜4.8×`）で制御。
-  - **シビアな重花丁子適温窓（`795〜835℃`）と局所初期温度反映（共通ヘルパー `evalHeatWindow`）**：
-    - 各セルの初期焼入れ温度（シミュレータモードでは設定温度＋炉加熱肉厚勾配 `thickGradArr`、火床ゲームでは入水瞬間の 2D 実温度分布 `initHeatArr`・列別温度 `initHeatCol`）から、局所オーステナイト化率（`Ac1 = 727℃ ～ Ac3 ≈ 772℃`）、蒸気乱流振幅 `turbAmp`、未固溶炭化物ペナルティ `lowCarbPenalty`、結晶粒粗大化 `highGrainDrop` を統一式で直接算出。
-    - `745℃` 以下で生刃〜極甘焼き、`760〜775℃` で低く平坦な細直刃〜小乱れ、狭い適温窓（`795〜835℃`）で激しい重花丁子が開花し、`845℃` 超の過熱域では谷が持ち上がって鎬地へ抜ける大乱れ・飛び焼き・皆焼気味へ崩れる。
-  - **庵棟の角部2面同時抜熱＆エッジ破膜（棟焼き）**：棟角帯（`ny < 0.082`）への 2 面冷却ブースト（`1 + 0.95 * muneCorner`）および長手方向蒸気破膜ゆらぎ（`muneNoiseCol`）により、表層 1 枚相当の自然な棟焼きを再現。
-  - **ずぶ焼き準拠の深い切先帽子・横手越え大返り**：焼刃土なしの最薄・3面急冷を反映し、切先先端（`u > 0.56`）から深く厚い帽子が回り込み、標準条件（`810℃ / 28℃`）で `effKaeriReach ≈ 1.25` として横手を越え物打ち棟側へ滑らかに連続する深い大返りを形成（小鎬地の漆黒鏡面は維持）。
-- **層別パーライトノーズ CCT 判定（680℃ → 480℃）＆ 暗帯・映り**
-  - 4 層それぞれで `680℃ → 480℃` 滞在時間から実効冷却速度 `R_nose` を算出し、各層マルテンサイト率（`mart`, `mart1`, `mart2`, `mart3`）と全 8 層硬化深さ率 `martDepth`、臨界直下の **トルースタイト暗帯（`troostite`）**、亜臨界冷却帯の **映り（`utsuri`）** を物理算出。
-  - 水温（`subFactor`）連動で `cctSlope`（`2.4〜12.2`）・`diffScale`（`0.62〜4.8×`）・`troSigma`（`0.095〜0.26`）・`pulseGain` を制御し、冷水で細く締まった匂口、温水で太く柔らかい匂口を再現。
-- **8層全層ひずみ積分 Euler-Bernoulli 梁理論による二段階焼反り ＋ 素延べ事前反り線形重ね合わせ**
-  - 8 層すべての熱収縮ひずみ（`α_th = 1.35×10⁻⁵`）とマルテンサイト変態膨張ひずみ（`Ms` 点以下の進行率連動）を積分し、第 1 段階の逆反り（`-`）→ 第 2 段階の棟側上反り（`+`）→ 表層 1 枚相当の微小戻りを再現。標準条件（`810℃ / 28℃ / 0.78%C`）で **`+20.1 mm` 帯**・焼き割れリスク **`26.8%` 帯**。
-  - 素延べ事前反り `preSoriMm`（`-10.0〜+30.0 mm`）を `soriMm = clamp(preSoriMm + quenchSoriMm, -28.0, 62.0)` で線形重ね合わせし、Worker 再計算ゼロ・60fps で即時反映する。
+- **全厚 8 層（表裏対称 4 層・不等間隔表層細密化）陰解法 Thomas 法＋相依存熱伝導＋変態潜熱**
+  - 肉厚方向を片側 4 層（全厚 8 層対称）へ分割：Layer 0 表層皮鉄 `12%` / Layer 1 亜表層皮鉄 `21%` / Layer 2 内皮鉄・心鉄遷移 `30%`（`ny <= 0.54`） / Layer 3 心鉄中心 `37%`（`ny <= 0.78` で心鉄 `0.60%C`）。
+  - 相・温度依存の実効熱伝導率 `kMult = 1 + 0.72 * xdAvg + 0.25 * mAvg + 0.12 * tLowK`（γ鉄 `20 W/(m·K)` 基準）および **パーライト変態潜熱（`140 * dXd`）・マルテンサイト変態潜熱（`60 * dM`）のリカレッセンス発熱**を毎ステップ陰解法 Thomas 法へ組み込む。
+  - `noseActive` は表面 `T0 <= 400℃` かつ亜表層 `T1 <= 460℃`（最低 `2.6s`、上限 `6.4s`）まで持続し、適応タイムステップ（`0.032s → 0.055s → 0.16s`）および後半 `stepFastCoolPhase` での濡れ率 `wet` スムーズ補間により、フラッシュ急冷の不連続アーティファクトを排除する。
+- **材料不均一場（`rebuildSeedFields`・旧スタンプ配列全面撤廃）**
+  - **表面酸化スケール（黒皮）剥離ムラ `scaleField`**：大局の静かな湾〜大クラスタ周期（`bayFreq`, 約 `55〜120 mm`）・剥離スケール（`flakeFreq`, 約 `15〜33 mm`）・亀裂エッジを合成し、シード固有コントラスト（`seedContrast`）・バイアス（`seedScaleBias`）付きの二峰性 S 字曲線で展開。残存スケール親水部（破膜核）と剥離部（膜沸騰持続）のコントラストから、静かな湾・丸みある丁子頭・飛び焼き島が自己組織化する。
+  - **玉鋼折り返し炭素偏析 `carbonSegField`**：鍛え肌 `hadaField` に沿って `±0.15%C` の局所炭素量ムラを分布させ、層別 `Ms` 点および CCT ノーズ時間 `tauNose` を空間変調する。
+  - **結晶粒径ムラ `grainNoiseField` / 炉加熱ムラ `heatNoiseField`**：平均 `0`・標準偏差 `1` に正規化した炉熱ムラ（長手温度勾配 `heatTiltAmp` 含む）に `heatSpread`（`±0〜30℃`）を乗算して入水初期温度へ反映。
+- **抜山沸騰曲線・双安定濡れ前線 `w`・長距離インヒビタ蒸気膜 `v`・2D局所水温 `Tw`・対流渦**
+  - 各セルで局所ライデンフロスト再濡れ温度 `T_MFB = 374.0 + 2.75 * dTsub + 340.0 * (locScale - 0.48) - 300.0 * v + 235.0 * geomEdge + wakeBoost - muneBlanketDrop`（`MUNE_BLANKET = 235.0`・刃下入水時のみ）を算出。
+  - **双安定濡れ前線 `w(x,y,t)`** は固体表面接触線として蒸気浮力 `vW` から切り離し、横拡散 `D_WX = 5.50` / 縦拡散 `D_WY = 1.65 mm²/s` と微弱な対流渦せん断のみで Patankar 陰的風上拡散求解し、縦櫛状の針突起を排した丸みある丁子雲を形成する。
+  - **上昇蒸気流束 `v(x,y,t)`**（`D_VX = 34.0`, `D_VY = 5.50 mm²/s`）は強い側方抑制インヒビタとして機能し、核沸騰が立ち上がった隣接域へ蒸気膜を広げて深い谷・暗い袋・飛び焼きを生む。
+  - **2D 局所境界層水温 `Tw(x,y,t)`**（`C_WBL = 3200 J/(m²·K)`, `D_TWX = 18.0`, `D_TWY = 7.0`, `TAU_MIX = 1.50 - 1.00 * wFluct`）および **粗い `28×8` グリッド上の 10 個の移動する発散ゼロ対流渦（`eddyU/eddyV`）** により、局所熱プルームと冷水巻き込み（`invTauMixLoc`）がリアルタイムに沸騰境界を揺らす。入水初期水温にも `wFluct` 比例の乱流ゆらぎを付与。
+  - **時間差入水ダイナミクス（`entryTimeArr` / `entryWakeArr`）**：`entryTilt`（`-10°〜+10°`、切先先行／元先行）・反りカーブ・`muneDown` に応じた実時刻入水と突入時気泡巻き込みウェイク（`K_WAKE = 88.0`）を適用。
+- **LUT 高速化 Scheil-Avrami 連続 CCT ＆ Koistinen-Marburger 変態**
+  - 事前計算 LUT（`CCT_RATE_LUT[760]`, `JMAK_LUT[801]`, `KM_LUT[451]`）により内ループの `Math.exp()` を完全撤廃し、パーライト／ベイナイト拡散変態の Scheil 加算則と `Ms` 以下のマルテンサイト変態（KM 式）を全 8 層で連続積分。
+  - 拡散変態温度帯から **トルースタイト暗帯（`troostite`）** と **映り（`utsuri`）**、濡れ前線勾配・蒸気滞留履歴から **匂口・沸（`frontPulse`）** と **蒸気溜まり（`vaporTrap`）** を物理記録する。
+- **8層全層ひずみ積分 Euler-Bernoulli 梁理論による焼反り ＋ 事前反り線形重ね合わせ**
+  - 8 層すべての熱収縮ひずみ（`α_th = 1.35×10⁻⁵`）とマルテンサイト変態膨張ひずみを積分し、素延べ事前反り `preSoriMm`（`-10.0〜+30.0 mm`）を `soriMm = clamp(preSoriMm + quenchSoriMm, -28.0, 62.0)` で即時反映する。
 - **シミュレータ専用：棟下入水（逆さ焼き・相州伝風 皆焼検証，`muneDown = true`）**
-  - `#btnFlipMune` 切替時（かつ `useLocalHeat = false` 時のみ有効。火床ゲームでは常に無効）に、刀身を上下反転させて厚い棟側を冷たい水槽へ先行入水する物理モデルを適用。
-  - **重力反転の蒸気浮力移流・破膜核**：`stepNosePhase` / `stepFastCoolPhase` にて上昇蒸気流束の浮力移流方向を反転（棟側が水面下、刃側が上方）し、独立ノイズ場（`hitaDriveField` / `hitaBlockField`）により平地〜鎬地へ広がる斑状の **皆焼（ひたつら）・湯走り・棟焼き** を形成（既存乱数シーケンスは非変更で、通常の刃下入水は 100% bit-exact 維持）。
-  - **鎬地・亜表層の CCT 解放**：`finishLayer0CCT` にて `nearShinogiArr` / `isMuneInteriorArr` の強制抑制を解除し、Layer 1〜3 の棟側冷却倍率（`1.22/0.65`, `2.15/0.35`, `2.80/0.15`）を調整して、皮膚層〜亜表層の自然な硬化・棟焼きと軟靭な心鉄・非硬化島（地鉄）のコントラストを両立させる。
+  - `#btnFlipMune` 切替時（かつ `useLocalHeat = false` 時のみ有効）に、入水順序（`yOffMm`）・蒸気浮力移流符号（`buoySign = +1`）・棟滞留抑制解除（`muneBlanketDrop = 0`, `munePen = 1.0`）を統一物理式で反転させ、棟側から平地〜鎬地へ広がる有機的な **皆焼（ひたつら）・湯走り・棟焼き** を再現する。
 
 ---
 
@@ -148,7 +144,7 @@
 ## 5. 光学・研磨レンダリング・軽量火床描画モデル
 
 - **デフォルト表示モード：匂口・沸強調（`visMode = "nioi"`）**
-  - 通常時は常に「匂口・沸強調」で描画。ボタン操作により「温度・組織（`temp`）」「蒸気膜・沸騰（`vapor`）」をトグル切替可能。
+  - 通常時は常に「匂口・沸強調」で描画。ボタン操作により「温度・組織（`temp`）」「蒸気膜・沸騰（`vapor`：2D 局所水温 `waterT` の熱プルーム／完了後は `vaporTrap` 滞留履歴を暖色ブレンド表示）」をトグル切替可能。
 - **未焼入れ加熱専用・高速キャッシュパス（`ensureBaseSteelCache` / `renderRows`）**
   - `hasQuenchFields === false`（`IDLE`・`FORGE_HEATING`・`HEATING`）の通常モードでは、シード別に事前構築した地鉄＋鎬地 RGB キャッシュへ表面温度のバイリニア補間＋黒体放射 `evalBlackbody(T)` のみを直接合成。ピクセル出力を 1 ビットも変えず（SHA-256 完全一致）、加熱中フレーム描画を約 **2.3 倍高速化** する。
 - **焼入れ後 4096×512 超高精細 ＋ ネイティブ Retina タイル（最大 2560×960）＋ サブミリ足・葉・多層小板目・900℃過熱「地沸びっしり」・脱炭曇り**
@@ -213,59 +209,61 @@
 
 ---
 
-## 8. UI・タイポグラフィ・レスポンシブ仕様（デスクトップ / iPad / スマホ縦横・全 90 DOM ID）
+## 8. UI・タイポグラフィ・レスポンシブ仕様（デスクトップ / iPad / スマホ縦横・全 97 DOM ID）
 
 - **デスクトップ / iPad レイアウト（幅 `> 720px` かつ 高さ `> 520px`）**
   - **上部 HUD（2 段構成）**：タイトル `22px` 太字・バッジ `14.5px`（脱炭警告 `.badge.err` 対応）・音量ボタン `#btnSoundToggle`・ランキングボタン `#btnOpenRanking`・モード切替 `15px`、6 均等グリッド計器カード（ラベル `13.5px`・数値 `21px`・「火色で判断」`18px`）。
   - **中央ビューポート**：火色見本 `#forgeGuide`（`Pro | Easy` 切替 `.diff-switch`・タイトル `#forgeGuideTitle`・バー `480×18`・1 行目盛り・ヒント `#forgeGuideHint`、Pro 加熱中は `.pro-blind` でバー／目盛り／ヒントを自動非表示）、火床ハンドルピル（`28cm` / `40cm` 動的表記・高さ `30px`・`15px` 太字）、水面ラベル `16px`、8 層断面図インセット `#sectionInset`、採点モーダル `#evalModal`（難易度バッジ `#evalDiffBadge`・過熱 `880℃/900℃` 境界グラフ・ランキング登録欄）、ランキングモーダル `#rankingModal`（Pro/Easy タブ付き Top 20 リスト）、刀身鑑賞モーダル `#bladeViewerModal`。
-  - **下部コントロール・ドック（CSS Grid 2 行構成・`#controlDrawer` は `display: contents`）**：上段にスライダー（火床ゲーム 3 列／シミュレータ 4 列）、下段 1 行に全操作ボタン（`#btnForgeDiff` は火床ゲーム専用、`#btnFlipMune` はシミュレータ専用、`#btnToggleDrawer` は非表示）。
+  - **下部コントロール・ドック（CSS Grid 構成・`#controlDrawer` は `display: contents`）**：上段にスライダー（火床ゲーム 3 列／シミュレータ 4 列）、シミュレータ時のみ 2 段目にコンパクトな環境スライダー行 **`#simEnvRow`**（**水温ゆらぎ・対流** `0〜100%` / **炉加熱ムラ** `±0〜30℃` / **入水角度** `-10〜+10°`、3 列）、最下段 1 行に全操作ボタン（`#btnForgeDiff` は火床ゲーム専用、`#btnFlipMune` はシミュレータ専用、`#btnToggleDrawer` は非表示）。
 - **スマートフォン完全対応レイアウト（縦画面 `<= 720px` または 横画面 `<= 520px` 高さ）**
-  - **ボトムシート設定ドロワー**：下部固定バーを親指 1 行の主要アクションバー（`#btnStart` 拡大配置・`#btnShowEval`・`#btnReset`・`#btnToggleDrawer` `⚙ 設定`）へ集約し、全スライダーと補助ボタン（`#btnFlipMune` / `#btnForgeDiff` は `grid-column: 1 / -1` で全幅上段配置）をスライド式ボトムシート `#controlDrawer` へ格納。
+  - **ボトムシート設定ドロワー**：下部固定バーを親指 1 行の主要アクションバー（`#btnStart` 拡大配置・`#btnShowEval`・`#btnReset`・`#btnToggleDrawer` `⚙ 設定`）へ集約し、全スライダー（`#simEnvRow` は縦 `1fr`・横 `2列`）と補助ボタン（`#btnFlipMune` / `#btnForgeDiff` は `grid-column: 1 / -1` で全幅上段配置）をスライド式ボトムシート `#controlDrawer` へ格納。
   - **縦画面（例：`390×844`）**：ヘッダー 1 行収容（横はみ出しゼロ）・6 計器 3×2 グリッド・`.forge-guide-head` の `[Pro | Easy]` 折り返し中央揃え。
   - **横画面（例：`844×390`）**：`#forgeGuide` をコンパクトな横 1 行レイアウト（`[Pro | Easy]` + `240×11` バー、Pro 加熱中は `[Pro | Easy]` + タイトルのみ）とし、刀身との重なりをゼロ化。
   - **スマホ向け視界・操作配慮**：断面図インセットはスマホ起動時デフォルト OFF（ドロワーからいつでも ON 可能、`scale(0.68)` 縮小配置）。火床はコンパクト寸法＋左右画面端クランプを適用。
 - **自由ズーム＆パン**
   - 5 段階ボタン（`1.0x / 3.0x / 6.0x / 10.0x / 16.0x`）＋ 2 本指ピンチ／ホイールズーム（`1.0x 〜 20.0x`）＋ドラッグパン、`1.65x` 以上の停止時にネイティブ Retina 1:1 タイル（最大 `2560×960`）自動精細化。
-- **全 90 DOM ID 一覧（HTML / JS 1:1 完全一致）**
-  - `diagBanner`, `resBadge`, `phaseBadge`, `btnSoundToggle`, `btnOpenRanking`, `btnModeGame`, `btnModeSim`, `soriBreakdown`, `soriVal`, `edgeTempVal`, `muneTempVal`, `coreThreshLabel`, `coreTempVal`, `timeLabel`, `timeVal`, `riskVal`, `mainCanvas`, `forgeGuide`, `btnDiffPro`, `btnDiffEasy`, `forgeGuideTitle`, `fireColorBar`, `forgeGuideSweet`, `forgeGuideHot`, `forgeGuideHint`, `evalModal`, `evalDiffBadge`, `evalGrade`, `evalScore`, `btnEvalClose`, `evalSub`, `evalPenaltyBanner`, `evalUniform`, `evalChoji`, `evalBoshi`, `evalHealth`, `evalTempSummary`, `evalTempCanvas`, `evalTips`, `evalRankBox`, `evalRankTitle`, `rankNameInput`, `btnRankSubmit`, `rankSubmitStatus`, `btnOpenRankingFromEval`, `btnEvalRetry`, `sectionInset`, `sectionCanvas`, `drawerBackdrop`, `controlDrawer`, `btnDrawerClose`, `slidersRow`, `heatSliderCard`, `heatVal`, `heatSlider`, `waterVal`, `waterSlider`, `carbonVal`, `carbonSlider`, `preSoriVal`, `preSoriSlider`, `btnFlipMune`, `btnForgeDiff`, `btnSeed`, `btnSpeed`, `btnZoom`, `modeTemp`, `modeVapor`, `btnSection`, `btnStart`, `btnShowEval`, `btnReset`, `btnToggleDrawer`, `rankingModal`, `rankingSourceBadge`, `btnRankTabPro`, `btnRankTabEasy`, `btnRankingRefresh`, `btnRankingClose`, `rankingStatus`, `rankingList`, `bladeViewerModal`, `bladeViewerTitle`, `bladeViewerMeta`, `btnBladeZoom`, `btnBladeDownload`, `btnBladeViewerClose`, `bladeViewerBody`, `bladeViewerStatus`, `bladeViewerImg`
+- **全 97 DOM ID 一覧（HTML / JS 1:1 完全一致）**
+  - `diagBanner`, `resBadge`, `phaseBadge`, `btnSoundToggle`, `btnOpenRanking`, `btnModeGame`, `btnModeSim`, `soriBreakdown`, `soriVal`, `edgeTempVal`, `muneTempVal`, `coreThreshLabel`, `coreTempVal`, `timeLabel`, `timeVal`, `riskVal`, `mainCanvas`, `forgeGuide`, `btnDiffPro`, `btnDiffEasy`, `forgeGuideTitle`, `fireColorBar`, `forgeGuideSweet`, `forgeGuideHot`, `forgeGuideHint`, `evalModal`, `evalDiffBadge`, `evalGrade`, `evalScore`, `btnEvalClose`, `evalSub`, `evalPenaltyBanner`, `evalUniform`, `evalChoji`, `evalBoshi`, `evalHealth`, `evalTempSummary`, `evalTempCanvas`, `evalTips`, `evalRankBox`, `evalRankTitle`, `rankNameInput`, `btnRankSubmit`, `rankSubmitStatus`, `btnOpenRankingFromEval`, `btnEvalRetry`, `sectionInset`, `sectionCanvas`, `drawerBackdrop`, `controlDrawer`, `btnDrawerClose`, `slidersRow`, `heatSliderCard`, `heatVal`, `heatSlider`, `waterVal`, `waterSlider`, `carbonVal`, `carbonSlider`, `preSoriVal`, `preSoriSlider`, `simEnvRow`, `waterFluctVal`, `waterFluctSlider`, `heatSpreadVal`, `heatSpreadSlider`, `entryTiltVal`, `entryTiltSlider`, `btnFlipMune`, `btnForgeDiff`, `btnSeed`, `btnSpeed`, `btnZoom`, `modeTemp`, `modeVapor`, `btnSection`, `btnStart`, `btnShowEval`, `btnReset`, `btnToggleDrawer`, `rankingModal`, `rankingSourceBadge`, `btnRankTabPro`, `btnRankTabEasy`, `btnRankingRefresh`, `btnRankingClose`, `rankingStatus`, `rankingList`, `bladeViewerModal`, `bladeViewerTitle`, `bladeViewerMeta`, `btnBladeZoom`, `btnBladeDownload`, `btnBladeViewerClose`, `bladeViewerBody`, `bladeViewerStatus`, `bladeViewerImg`
 
 ---
 
-## 9. 代表条件の物理・冶金ベンチマーク基準値（シード 1337 / 0.78%C）
+## 9. 真・物理エンジン（r5.0）ベンチマーク基準値（0.78%C / Node VM 計測）
 
-### 9.1 加熱温度スイープ（シミュレータモード・水温 28℃）
-| 加熱温度 | 反り | 焼き割れリスク | 平均焼刃高さ | 乱れ幅（標準偏差） | 刃文・棟焼きの特徴 |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **745 ℃** | +2.0 mm | 7.1 % | 0.0 % | 0.0 % | 生刃〜極甘焼き・棟無焼き |
-| **760 ℃** | +4.6 mm | 12.5 % | 13.6 % | 1.2 % | 低く平坦な細直刃（11〜18%）・棟無焼き |
-| **775 ℃** | +9.9 mm | 20.1 % | 23.1 % | 5.0 % | 低い小乱れ〜緩やかなのたれ |
-| **790 ℃** | +16.7 mm | 24.3 % | 41.0 % | 14.7 % | 重花丁子の入口 |
-| **810 ℃（標準）** | +20.1 mm | 26.8 % | 48.3 % | 16.7 % | 適温ど真ん中・細密重花丁子＋繊細な断続棟焼き（35%） |
-| **830 ℃** | +21.1 mm | 28.7 % | 52.4 % | 19.0 % | 華やかな大丁子 |
-| **865 ℃（過熱）** | +23.8 mm | 39.0 % | 60.4 % | 20.8 % | 谷持ち上がり・鎬地抜き大乱れ・飛び焼き・連続棟焼き（86%） |
+### 9.1 同一条件でのシード個体差（`810℃ / 28℃ / 0.78%C`, `waterFluct=0.5`, `heatSpread=±12℃`, `entryTilt=0°`）
+| シード | 計算時間 | 平均焼刃高さ `meanH` | 乱れ幅 `stdH` | 区間差 `zRng` | 刃縁硬化率 | 棟角硬化率 | 切先硬化率 | 反り | 焼き割れリスク |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1337** | 13,794 ms | **80.0 %** | 22.0 % | 22.1 % | 100 % | 34.6 % | 73.6 % | +18.88 mm | 30.52 % |
+| **2026** | 12,127 ms | **54.1 %** | 27.2 % | 44.4 % | 100 % | 49.2 % | 67.7 % | +11.39 mm | 24.25 % |
+| **777** | 12,476 ms | **40.5 %** | 20.2 % | 30.6 % | 100 % | 36.0 % | 79.1 % | +10.06 mm | 23.41 % |
+| **42** | 12,205 ms | **47.2 %** | 22.0 % | 40.9 % | 100 % | 38.2 % | 63.7 % | +12.74 mm | 25.24 % |
+| **999** | 12,242 ms | **34.4 %** | 17.2 % | 42.0 % | 100 % | 22.6 % | 76.3 % | +9.10 mm | 22.12 % |
+| **3141** | 12,256 ms | **39.7 %** | 19.2 % | 38.6 % | 100 % | 45.3 % | 78.5 % | +10.67 mm | 23.33 % |
+> 平均焼刃高さレンジ：`34.4% .. 80.0%`（平均 `49.3%`、変動幅 **`45.6%`**、全 6 シードで刃縁硬化率 `100%`）。
 
-### 9.2 水槽水温スイープ（匂口遷移幅・棟角焼き連動・0.78%C）
-| 条件（加熱 / 水温） | 反り | 匂口遷移幅（目安） | 境界勾配 `\|∇M\|` | 棟角硬化率 | 質感・表情 |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **冷水（810℃ / 10℃）** | +22.7 mm | ~1.58 mm | 0.432 / cell | 90 % | 細く締まり冴えた匂口・鋭い小沸・連続棟焼き |
-| **標準（810℃ / 28℃）** | +20.1 mm | ~2.24 mm | 0.377 / cell | 35 % | 締まりと煙霞の均衡・繊細な断続棟焼き |
-| **温水（795℃ / 56℃）** | +14.7 mm | ~6.06 mm | 0.202 / cell | 0 % | 白線なし・太く柔らかく深くうるむ（眠い）匂口・無焼きの棟 |
-| **高温水（810℃ / 65℃）** | +15.4 mm | ~10.11 mm | 0.118 / cell | 0 % | 極広遷移帯・低コントラストの煙霞・無焼きの棟 |
+### 9.2 加熱温度・水槽水温・Phase 3 環境パラメータ＆棟下入水スイープ（シード 1337 / 0.78%C）
+| 条件 | 計算時間 | `meanH` | `stdH` | `zRng` | 刃縁硬化率 | 棟角硬化率 | 反り | リスク |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **低温 `760℃ / 28℃`** | 13,029 ms | 45.7 % | 35.3 % | 49.4 % | 72.0 % | 11.0 % | +9.57 mm | 16.78 % |
+| **標準 `810℃ / 28℃`** | 13,794 ms | 80.0 % | 22.0 % | 22.1 % | 100 % | 34.6 % | +18.88 mm | 30.52 % |
+| **過熱 `865℃ / 28℃`** | 8,347 ms | 82.8 % | 20.4 % | 19.5 % | 100 % | 36.8 % | +17.83 mm | 39.89 % |
+| **冷水 `810℃ / 10℃`** | 7,526 ms | 94.0 % | 9.8 % | 9.5 % | 100 % | 59.3 % | +22.37 mm | 37.88 % |
+| **温水 `810℃ / 50℃`** | 8,382 ms | 31.8 % | 5.7 % | 10.0 % | 100 % | 14.0 % | +10.00 mm | 18.21 % |
+| **`waterFluct = 0.0`（静水）** | 8,353 ms | 76.9 % | 23.7 % | 26.8 % | 100 % | 33.3 % | +18.10 mm | 29.73 % |
+| **`waterFluct = 1.0`（強対流）** | 7,897 ms | 85.4 % | 19.0 % | 19.1 % | 100 % | 38.0 % | +20.09 mm | 31.82 % |
+| **`entryTilt = +10°`（切先先行）** | 7,102 ms | 86.8 % | 17.5 % | 23.6 % | 100 % | 38.6 % | +22.93 mm | 33.38 % |
+| **棟下入水（皆焼 `810℃ / 28℃`）** | 7,681 ms | 78.7 % | 19.5 % | 25.4 % | 100 % | **57.7 %** | +18.82 mm | 32.19 % |
 
-### 9.3 火床ゲーム：上下距離別加熱特性（40cm 火床・炉温 980℃ 基準）
+### 9.3 火床ゲーム均一加熱採点検証（シード 1337 / 水温 28℃ / 0.78%C）
+| 均一加熱温度 | 総合点（等級） | 均一性 | 重花丁子 | 帽子 | 健全性 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **760 ℃（生焼き寄り）** | **47 点（失敗作）** | 11 | 15 | 6 | 15 |
+| **812 ℃（適温ど真ん中）** | **92 点（最上作）** | 35 | 28 | 14 | 14 |
+| **890 ℃（過熱粗粒）** | **0 点（失敗作）** | 1 | 2 | 5 | 4 |
+
+### 9.4 火床ゲーム：上下距離別加熱特性（40cm Easy 火床・炉温 980℃ 基準）
 | 距離 `forgeDistNorm` | 表示ラベル | 火力倍率 | 15秒往復到達目安 | 静止平衡上限 | 用途・特徴 |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | **0.00** | 強火・近 | 1.40× | ~843 ℃ | 約 960 ℃ | 序盤の素早い予熱（900℃ 超え粗粒ペナルティに注意） |
 | **0.35（初期値）** | 中火 | 1.04× | ~780 ℃（21〜23秒で適温帯） | 約 953 ℃ | 標準の往復加熱・刃〜棟差 約 20℃ |
 | **0.70** | 弱火・遠 | 0.55× | ~604 ℃ | 約 932 ℃ | 仕上げの微調整・均一包み込み輻射 |
 | **1.00** | 休め・徐冷 | 0.05× | 過熱時 約 -4.5 ℃/s 降温 | 約 709 ℃ | 過熱リカバリー＆熱拡散によるムラ均し（※900℃超の粗粒は不可逆） |
-
-### 9.4 棟下入水（相州伝風 皆焼）vs 刃下入水 比較（シード 1337 / 0.78%C・本体 `x ∈ [50, 620] mm`）
-| 向き・条件（加熱 / 水温） | 反り | 焼き割れリスク | 棟 (`ny<0.08`) | 鎬地 (`0.08..sNorm`) | 平地上部 (`sNorm..0.65`) | 刃縁 (`ny>=0.65`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **刃下 810℃ / 28℃（基準）** | +20.16 mm | 27.19 % | 0.117 | 0.000 | 0.137 | 0.825 |
-| **棟下 760℃ / 28℃** | +3.82 mm | 13.53 % | 0.209 | 0.000 | 0.000 | 0.312 |
-| **棟下 810℃ / 28℃（標準）** | +17.02 mm | 32.15 % | 1.000 | 0.550 | 0.341 | 0.971 |
-| **棟下 855℃ / 28℃** | +17.03 mm | 40.58 % | 1.000 | 0.608 | 0.396 | 0.984 |
-| **棟下 810℃ / 10℃（冷水）** | +18.11 mm | 37.88 % | 1.000 | 0.651 | 0.402 | 0.989 |
-| **棟下 810℃ / 56℃（温水）** | +15.71 mm | 23.41 % | 0.955 | 0.335 | 0.249 | 0.909 |
