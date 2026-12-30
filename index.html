@@ -6005,18 +6005,30 @@
       const bladeH = Math.max(12, swordBottomY - swordTopY);
       const bedH = shortForge ? 26 : (narrowForge ? 30 : 40);
       const pillClear = bedH + (shortForge ? 30 : (narrowForge ? 34 : 46));
-      const availBelowBlade = Math.max(36, viewH - pillClear - swordBottomY - (shortForge ? 12 : 18));
+      const baseOutGap = shortForge ? 5 : (narrowForge ? 10 : 14);
+      const baseMaxGap = shortForge ? 10 : (narrowForge ? 20 : 26);
+      const availBelowBlade = Math.max(36, Math.floor((viewH - pillClear - swordBottomY - baseMaxGap) / 1.09));
       const rawRise = shortForge
-        ? Math.max(56, Math.min(68, (bladeH + 11) * 2))
+        ? Math.max(56, Math.min(64, (bladeH + 11) * 2))
         : (narrowForge ? Math.max(68, (bladeH + 18) * 2) : Math.max(108, (bladeH + 26) * 2));
       const moundRise = Math.min(rawRise, availBelowBlade);
       const summitExtra = Math.ceil(moundRise * 0.09);
-      const buriedCover = shortForge ? 12 : (narrowForge ? 26 : 44);
-      const midCover = shortForge ? 9 : (narrowForge ? 14 : 22);
-      const outGap = (shortForge ? 6 : (narrowForge ? 10 : 14)) + summitExtra;
-      const maxGap = (shortForge ? 11 : (narrowForge ? 22 : 28)) + summitExtra;
-      let minY = swordTopY - buriedCover + moundRise;
-      let midBuriedY = Math.max(minY + (shortForge ? 8 : 16), swordTopY - midCover + moundRise);
+      const outGap = baseOutGap + summitExtra;
+      const maxGap = baseMaxGap + summitExtra;
+
+      // 炭中加熱時は刀身が炭山の下側（火窪底のすぐ上）に深く潜るように配置
+      const guideBottom = (forgeGuideEl && forgeGuideEl.offsetHeight)
+        ? (forgeGuideEl.offsetTop + forgeGuideEl.offsetHeight)
+        : 0;
+      const deepBottomPad = shortForge ? 5 : (narrowForge ? 5 : 8);
+      const midBottomPad = shortForge ? 14 : (narrowForge ? 16 : 28);
+      const minSafeBedY = guideBottom + (shortForge ? 10 : 22) + moundRise + summitExtra;
+      const maxBuriedBedY = swordTopY - (shortForge ? 10 : (narrowForge ? 14 : 24)) + moundRise;
+      let minY = Math.max(swordBottomY + deepBottomPad, Math.min(minSafeBedY, maxBuriedBedY));
+      let midBuriedY = Math.min(
+        maxBuriedBedY,
+        Math.max(minY + (shortForge ? 7 : 14), swordBottomY + midBottomPad)
+      );
       const maxY = Math.min(
         viewH - pillClear,
         Math.max(midBuriedY + bladeH + (shortForge ? 10 : 20), swordBottomY + maxGap + moundRise)
@@ -6401,9 +6413,13 @@
         const guideBottom = (forgeGuideEl && forgeGuideEl.offsetHeight)
           ? (forgeGuideEl.offsetTop + forgeGuideEl.offsetHeight)
           : 0;
-        const isShortPro = viewH < 340 && Physics.isProForge();
-        const minClear = guideBottom + (viewH < 340 ? (isShortPro ? 20 : 22) : 28);
-        return Math.max(viewH * (isShortPro ? 0.33 : (viewH < 340 ? 0.36 : 0.38)), minClear);
+        if (Physics.isProForge()) {
+          const proRatio = viewH >= 420 ? 0.44 : (viewH >= 340 ? 0.42 : 0.40);
+          const minClear = guideBottom + (viewH < 340 ? 20 : 28);
+          return Math.max(viewH * proRatio, minClear);
+        }
+        const minClear = guideBottom + (viewH < 340 ? 22 : 28);
+        return Math.max(viewH * (viewH < 340 ? 0.36 : 0.38), minClear);
       }
       const yAir = viewH * 0.27;
       const yWater = viewH * 0.76;
