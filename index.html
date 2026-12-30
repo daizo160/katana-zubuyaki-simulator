@@ -2012,7 +2012,7 @@
         const forgeEffThick = Math.max(0.70, (2.40 + 0.03 * thick) * (0.88 + 0.12 * taper) * (isKissaki ? (1.0 - 0.16 * Math.pow(u, 1.25)) : 1.0));
         forgeInvC0Arr[idx] = 1.0 / (RHO_CP * (forgeEffThick * 0.0005) * F0);
         const lenRatio = 1.0 - 0.34 * (xMm / BLADE_LEN);
-        const forgeEffThickPro = Math.max(1.00, (2.72 + 0.112 * thick) * (0.92 + 0.28 * (lenRatio - 0.66)) * (isKissaki ? (1.0 - 0.32 * Math.pow(u, 1.15)) : 1.0));
+        const forgeEffThickPro = Math.max(1.95, (5.40 + 0.22 * thick) * (0.92 + 0.28 * (lenRatio - 0.66)) * (isKissaki ? (1.0 - 0.32 * Math.pow(u, 1.15)) : 1.0));
         forgeInvC0ProArr[idx] = 1.0 / (RHO_CP * (forgeEffThickPro * 0.0005) * F0);
         invL2Arr[idx] = ALPHA_Z / (halfM * halfM);
         const isMune = ny < sNorm ? 1 : 0;
@@ -2488,8 +2488,11 @@
       const subSteps = Math.max(1, Math.ceil(dt / 0.018));
       const sdt = clamp(dt / subSteps, 0.001, 0.02);
       const dNorm = clamp(forgeDistNorm === undefined ? 0.35 : forgeDistNorm, 0.0, 1.0);
-      // 距離に応じた火力倍率（0.0=至近強火 1.40x / 0.35=標準中火 ~1.04x / 0.70=弱火 ~0.55x / 1.0=遠火休め 0.05x）
-      const distPower = 0.05 + 1.35 * (1.0 - dNorm) * (1.0 + 0.35 * dNorm);
+      // Pro: 炭山内部で強火〜中火、引き出した状態(dNorm >= 0.78)で入熱0（放冷・火色確認）
+      const buried = clamp((0.78 - dNorm) / 0.78, 0.0, 1.0);
+      const distPower = isPro
+        ? (1.42 * Math.pow(buried, 0.72) * clamp(buried * 3.8, 0.0, 1.0))
+        : (0.05 + 1.35 * (1.0 - dNorm) * (1.0 + 0.35 * dNorm));
       const halfW = forgeWidthMm * 0.5;
       if (isPro) {
         const tB = elapsedTime || 0.0;
@@ -2530,9 +2533,9 @@
       const T_AMB = 25.0;
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
-      const EPS_SIGMA = isPro ? 1.12e-8 : 1.08e-8;
-      const H_FORGE = (isPro ? 980.0 : 1040.0) * distPower * liveForgeBreath;
-      const H_AIR = isPro ? 7.0 : 6.8;
+      const EPS_SIGMA = isPro ? 0.94e-8 : 1.08e-8;
+      const H_FORGE = (isPro ? 960.0 : 1040.0) * distPower * liveForgeBreath;
+      const H_AIR = isPro ? 5.8 : 6.8;
       const sKXf = sdt * (isPro ? 1.75 : 1.85) * gridScaleX;
       const sKYf = sdt * (isPro ? 10.5 : 12.5) * gridScaleY;
       const invNyMax = 1.0 / (NY - 1);
@@ -2542,7 +2545,7 @@
       const invC0Use = isPro ? forgeInvC0ProArr : forgeInvC0Arr;
       const coarseStart = isPro ? 876.0 : 896.0;
       const dcBase = isPro ? 745.0 : 750.0;
-      const dcRate = isPro ? 0.00028 : 0.00032;
+      const dcRate = isPro ? 0.00013 : 0.00032;
 
       let pkTNow = 25.0, sumD = 0.0, cntD = 0, maxD = 0.0;
       for (let s = 0; s < subSteps; s++) {
@@ -2688,8 +2691,8 @@
       const T_AMB = 25.0;
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
-      const EPS_SIGMA = 1.85e-8 * 2.82;
-      const H_AIR = 11.5 * 2.82;
+      const EPS_SIGMA = 1.85e-8 * 5.55;
+      const H_AIR = 11.5 * 5.55;
       const sKXf = sdt * 1.75 * gridScaleX;
       const sKYf = sdt * 10.5 * gridScaleY;
 
@@ -3871,7 +3874,7 @@
       if (decarbWarn) {
         const lostMean = meanDecarb.toFixed(2);
         const lostMax = maxDecarb.toFixed(2);
-        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。${isPro ? "35〜50秒" : "25〜38秒"}前後で手早く適温へ揃えて入水しましょう。`);
+        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。${isPro ? "65〜105秒" : "25〜38秒"}前後で手早く適温へ揃えて入水しましょう。`);
       }
       if (isPro && pullDropMean >= 4.0 && (meanT < 802.0 || kissakiMeanT < 798.0)) {
         tips.push(`引き抜き空冷で本体 -${Math.round(pullDropMean)}℃・切先 -${Math.round(pullDropKissaki)}℃ 降温しました。少し高め（825〜830℃）の柿色で引き抜くのがコツです。`);
@@ -4909,7 +4912,7 @@
       phaseTime: 0,
       simTime: 0,
       forgeCenterMm: 350.0,
-      forgeDistNorm: 0.35, // 0.0=至近(強火) ～ 1.0=遠火(休め・徐冷)
+      forgeDistNorm: 0.88, // Pro初期は引き出し待機(0.88)。0.0〜0.52=炭山内部(色見えず) / 0.76〜1.0=引き出し確認
       forgeHeatTime: 0.0,
       effHeatForOptics: 810.0,
       lastEval: null,
@@ -5430,6 +5433,13 @@
     let lastForgeMinY = 210.0;
     let lastForgeMaxY = 390.0;
     let lastForgeBedY = 270.0;
+    let lastForgeMidBuriedY = 250.0;
+    let lastForgeOutStartY = 340.0;
+    let lastForgeCrestY = 220.0;
+    let lastForgeCx = 450.0;
+    let lastForgeHalfW = 120.0;
+    let lastForgeIsPro = false;
+    let lastForgeMoundRise = 60.0;
     let forgeAnimTime = 0.0;
 
     // 火床（40cm）用の軽量火の粉・炎パーティクルプール
@@ -5536,16 +5546,74 @@
 
     const COAL_PALETTE = new Array(32);
     const EMBER_PALETTE = new Array(32);
+    const CHAR_CRUST_PALETTE = new Array(16);
     for (let i = 0; i < 32; i++) {
       const t = i / 31;
       COAL_PALETTE[i] = `rgb(${Math.round(130 + 125 * t)},${Math.round(28 + 135 * t * t)},${Math.round(8 + 48 * t * t * t)})`;
       EMBER_PALETTE[i] = `rgba(255,${Math.round(145 + 100 * t)},${Math.round(45 + 80 * t)},${(t * 0.85).toFixed(2)})`;
     }
+    for (let i = 0; i < 16; i++) {
+      const t = i / 15;
+      CHAR_CRUST_PALETTE[i] = `rgb(${Math.round(22 + 52 * t)},${Math.round(17 + 17 * t * t)},${Math.round(17 + 6 * t)})`;
+    }
+
+    // Pro 28cm 炭山用の有機的な稜線（17点）＆ 48個 Pine Charcoal ブロック配置（毎フレームGCゼロ）
+    const MOUND_CREST_JAG = new Float32Array(17);
+    for (let i = 0; i < 17; i++) {
+      const u = (i / 16) * 2 - 1;
+      const dome = Math.pow(Math.max(0, 1.0 - Math.pow(Math.abs(u), 2.35)), 0.55);
+      const bump = 0.045 * Math.sin(i * 2.15 + 0.7) + 0.025 * Math.cos(i * 4.3 + 1.4);
+      MOUND_CREST_JAG[i] = clamp(0.86 + 0.16 * dome + bump, 0.82, 1.08);
+    }
+    MOUND_CREST_JAG[0] = 0.74;
+    MOUND_CREST_JAG[16] = 0.74;
+
+    const PRO_MOUND_CHUNKS = (() => {
+      const arr = [];
+      let s = 0x9c4e1a2b >>> 0;
+      const rng = () => {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      // 上段〜中段〜下段の自然な積み重ね（奥の炭山が刀身をしっかり覆い隠す立体層）
+      const rows = [
+        { v: 0.14, n: 10, span: 0.90 },
+        { v: 0.30, n: 11, span: 0.96 },
+        { v: 0.49, n: 10, span: 1.01 },
+        { v: 0.69, n: 9,  span: 1.05 },
+        { v: 0.86, n: 8,  span: 1.07 }
+      ];
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[r];
+        for (let k = 0; k < row.n; k++) {
+          const baseU = (((k + 0.5) / row.n) * 2 - 1) * row.span;
+          const u = clamp(baseU + (rng() - 0.5) * 0.12, -row.span, row.span);
+          const v = clamp(row.v + (rng() - 0.5) * 0.08, 0.07, 0.94);
+          const edge = Math.abs(u) / Math.max(0.5, row.span);
+          const crust = v < 0.27 || edge > 0.78 || (v < 0.38 && rng() < 0.35);
+          arr.push({
+            u,
+            v,
+            ws: 0.085 + rng() * 0.055,
+            hs: 0.11 + rng() * 0.06,
+            ang: (rng() - 0.5) * 0.72,
+            crust,
+            phase: rng() * Math.PI * 2,
+            freq: 2.4 + rng() * 2.6
+          });
+        }
+      }
+      return arr;
+    })();
 
     let cachedCoalGrad = null;
     let cachedCoalHeating = null;
     let cachedCoalRy = -9999;
     let cachedCoalRh = -1;
+    let cachedMoundGrad = null;
+    let cachedMoundTopY = -9999;
+    let cachedMoundBotY = -9999;
+    let cachedMoundHeating = null;
     let lastForgeBedH = 44;
     const forgeGuideEl = document.getElementById("forgeGuide");
 
@@ -5702,6 +5770,335 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`↕ ◀ 火床 ${widthCm}cm（${fireLabel}） ▶`, pillCx, pillY + pillH * 0.5 + 0.5);
+      ctx.restore();
+    }
+
+    function computeProVerticalLayout(swordTopY, swordBottomY, compactForge) {
+      const bladeH = Math.max(12, swordBottomY - swordTopY);
+      const bedH = compactForge ? 30 : 40;
+      const moundRise = compactForge
+        ? Math.max(26, Math.min(34, bladeH + 11))
+        : Math.max(52, bladeH + 26);
+      const minY = swordTopY - (compactForge ? 8 : 18) + moundRise;
+      const midBuriedY = swordTopY - (compactForge ? 2 : 4) + moundRise;
+      const pillClear = bedH + (compactForge ? 34 : 46);
+      const maxY = Math.min(
+        viewH - pillClear,
+        Math.max(minY + (compactForge ? 38 : 74), swordBottomY + (compactForge ? 10 : 24) + moundRise)
+      );
+      const outStartY = Math.min(
+        maxY - (compactForge ? 4 : 10),
+        Math.max(midBuriedY + bladeH + 6, swordBottomY + (compactForge ? 6 : 12) + moundRise)
+      );
+      return { bladeH, bedH, moundRise, minY, midBuriedY, outStartY, maxY };
+    }
+
+    function proDistToBedY(dNorm, lay) {
+      const d = clamp(dNorm, 0, 1);
+      if (d <= 0.50) return lay.minY + (lay.midBuriedY - lay.minY) * (d / 0.50);
+      if (d <= 0.76) return lay.midBuriedY + (lay.outStartY - lay.midBuriedY) * ((d - 0.50) / 0.26);
+      return lay.outStartY + (lay.maxY - lay.outStartY) * ((d - 0.76) / 0.24);
+    }
+
+    function bedYToForgeDist(bedY) {
+      if (!lastForgeIsPro) {
+        return clamp((bedY - lastForgeMinY) / Math.max(1, lastForgeMaxY - lastForgeMinY), 0, 1);
+      }
+      if (bedY <= lastForgeMinY) return 0;
+      if (bedY <= lastForgeMidBuriedY) {
+        return 0.50 * (bedY - lastForgeMinY) / Math.max(1, lastForgeMidBuriedY - lastForgeMinY);
+      }
+      if (bedY <= lastForgeOutStartY) {
+        return 0.50 + 0.26 * (bedY - lastForgeMidBuriedY) / Math.max(1, lastForgeOutStartY - lastForgeMidBuriedY);
+      }
+      if (bedY <= lastForgeMaxY) {
+        return 0.76 + 0.24 * (bedY - lastForgeOutStartY) / Math.max(1, lastForgeMaxY - lastForgeOutStartY);
+      }
+      return 1;
+    }
+
+    function traceProMoundPoly(cx, bedY, halfW, moundRise, bedH) {
+      const baseHalf = halfW * 1.14;
+      const topHalf = halfW * 1.04;
+      const baseY = bedY + 5;
+      ctx.beginPath();
+      ctx.moveTo(cx - baseHalf, baseY);
+      ctx.lineTo(cx - halfW * 1.09, bedY - moundRise * 0.44);
+      for (let i = 0; i <= 16; i++) {
+        const u = (i / 16) * 2 - 1;
+        const px = cx + u * topHalf;
+        const py = bedY - moundRise * MOUND_CREST_JAG[i];
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(cx + halfW * 1.09, bedY - moundRise * 0.44);
+      ctx.lineTo(cx + baseHalf, baseY);
+      ctx.closePath();
+    }
+
+    // Pro 28cm 炭山：刀身「背面」レイヤー（輻射光・引き出し時ガイド線・背後の炭稜線・背面の炎）
+    function drawForgeMoundBack(dt, cx, bedY, widthPx, moundRise, bedH, isHeating, distNorm, swordTopY, swordBottomY, isPro, breath, shiftMm) {
+      forgeAnimTime += Math.max(0.008, dt);
+      const compactForge = viewW < 520 || viewH < 320;
+      const halfW = widthPx * 0.5;
+      const leftX = cx - halfW;
+      const rightX = cx + halfW;
+      const bMult = (isPro && isHeating) ? clamp(breath || 1.0, 0.78, 1.25) : 1.0;
+      const shiftPx = (isPro && isHeating) ? ((shiftMm || 0.0) * lastPxPerMm) : 0.0;
+      const hotX = cx + shiftPx;
+      const buriedPow = clamp((0.78 - distNorm) / 0.78, 0, 1);
+      const crestY = bedY - moundRise;
+
+      ctx.save();
+      // 1. 輻射グロー（炭山内部で燃え盛るほど強い）
+      const glowR = Math.max(widthPx * (0.76 + 0.14 * buriedPow), compactForge ? 105 : 155);
+      ctx.globalAlpha = isHeating ? clamp((0.20 + 0.30 * buriedPow) * bMult, 0.12, 0.62) : 0.22;
+      ctx.drawImage(forgeGlowSprite, hotX - glowR, (crestY + moundRise * 0.38) - glowR, glowR * 2, glowR * 2);
+      ctx.globalAlpha = 1.0;
+
+      // 2. 引き出し時のみ控えめな 28cm 挿入範囲ガイド線を表示
+      if (distNorm >= 0.72) {
+        const gAlpha = clamp((distNorm - 0.72) / 0.16, 0, 1) * (isHeating ? 0.32 : 0.22);
+        ctx.strokeStyle = `rgba(251, 146, 60, ${gAlpha.toFixed(2)})`;
+        ctx.lineWidth = 1.15;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(leftX, Math.min(crestY, swordBottomY - 2));
+        ctx.lineTo(leftX, crestY + 4);
+        ctx.moveTo(rightX, Math.min(crestY, swordBottomY - 2));
+        ctx.lineTo(rightX, crestY + 4);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // 3. 背後の炭山シルエット（刀身の奥側にも炭が積まれている奥行き感）
+      const backRise = moundRise + (compactForge ? 5 : 8);
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW * 1.13, bedY + 4);
+      ctx.lineTo(cx - halfW * 1.07, bedY - backRise * 0.48);
+      for (let i = 0; i <= 16; i++) {
+        const u = (i / 16) * 2 - 1;
+        const jIdx = (i + 3) % 17;
+        ctx.lineTo(cx + u * halfW * 1.02, bedY - backRise * (0.94 * MOUND_CREST_JAG[i] + 0.08 * MOUND_CREST_JAG[jIdx]));
+      }
+      ctx.lineTo(cx + halfW * 1.07, bedY - backRise * 0.48);
+      ctx.lineTo(cx + halfW * 1.13, bedY + 4);
+      ctx.closePath();
+      ctx.fillStyle = isHeating ? "#2c110b" : "#1d0f0c";
+      ctx.fill();
+
+      // 4. 背面から立ち昇る炎の舌
+      const flameN = 15;
+      const flameBaseH = (isHeating ? (16 + 24 * buriedPow) * bMult : 12) * (compactForge ? 0.72 : 1.0);
+      const fw = (widthPx / flameN) * 0.96;
+      ctx.globalAlpha = isHeating ? clamp((0.36 + 0.44 * buriedPow) * bMult, 0.24, 0.90) : 0.30;
+      for (let f = 0; f < flameN; f++) {
+        const u = (f + 0.5) / flameN;
+        const fx = leftX + u * widthPx;
+        const edgeFade = Math.sin(u * Math.PI);
+        let hotBoost = 1.0;
+        if (isHeating) {
+          const dHot = Math.abs(fx - hotX) / Math.max(20, halfW);
+          hotBoost = 0.76 + 0.46 * Math.exp(-dHot * dHot * 2.1);
+        }
+        const j = MOUND_CREST_JAG[Math.min(16, Math.round(u * 16))];
+        const wave = 0.68 + 0.32 * Math.sin(forgeAnimTime * (7.2 + (f % 5) * 1.5) + f * 2.1);
+        const fh = flameBaseH * (0.48 + 0.65 * edgeFade) * hotBoost * wave;
+        ctx.drawImage(flameSprite, fx - fw, (bedY - moundRise * j) - fh * 1.06, fw * 2, fh * 2);
+      }
+      ctx.globalAlpha = 1.0;
+      ctx.restore();
+    }
+
+    // Pro 28cm 炭山：刀身「前面」100%不透明オクルージョンレイヤー（炭山内部の刀身色を完全に隠す）
+    function drawForgeMoundFront(dt, cx, bedY, widthPx, moundRise, bedH, isHeating, distNorm, forgeWidthMm, breath, shiftMm) {
+      const compactForge = viewW < 520 || viewH < 320;
+      const halfW = widthPx * 0.5;
+      const leftX = cx - halfW;
+      const bMult = (isHeating) ? clamp(breath || 1.0, 0.78, 1.25) : 1.0;
+      const shiftPx = (isHeating) ? ((shiftMm || 0.0) * lastPxPerMm) : 0.0;
+      const hotX = cx + shiftPx;
+      const buriedPow = clamp((0.78 - distNorm) / 0.78, 0, 1);
+      const crestY = bedY - moundRise;
+
+      ctx.save();
+      // 1. 100%不透明な炭山本体（刀身の加熱部分を完全に覆い隠す）
+      const qTop = Math.round(crestY);
+      const qBot = Math.round(bedY + 4);
+      if (!cachedMoundGrad || cachedMoundHeating !== isHeating || cachedMoundTopY !== qTop || cachedMoundBotY !== qBot) {
+        cachedMoundHeating = isHeating;
+        cachedMoundTopY = qTop;
+        cachedMoundBotY = qBot;
+        cachedMoundGrad = ctx.createLinearGradient(0, qTop, 0, qBot);
+        if (isHeating) {
+          cachedMoundGrad.addColorStop(0.00, "#1d1514");
+          cachedMoundGrad.addColorStop(0.18, "#4b180e");
+          cachedMoundGrad.addColorStop(0.50, "#b92b0c");
+          cachedMoundGrad.addColorStop(0.80, "#ea580c");
+          cachedMoundGrad.addColorStop(1.00, "#3a140b");
+        } else {
+          cachedMoundGrad.addColorStop(0.00, "#171414");
+          cachedMoundGrad.addColorStop(0.32, "#351610");
+          cachedMoundGrad.addColorStop(0.75, "#5c1f10");
+          cachedMoundGrad.addColorStop(1.00, "#24110c");
+        }
+      }
+      traceProMoundPoly(cx, bedY, halfW, moundRise, bedH);
+      ctx.fillStyle = cachedMoundGrad;
+      ctx.fill();
+
+      // 稜線・縁のわずかな火映り輪郭
+      ctx.strokeStyle = isHeating
+        ? `rgba(255, 112, 36, ${clamp(0.24 + 0.30 * buriedPow, 0.20, 0.55).toFixed(2)})`
+        : "rgba(120, 90, 80, 0.28)";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // 2. 炭山の内部へクリップし、48個の積み上げ松炭ブロック＋隙間の熾き火を描画
+      ctx.save();
+      traceProMoundPoly(cx, bedY, halfW, moundRise, bedH);
+      ctx.clip();
+
+      const innerW = widthPx * 1.06;
+      for (let i = 0; i < PRO_MOUND_CHUNKS.length; i++) {
+        const ch = PRO_MOUND_CHUNKS[i];
+        const px = cx + ch.u * (halfW * 1.06);
+        const py = crestY + ch.v * (moundRise + 4);
+        const rw = Math.max(compactForge ? 4.5 : 6.5, innerW * ch.ws * 0.58);
+        const rh = Math.max(compactForge ? 3.8 : 5.2, moundRise * ch.hs * 0.85);
+        const pulse = 0.5 + 0.5 * Math.sin(forgeAnimTime * ch.freq + ch.phase);
+        const dHot = Math.abs(px - hotX) / Math.max(20, halfW);
+        const hotBoost = isHeating ? (0.78 + 0.38 * Math.exp(-dHot * dHot * 2.2)) : 0.72;
+
+        if (ch.crust) {
+          // 表面・外縁の黒く熾った炭殻ブロック（下に赤い隙間照り）
+          const glowEdge = clamp((isHeating ? (0.35 + 0.35 * ch.v + 0.30 * pulse) * bMult * hotBoost : 0.22 + 0.16 * pulse), 0, 1);
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(ch.ang);
+          ctx.fillStyle = COAL_PALETTE[(glowEdge * 26 + 0.5) | 0];
+          ctx.beginPath();
+          ctx.ellipse(0, rh * 0.22, rw * 1.02, rh * 0.88, 0, 0, Math.PI * 2);
+          ctx.fill();
+          const cIdx = (clamp(glowEdge * 0.65, 0, 1) * 15 + 0.5) | 0;
+          ctx.fillStyle = CHAR_CRUST_PALETTE[cIdx];
+          ctx.beginPath();
+          ctx.ellipse(0, -rh * 0.08, rw, rh * 0.88, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          // 内部の白熱〜橙赤に燃え盛る松炭
+          const bright = clamp(
+            isHeating
+              ? (((0.46 + 0.28 * buriedPow) + 0.26 * pulse) * bMult * hotBoost)
+              : (0.28 + 0.18 * pulse),
+            0, 1
+          );
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(ch.ang);
+          ctx.fillStyle = COAL_PALETTE[(bright * 31 + 0.5) | 0];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rw, rh, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+
+      // 3. 手前の淡い炎のゆらめき（刀身の隠蔽を損なわない控えめな重ね）
+      const fgFlameN = 9;
+      const fgH = (isHeating ? (10 + 14 * buriedPow) * bMult : 8) * (compactForge ? 0.68 : 1.0);
+      const fgW = (widthPx / fgFlameN) * 0.82;
+      ctx.globalAlpha = isHeating ? clamp((0.20 + 0.28 * buriedPow) * bMult, 0.14, 0.52) : 0.16;
+      for (let f = 0; f < fgFlameN; f++) {
+        const u = (f + 0.5) / fgFlameN;
+        const fx = leftX + u * widthPx;
+        const j = MOUND_CREST_JAG[Math.min(16, Math.round(u * 16))];
+        const wave = 0.72 + 0.28 * Math.sin(forgeAnimTime * (8.4 + (f % 4) * 1.3) + f * 2.7);
+        const fh = fgH * Math.sin(u * Math.PI) * wave;
+        if (fh > 2) ctx.drawImage(flameSprite, fx - fgW, (bedY - moundRise * j) - fh * 0.78, fgW * 2, fh * 1.65);
+      }
+      ctx.globalAlpha = 1.0;
+
+      // 4. 耐火レンガの火窪（ほど）枠（下部）
+      const framePad = compactForge ? 7 : 10;
+      const rx = cx - halfW * 1.14 - framePad * 0.6;
+      const ry = bedY;
+      const rw = widthPx * 1.14 + framePad * 1.2;
+      const rh = bedH;
+      ctx.fillStyle = "#181313";
+      ctx.strokeStyle = isHeating ? "rgba(251, 146, 60, 0.62)" : "rgba(148, 163, 184, 0.36)";
+      ctx.lineWidth = 1.6;
+      traceRoundRect(ctx, rx, ry, rw, rh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // 火窪スリット内の熾き火照り返し
+      ctx.fillStyle = isHeating ? "#9a3412" : "#5c200e";
+      traceRoundRect(ctx, rx + 6, ry + 5, rw - 12, Math.max(8, rh - 14), 4);
+      ctx.fill();
+
+      // 5. 火の粉パーティクル更新＆描画
+      const emberScale = isHeating ? ((0.38 + 0.72 * buriedPow) * bMult) : 0.35;
+      const spawnCnt = isHeating ? Math.max(1, Math.round(1 + 3.2 * emberScale)) : 1;
+      for (let k = 0; k < spawnCnt; k++) spawnEmber(cx, crestY + moundRise * 0.25, halfW * 0.92, isHeating, emberScale);
+      for (let i = 0; i < MAX_EMBERS; i++) {
+        if (!embActive[i]) continue;
+        embLife[i] -= dt;
+        embX[i] += embVx[i] * dt + Math.sin(forgeAnimTime * 9 + i) * 16 * dt;
+        embY[i] += embVy[i] * dt;
+        if (embLife[i] <= 0) {
+          embActive[i] = 0;
+          continue;
+        }
+        const alpha = clamp(embLife[i] / embMaxLife[i], 0, 1);
+        ctx.fillStyle = EMBER_PALETTE[(alpha * 31 + 0.5) | 0];
+        ctx.beginPath();
+        ctx.arc(embX[i], embY[i], embSize[i] * (0.45 + 0.55 * alpha), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. 下部ハンドルピル（炭山状態＆引き抜き案内・温度数値ゼロ）
+      const isInspect = distNorm >= 0.76;
+      let labelText;
+      if (!isHeating) {
+        labelText = distNorm >= 0.76
+          ? `↕ ◀ 炭山 ${Math.round((forgeWidthMm || 280) / 10)}cm（引き出し・待機） ▶`
+          : (distNorm < 0.52
+              ? `↕ ◀ 炭山 ${Math.round((forgeWidthMm || 280) / 10)}cm（炭中・待機） ▶`
+              : `↕ ◀ 炭山 ${Math.round((forgeWidthMm || 280) / 10)}cm（炭際・待機） ▶`);
+      } else if (distNorm < 0.22) {
+        labelText = `↕ ◀ 炭山 28cm（炭中・強火／色見えず） ▶`;
+      } else if (distNorm < 0.52) {
+        labelText = `↕ ◀ 炭山 28cm（炭中・中火／色見えず） ▶`;
+      } else if (distNorm < 0.76) {
+        labelText = `↕ ◀ 炭山 28cm（炭際・弱火／半見え） ▶`;
+      } else {
+        labelText = `↕ ◀ 炭山 28cm（引き出し・火色確認） ▶`;
+      }
+
+      const pillY = ry + rh + (compactForge ? 5 : 8);
+      const pillH = compactForge ? 26 : 30;
+      const pillW = compactForge
+        ? Math.min(viewW - 16, Math.max(276, widthPx * 0.92))
+        : Math.min(364, Math.max(310, widthPx * 0.85));
+      const pillCx = clamp(cx, pillW * 0.5 + 8, viewW - pillW * 0.5 - 8);
+      ctx.fillStyle = isHeating
+        ? (isInspect ? "rgba(30, 58, 95, 0.84)" : "rgba(180, 62, 12, 0.36)")
+        : "rgba(30, 41, 59, 0.90)";
+      ctx.strokeStyle = isHeating
+        ? (isInspect ? "rgba(125, 211, 252, 0.76)" : "rgba(251, 146, 60, 0.80)")
+        : "rgba(148, 163, 184, 0.48)";
+      ctx.lineWidth = 1.3;
+      traceRoundRect(ctx, pillCx - pillW * 0.5, pillY, pillW, pillH, pillH * 0.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isHeating ? (isInspect ? "#bae6fd" : "#ffedd5") : "#e2e8f0";
+      ctx.font = `700 ${compactForge ? 12 : 14.5}px ${FONT_STACK}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(labelText, pillCx, pillY + pillH * 0.5 + 0.5);
       ctx.restore();
     }
 
@@ -5898,33 +6295,84 @@
       lastOriginX = originX;
       lastCxWorld = cxWorld;
 
-      // 火床ゲーム中：刀身の下側に上下・左右可動な炭火火床（Pro 28cm / Easy 40cm）を描画
+      // 火床ゲーム中：Pro は 28cm 炭山の背面レイヤーを先行描画（前面レイヤーを刀身後に描いて完全隠蔽）、Easy は従来の40cm開放火床
+      let proMoundFrontArgs = null;
       if (inForge) {
         const compactForge = viewW < 520 || viewH < 320;
         const forgeW = Physics.getForgeWidthMm();
         const forgeCenterX = originX + (Physics.state.forgeCenterMm - cxWorld) * pxPerMm;
         const forgeWidthPx = forgeW * pxPerMm;
+        const swordTopY = originY;
         const swordBottomY = originY + W0_MM * pxPerMm;
-        const bedClear = compactForge ? 72 : 88;
-        const minY = swordBottomY + (compactForge ? 10 : 14);
-        const maxY = Math.max(minY + (compactForge ? 34 : 52), viewH - bedClear);
-        const forgeBedY = minY + (maxY - minY) * Physics.state.forgeDistNorm;
-        lastForgeMinY = minY;
-        lastForgeMaxY = maxY;
-        lastForgeBedY = forgeBedY;
-        drawForgeBed(
-          dt,
-          forgeCenterX,
-          forgeBedY,
-          forgeWidthPx,
-          Physics.state.phase === "FORGE_HEATING",
-          Physics.state.forgeDistNorm,
-          swordBottomY,
-          forgeW,
-          Physics.isProForge(),
-          Physics.liveForgeBreath,
-          Physics.liveForgeShiftMm
-        );
+        const isProNow = Physics.isProForge();
+        const isHeatingNow = Physics.state.phase === "FORGE_HEATING";
+        lastForgeCx = forgeCenterX;
+        lastForgeHalfW = forgeWidthPx * 0.5;
+        lastForgeIsPro = isProNow;
+        if (isProNow) {
+          const lay = computeProVerticalLayout(swordTopY, swordBottomY, compactForge);
+          const forgeBedY = proDistToBedY(Physics.state.forgeDistNorm, lay);
+          lastForgeMinY = lay.minY;
+          lastForgeMidBuriedY = lay.midBuriedY;
+          lastForgeOutStartY = lay.outStartY;
+          lastForgeMaxY = lay.maxY;
+          lastForgeBedY = forgeBedY;
+          lastForgeBedH = lay.bedH;
+          lastForgeMoundRise = lay.moundRise;
+          lastForgeCrestY = forgeBedY - lay.moundRise;
+          drawForgeMoundBack(
+            dt,
+            forgeCenterX,
+            forgeBedY,
+            forgeWidthPx,
+            lay.moundRise,
+            lay.bedH,
+            isHeatingNow,
+            Physics.state.forgeDistNorm,
+            swordTopY,
+            swordBottomY,
+            true,
+            Physics.liveForgeBreath,
+            Physics.liveForgeShiftMm
+          );
+          proMoundFrontArgs = {
+            dt,
+            cx: forgeCenterX,
+            bedY: forgeBedY,
+            widthPx: forgeWidthPx,
+            moundRise: lay.moundRise,
+            bedH: lay.bedH,
+            isHeating: isHeatingNow,
+            distNorm: Physics.state.forgeDistNorm,
+            forgeWidthMm: forgeW,
+            breath: Physics.liveForgeBreath,
+            shiftMm: Physics.liveForgeShiftMm
+          };
+        } else {
+          const bedClear = compactForge ? 72 : 88;
+          const minY = swordBottomY + (compactForge ? 10 : 14);
+          const maxY = Math.max(minY + (compactForge ? 34 : 52), viewH - bedClear);
+          const forgeBedY = minY + (maxY - minY) * Physics.state.forgeDistNorm;
+          lastForgeMinY = minY;
+          lastForgeMaxY = maxY;
+          lastForgeBedY = forgeBedY;
+          lastForgeCrestY = forgeBedY;
+          drawForgeBed(
+            dt,
+            forgeCenterX,
+            forgeBedY,
+            forgeWidthPx,
+            isHeatingNow,
+            Physics.state.forgeDistNorm,
+            swordBottomY,
+            forgeW,
+            false,
+            Physics.liveForgeBreath,
+            Physics.liveForgeShiftMm
+          );
+        }
+      } else {
+        lastForgeIsPro = false;
       }
 
       // 局所接線傾き（反り曲線に厳密直交する法線ベクトル算出用）
@@ -6118,6 +6566,23 @@
       ctx.lineTo(yBx, yBy);
       ctx.stroke();
       ctx.restore();
+
+      // Pro 28cm 炭山：前面オクルージョンレイヤー（刀身が炭山の中にある間、加熱色を完全に覆い隠す）
+      if (proMoundFrontArgs) {
+        drawForgeMoundFront(
+          proMoundFrontArgs.dt,
+          proMoundFrontArgs.cx,
+          proMoundFrontArgs.bedY,
+          proMoundFrontArgs.widthPx,
+          proMoundFrontArgs.moundRise,
+          proMoundFrontArgs.bedH,
+          proMoundFrontArgs.isHeating,
+          proMoundFrontArgs.distNorm,
+          proMoundFrontArgs.forgeWidthMm,
+          proMoundFrontArgs.breath,
+          proMoundFrontArgs.shiftMm
+        );
+      }
 
       // 3倍増量沸騰泡の更新・バッチ描画（実水没セグメント座標ベース）
       updateAndDrawBubbles(dt, waterY);
@@ -6601,7 +7066,16 @@
       isForgeStage,
       screenXToBladeMm: (sx) => lastCxWorld + (sx - lastOriginX) / Math.max(0.05, lastPxPerMm),
       screenYToForgeDist: (sy) => clamp((sy - lastForgeBedH * 0.5 - lastForgeMinY) / Math.max(1, lastForgeMaxY - lastForgeMinY), 0, 1),
-      getForgeVerticalMetrics: () => ({ minY: lastForgeMinY, maxY: lastForgeMaxY, bedY: lastForgeBedY }),
+      bedYToForgeDist,
+      getForgeVerticalMetrics: () => ({
+        minY: lastForgeMinY,
+        maxY: lastForgeMaxY,
+        bedY: lastForgeBedY,
+        crestY: lastForgeCrestY,
+        cx: lastForgeCx,
+        halfW: lastForgeHalfW,
+        isPro: lastForgeIsPro
+      }),
       getPxPerMm: () => lastPxPerMm,
       hasActiveBubbles: () => activeBubbleCount > 0,
       setBoilPower: (v) => { curBoilPower = clamp(v || 0, 0, 1); },
@@ -7501,12 +7975,18 @@
       el.btnDiffEasy.disabled = lockGameParams;
       el.forgeGuide.classList.toggle("pro-blind", inGame && isPro && ph === "FORGE_HEATING");
       if (isPro) {
-        el.forgeGuideTitle.textContent = ph === "FORGE_HEATING"
-          ? "Pro 目利き中：見本非表示（28cm狭炉・引き抜き空冷あり）"
-          : "Pro：火色見本（加熱中は非表示・28cm狭炉）";
+        if (ph === "FORGE_HEATING") {
+          el.forgeGuideTitle.textContent = st.forgeDistNorm < 0.52
+            ? "Pro 炭中加熱中：色見えず（↓で引き出して火色確認）"
+            : (st.forgeDistNorm < 0.76
+                ? "Pro 炭際：さらに↓へ引き出して火色を確認"
+                : "Pro 引き出し確認中：火色を見極め、戻すか入水！");
+        } else {
+          el.forgeGuideTitle.textContent = "Pro：火色見本（炭山の中は色が見えません・加熱中は非表示）";
+        }
         el.forgeGuideSweet.textContent = "朱赤〜柿色：適温（目利き）";
         el.forgeGuideHot.textContent = "黄橙：880℃超危険";
-        el.forgeGuideHint.textContent = "Pro：狭炉28cm・切先薄肉・炭火ゆらぎ・引き抜き空冷あり。加熱中は火色見本が消えます！";
+        el.forgeGuideHint.textContent = "炭山(28cm)に突っ込んで赤め、↓／下ドラッグで引き出して火色確認（引き抜き空冷あり）";
       } else {
         el.forgeGuideTitle.textContent = "Easy：火色見本（温度数値なし・色で見極め）";
         el.forgeGuideSweet.textContent = "▲ 朱赤〜柿色：重花丁子 適温";
@@ -8011,7 +8491,7 @@
       updateZoomLabel();
       if (resetForgePos) {
         Physics.setForgeCenter(350.0);
-        Physics.setForgeDist(0.35);
+        Physics.setForgeDist(Physics.isProForge() ? 0.88 : 0.35);
       }
     }
 
@@ -8035,6 +8515,8 @@
         cancelActivePipeline();
         resetForgeViewState(true);
         Optics.renderStandardSync(false);
+      } else {
+        Physics.setForgeDist(next === "pro" ? 0.88 : 0.35);
       }
       renderFireColorBar();
       syncGameControlsVisibility();
@@ -8052,6 +8534,7 @@
       setDrawerOpen(false);
       cancelActivePipeline();
       resetForgeViewState(true);
+      if (Physics.isProForge()) Physics.setForgeDist(0.25);
       Physics.state.phase = "FORGE_HEATING";
       Physics.state.phaseTime = 0;
       el.resBadge.textContent = Physics.isProForge() ? "r4.28 火床加熱中 (Pro 28cm)" : "r4.28 火床加熱中 (Easy 40cm)";
@@ -8344,6 +8827,7 @@
     let prevPinchDist = 0, prevPinchMidX = 0, prevPinchMidY = 0;
     let draggingForge = false;
     let forgeDragDirectY = false;
+    let forgeGrabOffsetY = 0;
 
     function getCanvasLocalPoint(clientX, clientY) {
       const rect = Renderer.canvas.getBoundingClientRect();
@@ -8371,9 +8855,10 @@
       if (Renderer.isForgeStage()) {
         draggingForge = true;
         const fm = Renderer.getForgeVerticalMetrics();
-        forgeDragDirectY = pt.y >= fm.bedY - 34;
+        const onMound = fm.isPro && pt.y >= fm.crestY - 12 && Math.abs(pt.x - fm.cx) <= fm.halfW + 24;
+        forgeDragDirectY = pt.y >= fm.bedY - 24 || onMound;
+        forgeGrabOffsetY = pt.y - fm.bedY;
         Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
-        if (forgeDragDirectY) Physics.setForgeDist(Renderer.screenYToForgeDist(pt.y));
         Renderer.markDirty();
         return;
       }
@@ -8391,7 +8876,7 @@
       if (draggingForge && Renderer.isForgeStage()) {
         Physics.setForgeCenter(Renderer.screenXToBladeMm(pt.x));
         if (forgeDragDirectY) {
-          Physics.setForgeDist(Renderer.screenYToForgeDist(pt.y));
+          Physics.setForgeDist(Renderer.bedYToForgeDist(pt.y - forgeGrabOffsetY));
         } else {
           const fm = Renderer.getForgeVerticalMetrics();
           const span = Math.max(40, fm.maxY - fm.minY);
