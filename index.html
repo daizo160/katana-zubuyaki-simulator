@@ -125,9 +125,31 @@
     box-shadow: 0 0 22px rgba(239, 68, 68, 0.32);
   }
   .forge-guide-head {
-    display: flex; align-items: center; gap: 8px; font-size: 15px; color: #f1f5f9;
+    display: flex; align-items: center; gap: 10px; font-size: 15px; color: #f1f5f9;
     font-weight: 700; white-space: nowrap;
   }
+  .diff-switch {
+    display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+    border-radius: 8px; background: rgba(7, 10, 17, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.30);
+    pointer-events: auto; flex: 0 0 auto;
+  }
+  .diff-switch button {
+    min-height: 26px; padding: 2px 11px; font-size: 12.5px; font-weight: 800;
+    border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--muted);
+  }
+  .diff-switch button#btnDiffPro.active {
+    background: rgba(234, 88, 12, 0.34); border-color: #fb923c; color: #ffedd5; box-shadow: none;
+  }
+  .diff-switch button#btnDiffEasy.active {
+    background: rgba(56, 189, 248, 0.24); border-color: #38bdf8; color: #e0f2fe; box-shadow: none;
+  }
+  .forge-guide.pro-blind {
+    padding: 5px 14px; gap: 0;
+  }
+  .forge-guide.pro-blind .forge-guide-bar-wrap,
+  .forge-guide.pro-blind .forge-guide-ticks,
+  .forge-guide.pro-blind .forge-guide-hint { display: none; }
   .forge-guide-bar-wrap { position: relative; width: 480px; max-width: 88vw; height: 18px; }
   #fireColorBar {
     display: block; width: 100%; height: 18px; border-radius: 999px;
@@ -246,6 +268,24 @@
   .ranking-title { font-size: 19px; font-weight: 900; color: #fef3c7; letter-spacing: 0.02em; }
   .ranking-head-btns { display: flex; gap: 6px; align-items: center; }
   .ranking-head-btns button { min-height: 36px; padding: 5px 12px; font-size: 13.5px; }
+  .ranking-diff-tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    padding: 3px; border-radius: 10px;
+    background: rgba(7, 10, 17, 0.88);
+    border: 1px solid rgba(120, 150, 195, 0.24);
+  }
+  .ranking-diff-tabs button {
+    min-height: 36px; padding: 5px 10px; font-size: 14px; font-weight: 800;
+    border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted);
+  }
+  .ranking-diff-tabs button#btnRankTabPro.active {
+    background: rgba(234, 88, 12, 0.30); border-color: rgba(251, 146, 60, 0.78);
+    color: #ffedd5; box-shadow: none;
+  }
+  .ranking-diff-tabs button#btnRankTabEasy.active {
+    background: rgba(56, 189, 248, 0.24); border-color: #38bdf8;
+    color: #e0f2fe; box-shadow: none;
+  }
   .ranking-status { font-size: 13px; color: var(--muted); }
   .ranking-list {
     flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -412,6 +452,7 @@
     box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
   }
   button.active { background: rgba(56, 189, 248, 0.26); border-color: #38bdf8; color: #e0f2fe; box-shadow: inset 0 0 0 1px rgba(56,189,248,0.35); }
+  button#btnForgeDiff.active { background: rgba(234, 88, 12, 0.30); border-color: rgba(251, 146, 60, 0.80); color: #ffedd5; box-shadow: inset 0 0 0 1px rgba(251,146,60,0.35); }
   @media (max-width: 1380px) {
     .secondary-actions { gap: 6px; }
     .secondary-actions button { font-size: 15px; padding: 9px 11px; }
@@ -495,7 +536,7 @@
     .secondary-actions button {
       width: 100%; min-height: 44px; font-size: 14px; padding: 8px 8px;
     }
-    #btnFlipMune { grid-column: 1 / -1; }
+    #btnFlipMune, #btnForgeDiff { grid-column: 1 / -1; }
     .section-inset {
       left: 8px; bottom: 8px;
       transform: scale(0.68); transform-origin: left bottom;
@@ -536,7 +577,8 @@
       top: 6px; padding: 5px 10px; gap: 3px; border-radius: 10px;
       max-width: calc(100% - 14px);
     }
-    .forge-guide-head { font-size: 12px; }
+    .forge-guide-head { font-size: 11.5px; gap: 6px; flex-wrap: wrap; justify-content: center; }
+    .diff-switch button { min-height: 24px; padding: 2px 8px; font-size: 11px; }
     .forge-guide-bar-wrap, #fireColorBar { height: 12px; }
     .forge-guide-ticks { font-size: 10.5px; gap: 4px; }
     .forge-guide-hint { font-size: 11px; line-height: 1.28; }
@@ -591,11 +633,15 @@
     .metric-val { font-size: 13px; margin-top: 0; }
     .metric-val.masked { font-size: 11.5px; letter-spacing: 0; }
     .forge-guide {
-      top: 4px; padding: 4px 12px; gap: 2px; border-radius: 9px;
+      top: 4px; padding: 4px 10px; gap: 8px; border-radius: 9px;
+      flex-direction: row; align-items: center;
     }
-    .forge-guide-head { display: none; }
-    .forge-guide-bar-wrap, #fireColorBar { width: 340px; height: 11px; }
-    .forge-guide-ticks { width: 340px; font-size: 10.5px; }
+    .forge-guide-head { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+    #forgeGuideTitle { display: none; }
+    .forge-guide.pro-blind #forgeGuideTitle { display: inline; font-size: 11.5px; }
+    .diff-switch button { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+    .forge-guide-bar-wrap, #fireColorBar { width: 240px; height: 11px; }
+    .forge-guide-ticks { display: none; }
     .forge-guide-hint { display: none; }
     footer.control-dock {
       padding: 5px max(12px, var(--safe-right)) max(8px, calc(var(--safe-bottom) + 4px)) max(12px, var(--safe-left));
@@ -661,21 +707,28 @@
   <main class="viewport-stage">
     <canvas id="mainCanvas"></canvas>
     <div id="forgeGuide" class="forge-guide">
-      <div class="forge-guide-head">火色見本（温度数値なし・色で見極め）</div>
+      <div class="forge-guide-head">
+        <div class="diff-switch" role="group" aria-label="火床ゲーム難易度切替">
+          <button id="btnDiffPro" class="active">Pro</button>
+          <button id="btnDiffEasy">Easy</button>
+        </div>
+        <span id="forgeGuideTitle">Pro：火色見本（加熱中は非表示・28cm狭炉）</span>
+      </div>
       <div class="forge-guide-bar-wrap">
         <canvas id="fireColorBar" width="480" height="18"></canvas>
       </div>
       <div class="forge-guide-ticks">
         <span>暗赤：低温</span>
-        <span class="sweet">▲ 朱赤〜柿色：重花丁子 適温</span>
-        <span>黄橙：過熱</span>
+        <span id="forgeGuideSweet" class="sweet">朱赤〜柿色：適温（目利き）</span>
+        <span id="forgeGuideHot">黄橙：880℃超危険</span>
       </div>
-      <div class="forge-guide-hint">火床(40cm)を上下左右ドラッグ / ↑↓←→キーで操作（下げると弱火・休め）。元〜切先を均一な朱〜柿色に揃えて入水！</div>
+      <div id="forgeGuideHint" class="forge-guide-hint">Pro：狭炉28cm・切先薄肉・炭火ゆらぎ・引き抜き空冷あり。加熱中は火色見本が消えます！</div>
     </div>
     <div id="evalModal" class="eval-modal">
       <div class="eval-card">
         <div class="eval-top">
           <div class="eval-grade-wrap">
+            <span id="evalDiffBadge" class="badge forge">Pro</span>
             <span id="evalGrade" class="eval-grade">最上作</span>
             <span id="evalScore" class="eval-score">92 / 100点</span>
           </div>
@@ -699,7 +752,7 @@
         <div id="evalTips" class="eval-tips"></div>
         <div id="evalRankBox" class="eval-rank-box">
           <div class="eval-rank-head">
-            <span>🏆 ランキングに記録を残す（刀工名を入力）</span>
+            <span id="evalRankTitle">🏆 Proランキングに記録を残す（刀工名を入力）</span>
           </div>
           <div class="eval-rank-form">
             <input id="rankNameInput" class="eval-rank-input" type="text" maxlength="16" placeholder="刀工名を入力（最大16文字）" autocomplete="nickname">
@@ -746,6 +799,7 @@
       </div>
       <div class="secondary-actions">
         <button id="btnFlipMune" style="display:none;" title="シミュレータ専用：刀身を上下反転し棟を下にして焼入れ（相州伝風 皆焼の検証）">⇅ 刃下入水</button>
+        <button id="btnForgeDiff" class="active" title="火床ゲーム難易度切替（Pro: 28cm狭炉・目隠し / Easy: 40cm・火色ガイド）">🔥 Pro</button>
         <button id="btnSeed">シード変更</button>
         <button id="btnSpeed">速度 1.0x</button>
         <button id="btnZoom">全体俯瞰 (1.0x)</button>
@@ -773,6 +827,10 @@
           <button id="btnRankingRefresh">↻ 更新</button>
           <button id="btnRankingClose">✕ 閉じる</button>
         </div>
+      </div>
+      <div class="ranking-diff-tabs" role="tablist" aria-label="ランキング難易度切替">
+        <button id="btnRankTabPro" class="active" role="tab" aria-selected="true">🔥 Pro ランキング</button>
+        <button id="btnRankTabEasy" role="tab" aria-selected="false">🌱 Easy ランキング</button>
       </div>
       <div id="rankingStatus" class="ranking-status">同点は温度ムラ（±℃）が少ない順で上位となります。</div>
       <div id="rankingList" class="ranking-list"></div>
@@ -830,6 +888,15 @@
     const MAX_IMG_LEN = 260000;
     const IMG_URL_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
     const imageCache = new Map();
+
+    function normalizeDifficulty(raw) {
+      return String(raw || "").trim().toLowerCase() === "easy" ? "easy" : "pro";
+    }
+
+    // 既存レコード（difficulty 未付与）はすべて Easy ランキング所属として扱う
+    function rowDifficulty(row) {
+      return String((row && row.difficulty) || "easy").trim().toLowerCase() === "pro" ? "pro" : "easy";
+    }
 
     function isValidImageDataUrl(s) {
       return typeof s === "string" && s.length > 32 && s.length <= MAX_IMG_LEN && IMG_URL_RE.test(s);
@@ -902,16 +969,19 @@
       return tc < tp;
     }
 
-    // 刀工名ごとに自己ベスト1件だけ残す（大文字小文字・前後空白の違いも同一人物扱い）
-    function dedupeBestByPlayer(rows) {
-      const sorted = sortRows(Array.isArray(rows) ? rows : []);
+    // 難易度×刀工名ごとに自己ベスト1件だけ残す（大文字小文字・前後空白の違いも同一人物扱い）
+    function dedupeBestByPlayer(rows, filterDiff) {
+      const wantDiff = filterDiff !== undefined ? normalizeDifficulty(filterDiff) : null;
+      const src = Array.isArray(rows) ? rows : [];
+      const filtered = wantDiff ? src.filter((r) => r && rowDifficulty(r) === wantDiff) : src;
+      const sorted = sortRows(filtered);
       const seen = new Set();
       const out = [];
       for (let i = 0; i < sorted.length; i++) {
         const r = sorted[i];
         if (!r) continue;
-        const key = nameKey(r.player_name);
-        if (!key || seen.has(key)) continue;
+        const key = wantDiff ? nameKey(r.player_name) : `${rowDifficulty(r)}:${nameKey(r.player_name)}`;
+        if (!nameKey(r.player_name) || seen.has(key)) continue;
         seen.add(key);
         out.push(r);
       }
@@ -930,7 +1000,7 @@
     }
 
     function writeLocalRows(rows) {
-      const list = rows.slice(0, 100);
+      const list = rows.slice(0, 160);
       try {
         localStorage.setItem(LS_RANK_KEY, JSON.stringify(list));
         return;
@@ -947,7 +1017,7 @@
       }
     }
 
-    function buildPayload(playerName, ev, waterTemp, carbon) {
+    function buildPayload(playerName, ev, waterTemp, carbon, difficulty) {
       const name = sanitizeName(playerName);
       if (!name) throw new Error("刀工名を入力してください（1〜16文字）");
       const score = Math.max(0, Math.min(100, Math.round(Number(ev.total) || 0)));
@@ -957,6 +1027,7 @@
       const wTemp = Math.max(5, Math.min(65, Math.round((Number(waterTemp) || 28) * 10) / 10));
       const carb = Math.max(0.50, Math.min(0.99, Math.round((Number(carbon) || 0.78) * 100) / 100));
       const sori = Math.max(-30, Math.min(70, Math.round((Number(ev.stats && ev.stats.soriMm) || 0) * 10) / 10));
+      const diff = normalizeDifficulty(difficulty || (ev && ev.difficulty));
       return {
         player_name: name,
         score,
@@ -965,7 +1036,8 @@
         temp_std: stdT,
         water_temp: wTemp,
         carbon: carb,
-        sori_mm: sori
+        sori_mm: sori,
+        difficulty: diff
       };
     }
 
@@ -979,37 +1051,68 @@
       }
     }
 
-    async function fetchTop(limit) {
+    async function fetchTop(limit, difficulty) {
       const lim = Math.max(1, Math.min(50, limit || 20));
+      const diff = normalizeDifficulty(difficulty);
       if (!isRemoteEnabled()) {
-        return { source: "local", rows: dedupeBestByPlayer(readLocalRows()).slice(0, lim) };
+        return { source: "local", difficulty: diff, rows: dedupeBestByPlayer(readLocalRows(), diff).slice(0, lim) };
       }
       // DB側に既存重複が残っている間も確実に Top 20 の異なる刀工を揃えるため余裕を持って取得し重複排除
       const fetchLim = Math.max(lim, 200);
-      const qWithImg = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at,has_image&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
-      let res = await fetchWithTimeout(`${getRestEndpoint()}?${qWithImg}`, {
+      const qDiffImg = `difficulty=eq.${diff}&select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at,has_image,difficulty&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
+      let res = await fetchWithTimeout(`${getRestEndpoint()}?${qDiffImg}`, {
         method: "GET",
         headers: buildHeaders({ Accept: "application/json" })
       }, 10000);
       if (!res.ok) {
         const txt = await res.text().catch(() => "");
-        // 新 schema.sql 未適用の環境では has_image 無しで自動リトライし一覧表示を継続
-        const missingCol = res.status === 400 && (txt.indexOf("has_image") >= 0 || txt.indexOf("42703") >= 0);
-        if (!missingCol) {
-          throw new Error(`Supabase取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
+        const missingDiff = res.status === 400 && (txt.indexOf("difficulty") >= 0 || txt.indexOf("42703") >= 0);
+        const missingImg = res.status === 400 && (txt.indexOf("has_image") >= 0 || txt.indexOf("42703") >= 0);
+        if (missingDiff) {
+          // 新 schema.sql 未適用時：Pro は空配列（Easy 記録を混在させない）、Easy は旧クエリで継続
+          if (diff === "pro") {
+            return { source: "supabase", difficulty: "pro", rows: [], schemaLegacyDiff: true };
+          }
+          const qEasyImg = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at,has_image&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
+          res = await fetchWithTimeout(`${getRestEndpoint()}?${qEasyImg}`, {
+            method: "GET",
+            headers: buildHeaders({ Accept: "application/json" })
+          }, 10000);
+          if (!res.ok) {
+            const txt2 = await res.text().catch(() => "");
+            const missingImg2 = res.status === 400 && (txt2.indexOf("has_image") >= 0 || txt2.indexOf("42703") >= 0);
+            if (!missingImg2) {
+              throw new Error(`Supabase取得エラー (${res.status})${txt2 ? ": " + txt2.slice(0, 80) : ""}`);
+            }
+            const qLegacy = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
+            res = await fetchWithTimeout(`${getRestEndpoint()}?${qLegacy}`, {
+              method: "GET",
+              headers: buildHeaders({ Accept: "application/json" })
+            }, 10000);
+            if (!res.ok) {
+              const txt3 = await res.text().catch(() => "");
+              throw new Error(`Supabase取得エラー (${res.status})${txt3 ? ": " + txt3.slice(0, 80) : ""}`);
+            }
+          }
+          const legacyRows = (await res.json()).map((r) => Object.assign({}, r, { difficulty: "easy" }));
+          return { source: "supabase", difficulty: "easy", rows: dedupeBestByPlayer(legacyRows, "easy").slice(0, lim), schemaLegacyDiff: true };
         }
-        const qLegacy = `select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
-        res = await fetchWithTimeout(`${getRestEndpoint()}?${qLegacy}`, {
-          method: "GET",
-          headers: buildHeaders({ Accept: "application/json" })
-        }, 10000);
-        if (!res.ok) {
-          const txt2 = await res.text().catch(() => "");
-          throw new Error(`Supabase取得エラー (${res.status})${txt2 ? ": " + txt2.slice(0, 80) : ""}`);
+        if (missingImg) {
+          const qDiffNoImg = `difficulty=eq.${diff}&select=id,player_name,score,grade,mean_temp,temp_std,water_temp,carbon,sori_mm,created_at,difficulty&order=score.desc,temp_std.asc,created_at.desc&limit=${fetchLim}`;
+          res = await fetchWithTimeout(`${getRestEndpoint()}?${qDiffNoImg}`, {
+            method: "GET",
+            headers: buildHeaders({ Accept: "application/json" })
+          }, 10000);
+          if (!res.ok) {
+            const txt2 = await res.text().catch(() => "");
+            throw new Error(`Supabase取得エラー (${res.status})${txt2 ? ": " + txt2.slice(0, 80) : ""}`);
+          }
+        } else {
+          throw new Error(`Supabase取得エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
         }
       }
       const rows = await res.json();
-      return { source: "supabase", rows: dedupeBestByPlayer(rows).slice(0, lim) };
+      return { source: "supabase", difficulty: diff, rows: dedupeBestByPlayer(rows, diff).slice(0, lim) };
     }
 
     async function fetchBladeImage(row) {
@@ -1038,18 +1141,19 @@
       return null;
     }
 
-    async function submitScore(playerName, ev, waterTemp, carbon, bladeImage) {
-      const payload = buildPayload(playerName, ev, waterTemp, carbon);
+    async function submitScore(playerName, ev, waterTemp, carbon, bladeImage, difficulty) {
+      const payload = buildPayload(playerName, ev, waterTemp, carbon, difficulty);
+      const diff = payload.difficulty;
       const validImg = isValidImageDataUrl(bladeImage) ? bladeImage : null;
       saveName(payload.player_name);
 
       if (!isRemoteEnabled()) {
         const rows = dedupeBestByPlayer(readLocalRows());
         const key = nameKey(payload.player_name);
-        const existingIdx = rows.findIndex((r) => nameKey(r.player_name) === key);
+        const existingIdx = rows.findIndex((r) => rowDifficulty(r) === diff && nameKey(r.player_name) === key);
         const row = Object.assign(
           {
-            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: `local-${diff}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             created_at: new Date().toISOString(),
             blade_image: validImg,
             has_image: !!validImg
@@ -1060,7 +1164,7 @@
           const prev = rows[existingIdx];
           if (!isBetterRow(row, prev)) {
             writeLocalRows(rows);
-            return { source: "local", status: "kept_best", row: prev, imageSaved: !!prev.blade_image };
+            return { source: "local", difficulty: diff, status: "kept_best", row: prev, imageSaved: !!prev.blade_image };
           }
           if (!row.blade_image && isValidImageDataUrl(prev.blade_image)) {
             row.blade_image = prev.blade_image;
@@ -1069,11 +1173,11 @@
           rows[existingIdx] = row;
           writeLocalRows(sortRows(rows));
           if (validImg) imageCache.set(row.id, validImg);
-          return { source: "local", status: "updated", row, imageSaved: !!row.blade_image };
+          return { source: "local", difficulty: diff, status: "updated", row, imageSaved: !!row.blade_image };
         }
         writeLocalRows(sortRows(rows.concat([row])));
         if (validImg) imageCache.set(row.id, validImg);
-        return { source: "local", status: "inserted", row, imageSaved: !!validImg };
+        return { source: "local", difficulty: diff, status: "inserted", row, imageSaved: !!validImg };
       }
 
       const rpcBody = {
@@ -1087,14 +1191,14 @@
         p_sori_mm: payload.sori_mm
       };
 
-      // 優先：新 9 引数 submit_ranking RPC（1刀工名1レコード・自己ベスト更新＋刀身画像保存）
+      // 優先：新 10 引数 submit_ranking RPC（難易度×刀工名 1レコード・自己ベスト更新＋刀身画像保存）
       const rpcRes = await fetchWithTimeout(getRpcEndpoint("submit_ranking"), {
         method: "POST",
         headers: buildHeaders({
           "Content-Type": "application/json",
           Accept: "application/json"
         }),
-        body: JSON.stringify(Object.assign({}, rpcBody, { p_blade_image: validImg }))
+        body: JSON.stringify(Object.assign({}, rpcBody, { p_blade_image: validImg, p_difficulty: diff }))
       }, 15000);
 
       if (rpcRes.ok) {
@@ -1104,14 +1208,42 @@
         if (validImg && status !== "kept_best" && row && row.id) {
           imageCache.set(row.id, validImg);
         }
-        return { source: "supabase", status, row, imageSaved: !!(validImg && status !== "kept_best") };
+        return { source: "supabase", difficulty: diff, status, row, imageSaved: !!(validImg && status !== "kept_best") };
       }
 
       const rpcTxt = await rpcRes.text().catch(() => "");
-      // 新 RPC 未適用（404 / PGRST202）の間は旧 8 引数 RPC → 旧 INSERT の順に自動フォールバック
       const rpcMissing = rpcRes.status === 404 || rpcTxt.indexOf("PGRST202") >= 0;
       if (!rpcMissing) {
         throw new Error(`Supabase登録エラー (${rpcRes.status})${rpcTxt ? ": " + rpcTxt.slice(0, 80) : ""}`);
+      }
+
+      // 新 10 引数 RPC 未適用時：Pro は登録拒否（Easy へ誤登録しない）、Easy は旧 RPC へフォールバック
+      if (diff === "pro") {
+        throw new Error("Pro ランキング登録には最新の supabase/schema.sql の適用が必要です（Easy は従来通り登録可能です）。");
+      }
+
+      const rpc9Res = await fetchWithTimeout(getRpcEndpoint("submit_ranking"), {
+        method: "POST",
+        headers: buildHeaders({
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        }),
+        body: JSON.stringify(Object.assign({}, rpcBody, { p_blade_image: validImg }))
+      }, 15000);
+      if (rpc9Res.ok) {
+        const data = await rpc9Res.json().catch(() => null);
+        const row = (data && data.row) ? data.row : payload;
+        const status = (data && data.status) ? data.status : "inserted";
+        if (validImg && status !== "kept_best" && row && row.id) {
+          imageCache.set(row.id, validImg);
+        }
+        return { source: "supabase", difficulty: "easy", status, row, imageSaved: !!(validImg && status !== "kept_best"), schemaLegacyDiff: true };
+      }
+
+      const rpc9Txt = await rpc9Res.text().catch(() => "");
+      const rpc9Missing = rpc9Res.status === 404 || rpc9Txt.indexOf("PGRST202") >= 0;
+      if (!rpc9Missing) {
+        throw new Error(`Supabase登録エラー (${rpc9Res.status})${rpc9Txt ? ": " + rpc9Txt.slice(0, 80) : ""}`);
       }
 
       const legacyRpcRes = await fetchWithTimeout(getRpcEndpoint("submit_ranking"), {
@@ -1126,7 +1258,7 @@
         const data = await legacyRpcRes.json().catch(() => null);
         const row = (data && data.row) ? data.row : payload;
         const status = (data && data.status) ? data.status : "inserted";
-        return { source: "supabase", status, row, imageSaved: false, schemaLegacy: true };
+        return { source: "supabase", difficulty: "easy", status, row, imageSaved: false, schemaLegacy: true, schemaLegacyDiff: true };
       }
 
       const legacyTxt = await legacyRpcRes.text().catch(() => "");
@@ -1135,6 +1267,8 @@
         throw new Error(`Supabase登録エラー (${legacyRpcRes.status})${legacyTxt ? ": " + legacyTxt.slice(0, 80) : ""}`);
       }
 
+      const restPayload = Object.assign({}, payload);
+      delete restPayload.difficulty;
       const res = await fetchWithTimeout(getRestEndpoint(), {
         method: "POST",
         headers: buildHeaders({
@@ -1142,20 +1276,20 @@
           Accept: "application/json",
           Prefer: "return=representation"
         }),
-        body: JSON.stringify(payload)
+        body: JSON.stringify(restPayload)
       }, 10000);
       if (!res.ok) {
         const txt = await res.text().catch(() => "");
         throw new Error(`Supabase登録エラー (${res.status})${txt ? ": " + txt.slice(0, 80) : ""}`);
       }
       const data = await res.json().catch(() => []);
-      const row = Array.isArray(data) && data.length > 0 ? data[0] : payload;
-      return { source: "supabase", status: "inserted", row, imageSaved: false, schemaLegacy: true };
+      const row = Array.isArray(data) && data.length > 0 ? data[0] : restPayload;
+      return { source: "supabase", difficulty: "easy", status: "inserted", row, imageSaved: false, schemaLegacy: true, schemaLegacyDiff: true };
     }
 
     return {
       isRemoteEnabled, isValidImageDataUrl, hasCachedImage, loadSavedName, sanitizeName, nameKey,
-      dedupeBestByPlayer, fetchTop, fetchBladeImage, submitScore
+      normalizeDifficulty, dedupeBestByPlayer, fetchTop, fetchBladeImage, submitScore
     };
   })();
 
@@ -1554,14 +1688,15 @@
 
       if (ph === "FORGE_HEATING") {
         const power = clampV(1.0 - (p.distNorm === undefined ? 0.35 : p.distNorm), 0.0, 1.0);
-        forgeLp.frequency.setTargetAtTime(240 + 680 * power, now, 0.08);
-        forgeGain.gain.setTargetAtTime(0.14 + 0.48 * power, now, 0.08);
-        forgeSubLp.frequency.setTargetAtTime(160 + 180 * power, now, 0.08);
-        forgeSubGain.gain.setTargetAtTime(0.10 + 0.30 * power, now, 0.08);
-        forgeBp.frequency.setTargetAtTime(780 + 1020 * power, now, 0.08);
-        forgeHissGain.gain.setTargetAtTime(0.045 + 0.165 * power, now, 0.08);
+        const breath = clampV(p.forgeBreath || 1.0, 0.75, 1.30);
+        forgeLp.frequency.setTargetAtTime((240 + 680 * power) * (0.92 + 0.08 * breath), now, 0.08);
+        forgeGain.gain.setTargetAtTime((0.14 + 0.48 * power) * (0.85 + 0.15 * breath), now, 0.08);
+        forgeSubLp.frequency.setTargetAtTime((160 + 180 * power) * (0.94 + 0.06 * breath), now, 0.08);
+        forgeSubGain.gain.setTargetAtTime((0.10 + 0.30 * power) * (0.85 + 0.15 * breath), now, 0.08);
+        forgeBp.frequency.setTargetAtTime((780 + 1020 * power) * (0.92 + 0.08 * breath), now, 0.08);
+        forgeHissGain.gain.setTargetAtTime((0.045 + 0.165 * power) * (0.85 + 0.15 * breath), now, 0.08);
 
-        if (Math.random() < (2.8 + 8.0 * power) * rawDt) playCrackleRaw(power);
+        if (Math.random() < (2.8 + 8.0 * power) * breath * rawDt) playCrackleRaw(power);
 
         boilGain.gain.setTargetAtTime(0.0001, now, 0.08);
         bubGain.gain.setTargetAtTime(0.0001, now, 0.08);
@@ -1727,7 +1862,9 @@
       return clamp(dKoshinogi / Math.max(0.4, w), 0.0, SHINOGI_BASE);
     }
 
-    const FORGE_WIDTH_MM = 400.0;
+    const FORGE_WIDTH_EASY_MM = 400.0;
+    const FORGE_WIDTH_PRO_MM = 280.0;
+    const FORGE_WIDTH_MM = FORGE_WIDTH_EASY_MM;
 
     // 鋼の黒体放射カラー曲線（500℃暗赤 → 760℃赤 → 800〜835℃鮮やかな朱・柿色 → 860℃+黄橙〜白熱）
     // 刀身シェーダーと火色見本バーで完全同一の数式を共有し、数字ゼロでも火色見極めが可能
@@ -1759,7 +1896,8 @@
 
     return {
       NX: 560, NY: 80,
-      BLADE_LEN, NAKAGO_LEN, YOKOTE_X, MOTOHABA, SAKIHABA, SHINOGI_BASE, FORGE_WIDTH_MM,
+      BLADE_LEN, NAKAGO_LEN, YOKOTE_X, MOTOHABA, SAKIHABA, SHINOGI_BASE,
+      FORGE_WIDTH_MM, FORGE_WIDTH_EASY_MM, FORGE_WIDTH_PRO_MM,
       clamp, getBladeWidthMm, getShinogiNormY, evalBlackbody
     };
   }
@@ -1794,6 +1932,16 @@
     const thickMmArr = new Float32Array(N);
     const invC0Arr = new Float32Array(N);
     const forgeInvC0Arr = new Float32Array(N);
+    const forgeInvC0ProArr = new Float32Array(N);
+    let forgeIsPro = true;
+    let coarseThresh = 900.0;
+    let liveForgeBreath = 1.0;
+    let liveForgeShiftMm = 0.0;
+    let pullDropMean = 0.0;
+    let pullDropKissaki = 0.0;
+    let prePullMean = 0.0;
+    let prePullKissaki = 0.0;
+    let breathP1 = 0.4, breathP2 = 1.7, breathP3 = 1.1, breathP4 = 2.3;
     const invL2Arr = new Float32Array(N);
     const isMuneArr = new Uint8Array(N);
     const isKissakiArr = new Uint8Array(N);
@@ -1863,6 +2011,9 @@
         // 炉加熱用の実効熱容量（長手テーパー・切先薄肉化を残しつつ、炭火の包み込み輻射で刃先〜棟全体が均一に赤まる設定）
         const forgeEffThick = Math.max(0.70, (2.40 + 0.03 * thick) * (0.88 + 0.12 * taper) * (isKissaki ? (1.0 - 0.16 * Math.pow(u, 1.25)) : 1.0));
         forgeInvC0Arr[idx] = 1.0 / (RHO_CP * (forgeEffThick * 0.0005) * F0);
+        const lenRatio = 1.0 - 0.34 * (xMm / BLADE_LEN);
+        const forgeEffThickPro = Math.max(0.75, (2.05 + 0.085 * thick) * (0.92 + 0.28 * (lenRatio - 0.66)) * (isKissaki ? (1.0 - 0.32 * Math.pow(u, 1.15)) : 1.0));
+        forgeInvC0ProArr[idx] = 1.0 / (RHO_CP * (forgeEffThickPro * 0.0005) * F0);
         invL2Arr[idx] = ALPHA_Z / (halfM * halfM);
         const isMune = ny < sNorm ? 1 : 0;
         isMuneArr[idx] = isMune;
@@ -2251,6 +2402,12 @@
           );
         }
       }
+      // Pro火床の炭火ゆらぎ位相（rng()シーケンスを一切消費せずシミュレータと完全独立）
+      const sH = (seed | 0) >>> 0;
+      breathP1 = (((Math.imul(sH ^ 0x9e3779b9, 2654435761) >>> 0) % 6283) * 0.001);
+      breathP2 = (((Math.imul(sH ^ 0x85ebca6b, 2246822519) >>> 0) % 6283) * 0.001);
+      breathP3 = (((Math.imul(sH ^ 0xc2b2ae35, 3266489917) >>> 0) % 6283) * 0.001);
+      breathP4 = (((Math.imul(sH ^ 0x27d4eb2f, 668265263) >>> 0) % 6283) * 0.001);
     }
 
     function clearQuenchFields(initVapor) {
@@ -2292,6 +2449,13 @@
       initHeatCol.fill(T0);
       peakHeatCol.fill(T0);
       hasCoarsePeak = T0 >= 900.0;
+      coarseThresh = 900.0;
+      liveForgeBreath = 1.0;
+      liveForgeShiftMm = 0.0;
+      pullDropMean = 0.0;
+      pullDropKissaki = 0.0;
+      prePullMean = 0.0;
+      prePullKissaki = 0.0;
       decarbArr.fill(0.0);
       decarbCol.fill(0.0);
       hasDecarb = false;
@@ -2317,43 +2481,68 @@
     const ixCore0 = Math.floor(NX * 0.20);
     const ixCore1 = Math.floor(NX * 0.80);
 
-    // 火床（幅 40cm = 400mm）によるリアルタイム部分加熱 PDE（左右位置＋上下距離による火力調整対応）
-    function stepForgeHeating(dt, forgeCenterMm, forgeWidthMm, forgeDistNorm) {
+    function stepForgeHeating(dt, forgeCenterMm, forgeWidthMm, forgeDistNorm, isProFlag, elapsedTime) {
+      const isPro = !!isProFlag;
+      forgeIsPro = isPro;
+      coarseThresh = isPro ? 880.0 : 900.0;
       const subSteps = Math.max(1, Math.ceil(dt / 0.018));
       const sdt = clamp(dt / subSteps, 0.001, 0.02);
       const dNorm = clamp(forgeDistNorm === undefined ? 0.35 : forgeDistNorm, 0.0, 1.0);
       // 距離に応じた火力倍率（0.0=至近強火 1.40x / 0.35=標準中火 ~1.04x / 0.70=弱火 ~0.55x / 1.0=遠火休め 0.05x）
       const distPower = 0.05 + 1.35 * (1.0 - dNorm) * (1.0 + 0.35 * dNorm);
       const halfW = forgeWidthMm * 0.5;
-      const flatR = halfW * 0.78;
-      // 遠火になるほど輻射熱が少しふわっと広がる
-      const outerR = halfW * (1.06 + 0.16 * dNorm);
-      const invFade = 1.0 / Math.max(1.0, outerR - flatR);
-      for (let ix = 0; ix < NX; ix++) {
-        const dx = Math.abs(xMmArr[ix] - forgeCenterMm);
-        if (dx <= flatR) {
-          forgeProfCol[ix] = 1.0 + 0.04 * Math.cos((dx / flatR) * (Math.PI * 0.5));
-        } else if (dx < outerR) {
-          const u = (dx - flatR) * invFade;
-          forgeProfCol[ix] = 0.5 * (1.0 + Math.cos(Math.PI * u));
-        } else {
-          forgeProfCol[ix] = 0.0;
+      if (isPro) {
+        const tB = elapsedTime || 0.0;
+        liveForgeBreath = 1.0 + 0.12 * Math.sin(tB * 0.71 + breathP1) + 0.06 * Math.sin(tB * 1.63 + breathP2);
+        liveForgeShiftMm = 22.0 * Math.sin(tB * 0.53 + breathP3) + 10.0 * Math.sin(tB * 1.29 + breathP4);
+        const effCenter = forgeCenterMm + liveForgeShiftMm;
+        const outerR = halfW * (1.06 + 0.14 * dNorm);
+        for (let ix = 0; ix < NX; ix++) {
+          const dx = Math.abs(xMmArr[ix] - effCenter);
+          if (dx < outerR) {
+            const c = 0.5 * (1.0 + Math.cos((Math.PI * dx) / outerR));
+            forgeProfCol[ix] = 1.18 * Math.pow(c, 1.15);
+          } else {
+            forgeProfCol[ix] = 0.0;
+          }
+        }
+      } else {
+        liveForgeBreath = 1.0;
+        liveForgeShiftMm = 0.0;
+        const flatR = halfW * 0.78;
+        // 遠火になるほど輻射熱が少しふわっと広がる
+        const outerR = halfW * (1.06 + 0.16 * dNorm);
+        const invFade = 1.0 / Math.max(1.0, outerR - flatR);
+        for (let ix = 0; ix < NX; ix++) {
+          const dx = Math.abs(xMmArr[ix] - forgeCenterMm);
+          if (dx <= flatR) {
+            forgeProfCol[ix] = 1.0 + 0.04 * Math.cos((dx / flatR) * (Math.PI * 0.5));
+          } else if (dx < outerR) {
+            const u = (dx - flatR) * invFade;
+            forgeProfCol[ix] = 0.5 * (1.0 + Math.cos(Math.PI * u));
+          } else {
+            forgeProfCol[ix] = 0.0;
+          }
         }
       }
 
-      const T_FURNACE = 980.0;
+      const T_FURNACE = isPro ? 1005.0 : 980.0;
       const T_AMB = 25.0;
       const T_AMB_K = 298.15;
       const T_AMB_K2 = T_AMB_K * T_AMB_K;
-      const EPS_SIGMA = 1.08e-8; // 炉前環境の穏やかな放射放冷（810℃で約 -3.2 ℃/s、見極めやすくムラは残る）
-      const H_FORGE = 1040.0 * distPower;
-      const H_AIR = 6.8;
-      const sKXf = sdt * 1.85 * gridScaleX;
-      const sKYf = sdt * 12.5 * gridScaleY;
+      const EPS_SIGMA = isPro ? 1.85e-8 : 1.08e-8;
+      const H_FORGE = (isPro ? 1320.0 : 1040.0) * distPower * liveForgeBreath;
+      const H_AIR = isPro ? 11.5 : 6.8;
+      const sKXf = sdt * (isPro ? 1.75 : 1.85) * gridScaleX;
+      const sKYf = sdt * (isPro ? 10.5 : 12.5) * gridScaleY;
       const invNyMax = 1.0 / (NY - 1);
-      // 至近では刃先側がわずかに先行、遠火では完全に均一な包み込み輻射
-      const nearBiasAmp = 0.08 * Math.pow(clamp(1.0 - dNorm * 1.45, 0.0, 1.0), 1.3);
+      // 至近では刃先側が先行、遠火では均一な包み込み輻射
+      const nearBiasAmp = (isPro ? 0.12 : 0.08) * Math.pow(clamp(1.0 - dNorm * 1.45, 0.0, 1.0), 1.3);
       const yBiasBase = 1.0 - 0.5 * nearBiasAmp;
+      const invC0Use = isPro ? forgeInvC0ProArr : forgeInvC0Arr;
+      const coarseStart = isPro ? 876.0 : 896.0;
+      const dcBase = isPro ? 745.0 : 750.0;
+      const dcRate = isPro ? 0.00046 : 0.00032;
 
       let pkTNow = 25.0, sumD = 0.0, cntD = 0, maxD = 0.0;
       for (let s = 0; s < subSteps; s++) {
@@ -2381,7 +2570,7 @@
             const hLoss = H_AIR + hRad;
             const hGain = H_FORGE * forgeProfCol[ix] * yBias;
 
-            const invC = forgeInvC0Arr[idx];
+            const invC = invC0Use[idx];
             const bGain = sdt * hGain * invC;
             const bLoss = sdt * hLoss * invC;
             const sL2 = sdt * invL2Arr[idx];
@@ -2426,12 +2615,12 @@
               const cellPeak = nT0 > avgT ? nT0 : avgT;
               if (cellPeak > peakHeatArr[idx]) {
                 peakHeatArr[idx] = cellPeak;
-                if (cellPeak >= 896.0) hasCoarsePeak = true;
+                if (cellPeak >= coarseStart) hasCoarsePeak = true;
               }
-              if (nT0 > 750.0) {
-                const uT = (nT0 - 750.0) * 0.01;
+              if (nT0 > dcBase) {
+                const uT = (nT0 - dcBase) * 0.01;
                 const edgeMult = 1.0 + 0.35 * ny;
-                const dC = 0.00032 * (Math.exp(2.25 * uT) - 1.0) * edgeMult * dt;
+                const dC = dcRate * (Math.exp(2.25 * uT) - 1.0) * edgeMult * dt;
                 const nd = decarbArr[idx] + dC;
                 decarbArr[idx] = nd > 0.38 ? 0.38 : nd;
                 if (nd >= 0.03) hasDecarb = true;
@@ -2458,8 +2647,117 @@
       liveMaxDecarb = maxD;
     }
 
+    function measureCurrentBodyKissakiMean() {
+      const ixStart = Math.max(8, Math.round((15.0 / BLADE_LEN) * (NX - 1)));
+      const ixEnd = Math.min(kissakiIxStart - 2, NX - 12);
+      let sBody = 0, cBody = 0, sKis = 0, cKis = 0;
+      for (let ix = ixStart; ix < NX - 2; ix++) {
+        const sNorm = shinogiNormYArr[ix];
+        const iy0 = clamp(Math.floor(NY * (sNorm + 0.14 * (1.0 - sNorm))), 0, NY - 2);
+        const iy1 = NY - 2;
+        let sT = 0, cT = 0;
+        for (let iy = iy0; iy <= iy1; iy++) {
+          const id = iy * NX + ix;
+          const avgT = F0 * t0[id] + F1 * t1[id] + F2 * t2[id] + F3 * t3[id];
+          sT += t0[id] > avgT ? t0[id] : avgT;
+          cT++;
+        }
+        const colT = cT > 0 ? sT / cT : 25.0;
+        if (ix < ixEnd) { sBody += colT; cBody++; }
+        else if (ix >= kissakiIxStart) { sKis += colT; cKis++; }
+      }
+      return {
+        bodyMean: cBody > 0 ? sBody / cBody : 25.0,
+        kissakiMean: cKis > 0 ? sKis / cKis : 25.0
+      };
+    }
+
+    function recordPrePullTemps() {
+      const m = measureCurrentBodyKissakiMean();
+      prePullMean = m.bodyMean;
+      prePullKissaki = m.kissakiMean;
+      pullDropMean = 0.0;
+      pullDropKissaki = 0.0;
+    }
+
+    // Pro専用：火床から引き抜いて水槽に入るまでの空冷（約0.8秒・peakHeatArr / decarbArr は変更しない）
+    function stepForgeAirTransfer(dt) {
+      if (dt <= 0) return;
+      const subSteps = Math.max(1, Math.ceil(dt / 0.02));
+      const sdt = clamp(dt / subSteps, 0.001, 0.02);
+      const T_AMB = 25.0;
+      const T_AMB_K = 298.15;
+      const T_AMB_K2 = T_AMB_K * T_AMB_K;
+      const EPS_SIGMA = 1.85e-8 * 2.1;
+      const H_AIR = 11.5 * 2.1;
+      const sKXf = sdt * 1.75 * gridScaleX;
+      const sKYf = sdt * 10.5 * gridScaleY;
+
+      for (let s = 0; s < subSteps; s++) {
+        const aT0 = t0, aT1 = t1, aT2 = t2, aT3 = t3;
+        const nT0A = t0Next, nT1A = t1Next, nT2A = t2Next, nT3A = t3Next;
+        const isLast = s === subSteps - 1;
+        for (let iy = 0; iy < NY; iy++) {
+          const row = iy * NX;
+          const rowUp = (iy > 0 ? iy - 1 : 0) * NX;
+          const rowDn = (iy < NY - 1 ? iy + 1 : NY - 1) * NX;
+          for (let ix = 0; ix < NX; ix++) {
+            const idx = row + ix;
+            const iL = ix > 0 ? idx - 1 : idx;
+            const iR = ix < NX - 1 ? idx + 1 : idx;
+            const iU = rowUp + ix;
+            const iD = rowDn + ix;
+            const T0 = aT0[idx], T1 = aT1[idx], T2 = aT2[idx], T3 = aT3[idx];
+            const TK = T0 + 273.15;
+            const hLoss = H_AIR + EPS_SIGMA * (TK * TK + T_AMB_K2) * (TK + T_AMB_K);
+            const bLoss = sdt * hLoss * forgeInvC0ProArr[idx];
+            const sL2 = sdt * invL2Arr[idx];
+            const c01 = sL2 * C01_0, l10 = sL2 * L10_1;
+            const c12 = sL2 * C12_1, l21 = sL2 * L21_2;
+            const c23 = sL2 * C23_2, l32 = sL2 * L32_3;
+            const nakagoDrain = ix === 0 ? sKXf * 0.35 * (T_AMB - T0) : 0.0;
+            const r0In = T0 + bLoss * T_AMB + nakagoDrain
+                       + sKXf * (aT0[iL] + aT0[iR] - 2 * T0) + sKYf * (aT0[iU] + aT0[iD] - 2 * T0);
+            const r1In = T1 + sKXf * (aT1[iL] + aT1[iR] - 2 * T1) + sKYf * (aT1[iU] + aT1[iD] - 2 * T1);
+            const r2In = T2 + sKXf * 0.5 * (aT2[iL] + aT2[iR] - 2 * T2) + sKYf * (aT2[iU] + aT2[iD] - 2 * T2);
+            const r3In = T3 + sKXf * 0.5 * (aT3[iL] + aT3[iR] - 2 * T3) + sKYf * (aT3[iU] + aT3[iD] - 2 * T3);
+            const invD0 = 1.0 / (1.0 + bLoss + c01);
+            const u0 = -c01 * invD0;
+            const r0 = r0In * invD0;
+            const invD1 = 1.0 / (1.0 + l10 + c12 + l10 * u0);
+            const u1 = -c12 * invD1;
+            const r1 = (r1In + l10 * r0) * invD1;
+            const invD2 = 1.0 / (1.0 + l21 + c23 + l21 * u1);
+            const u2 = -c23 * invD2;
+            const r2 = (r2In + l21 * r1) * invD2;
+            let nT3 = (r3In + l32 * r2) / (1.0 + l32 + l32 * u2);
+            let nT2 = r2 - u2 * nT3;
+            let nT1 = r1 - u1 * nT2;
+            let nT0 = r0 - u0 * nT1;
+            if (nT0 < T_AMB) nT0 = T_AMB; else if (nT0 > 1020.0) nT0 = 1020.0;
+            if (nT1 < T_AMB) nT1 = T_AMB; else if (nT1 > 1020.0) nT1 = 1020.0;
+            if (nT2 < T_AMB) nT2 = T_AMB; else if (nT2 > 1020.0) nT2 = 1020.0;
+            if (nT3 < T_AMB) nT3 = T_AMB; else if (nT3 > 1020.0) nT3 = 1020.0;
+            nT0A[idx] = nT0; nT1A[idx] = nT1; nT2A[idx] = nT2; nT3A[idx] = nT3;
+            if (isLast) {
+              tempSurf[idx] = nT0;
+              temp[idx] = F0 * nT0 + F1 * nT1 + F2 * nT2 + F3 * nT3;
+            }
+          }
+        }
+        t0 = nT0A; t0Next = aT0;
+        t1 = nT1A; t1Next = aT1;
+        t2 = nT2A; t2Next = aT2;
+        t3 = nT3A; t3Next = aT3;
+      }
+    }
+
     // 火床で部分加熱した8層温度分布をそのまま入水初期条件としてスナップショット＆焼入れ準備
-    function captureForgeHeatForQuench() {
+    function captureForgeHeatForQuench(isProFlag) {
+      const isPro = !!isProFlag;
+      forgeIsPro = isPro;
+      coarseThresh = isPro ? 880.0 : 900.0;
+      const coarseStart = isPro ? 876.0 : 896.0;
       simTime = 0;
       noseActive = true;
       useLocalHeat = true;
@@ -2471,7 +2769,7 @@
         const curT = t0[idx] > avgT ? t0[idx] : avgT;
         initHeatArr[idx] = curT;
         if (curT > peakHeatArr[idx]) peakHeatArr[idx] = curT;
-        if (peakHeatArr[idx] >= 896.0) hasCoarsePeak = true;
+        if (peakHeatArr[idx] >= coarseStart) hasCoarsePeak = true;
         if (decarbArr[idx] >= 0.03) hasDecarb = true;
         tempSurf[idx] = t0[idx];
         temp[idx] = avgT;
@@ -2480,6 +2778,9 @@
       // 各列の刃文帯（平地〜刃先）代表加熱温度 ＆ 加熱中最高到達温度 ＆ 脱炭量を算出
       let sumBody = 0, cntBody = 0;
       let sumDecarb = 0, maxDecarb = 0;
+      let sumPostBody = 0, cntPostBody = 0, sumPostKis = 0, cntPostKis = 0;
+      const ixStart = Math.max(8, Math.round((15.0 / BLADE_LEN) * (NX - 1)));
+      const ixEnd = Math.min(kissakiIxStart - 2, NX - 12);
       const bodyTemps = [];
       for (let ix = 0; ix < NX; ix++) {
         const sNorm = shinogiNormYArr[ix];
@@ -2505,6 +2806,17 @@
           cntBody++;
           bodyTemps.push(colT);
         }
+        if (ix >= ixStart && ix < ixEnd) { sumPostBody += colT; cntPostBody++; }
+        else if (ix >= kissakiIxStart && ix < NX - 2) { sumPostKis += colT; cntPostKis++; }
+      }
+      if (isPro && prePullMean > 100.0) {
+        const postBody = cntPostBody > 0 ? sumPostBody / cntPostBody : 25.0;
+        const postKis = cntPostKis > 0 ? sumPostKis / cntPostKis : 25.0;
+        pullDropMean = Math.max(0.0, prePullMean - postBody);
+        pullDropKissaki = Math.max(0.0, prePullKissaki - postKis);
+      } else {
+        pullDropMean = 0.0;
+        pullDropKissaki = 0.0;
       }
       liveMeanDecarb = cntBody > 0 ? sumDecarb / cntBody : 0.0;
       liveMaxDecarb = maxDecarb;
@@ -3351,8 +3663,26 @@
       return { simTime, edgeTemp, muneTemp, coreTemp, soriMm, crackRisk };
     }
 
-    // 火床ゲーム鑑定評価：全長10区間＋切先の焼刃起伏・温度均一性・帽子・健全性から100点満点で採点
-    function evaluateForgeResult(crackRisk, soriMm, forgeHeatTime) {
+    // 火床ゲーム鑑定評価：全長10区間＋切先の焼刃起伏・温度均一性・帽子・健全性から100点満点で採点（Easy / Pro 対応）
+    function evaluateForgeResult(crackRisk, soriMm, forgeHeatTime, isProFlag) {
+      const isPro = (isProFlag !== undefined) ? !!isProFlag : forgeIsPro;
+      const winLo = isPro ? 800.0 : 793.0;
+      const winHi = isPro ? 825.0 : 838.0;
+      const stdTol = isPro ? 4.0 : 6.0;
+      const stdSpan = isPro ? 26.0 : 38.0;
+      const rawCut = isPro ? 740.0 : 735.0;
+      const hotCut = isPro ? 832.0 : 842.0;
+      const lowZoneCut = isPro ? 798.0 : 790.0;
+      const overZoneCut = isPro ? 830.0 : 842.0;
+      const kTol = isPro ? 14.0 : 24.0;
+      const kSpan = isPro ? 42.0 : 55.0;
+      const cThresh = isPro ? 880.0 : 900.0;
+      const cCap = isPro ? 75 : 77;
+      const dcMeanOn = isPro ? 0.030 : 0.038;
+      const dcMaxOn = isPro ? 0.068 : 0.080;
+      const dcMax = isPro ? 28.0 : 26.0;
+      const dcCap = isPro ? 82 : 84;
+
       const ixStart = Math.max(8, Math.round((15.0 / BLADE_LEN) * (NX - 1)));
       const ixEnd = Math.min(kissakiIxStart - 2, NX - 12);
       const bodySpan = Math.max(1, ixEnd - ixStart);
@@ -3371,7 +3701,7 @@
         hTopCol[ix] = topH;
       }
 
-      // 1. 温度の均一性＆適温帯（795〜835℃）適合率（35点）
+      // 1. 温度の均一性＆適温帯適合率（35点）
       let sumT = 0, inWin = 0, coldCols = 0, rawCols = 0, hotCols = 0;
       let minT = 9999, maxT = -9999;
       for (let ix = ixStart; ix < ixEnd; ix++) {
@@ -3379,10 +3709,10 @@
         sumT += t;
         if (t < minT) minT = t;
         if (t > maxT) maxT = t;
-        if (t >= 793.0 && t <= 838.0) inWin++;
-        else if (t < 735.0) rawCols++;
-        else if (t < 793.0) coldCols++;
-        else if (t > 842.0) hotCols++;
+        if (t >= winLo && t <= winHi) inWin++;
+        else if (t < rawCut) rawCols++;
+        else if (t < winLo) coldCols++;
+        else if (t > hotCut) hotCols++;
       }
       const meanT = sumT / bodySpan;
       let varT = 0;
@@ -3395,7 +3725,7 @@
       const rawRatio = rawCols / bodySpan;
       const hotRatio = hotCols / bodySpan;
       const uniformScore = clamp(
-        35.0 * (0.68 * inWinRatio + 0.32 * clamp(1.0 - Math.max(0, stdT - 6.0) / 38.0, 0, 1))
+        35.0 * (0.68 * inWinRatio + 0.32 * clamp(1.0 - Math.max(0, stdT - stdTol) / stdSpan, 0, 1))
         - 14.0 * rawRatio - 10.0 * hotRatio,
         0, 35
       );
@@ -3433,8 +3763,8 @@
         const zScore = hFit * (0.42 + 0.58 * undulFit) * valleyFit;
         zoneScores.push({ meanH: mH, stdH: sdH, meanT: mZT, score: zScore });
         zoneSum += zScore;
-        if (mZT < 790.0) lowZones++;
-        if (mZT > 842.0) overZones++;
+        if (mZT < lowZoneCut) lowZones++;
+        if (mZT > overZoneCut) overZones++;
       }
       const avgZone = zoneSum / N_ZONES;
       let minZone = 1.0;
@@ -3453,17 +3783,17 @@
       }
       const kissakiMeanT = kCnt > 0 ? kT / kCnt : 25.0;
       const kissakiHardRatio = kCells > 0 ? kHard / kCells : 0.0;
-      const kTempFit = clamp(1.0 - Math.max(0, Math.abs(kissakiMeanT - 812.0) - 24.0) / 55.0, 0, 1);
+      const kTempFit = clamp(1.0 - Math.max(0, Math.abs(kissakiMeanT - 812.0) - kTol) / kSpan, 0, 1);
       const kHardFit = kissakiHardRatio < 0.08 ? 0.0 : clamp(1.0 - Math.max(0, Math.abs(kissakiHardRatio - 0.48) - 0.22) / 0.40, 0.2, 1.0);
       const boshiScore = clamp(15.0 * (0.60 * kTempFit + 0.40 * kHardFit), 0, 15);
 
-      // 4. 健全性・焼き割れ回避（15点）＆ 900℃以上 結晶粒粗大化 ＆ 脱炭（長時間高温加熱）ペナルティ
+      // 4. 健全性・焼き割れ回避（15点）＆ 過熱粗粒（Easy 900℃ / Pro 880℃）＆ 脱炭ペナルティ
       let peakMaxT = 25.0, over900Cols = 0, totalBladeCols = 0;
       let sumDecarb = 0.0, maxDecarb = 0.0;
       for (let ix = ixStart; ix < NX - 2; ix++) {
         const pt = peakHeatCol[ix];
         if (pt > peakMaxT) peakMaxT = pt;
-        if (pt >= 900.0) over900Cols++;
+        if (pt >= cThresh) over900Cols++;
         const dc = decarbCol[ix];
         sumDecarb += dc;
         if (dc > maxDecarb) maxDecarb = dc;
@@ -3471,27 +3801,27 @@
       }
       const meanDecarb = totalBladeCols > 0 ? sumDecarb / totalBladeCols : 0.0;
       const decarbPenalty = Math.round(clamp(
-        Math.max(0.0, meanDecarb - 0.038) * 145.0 + Math.max(0.0, maxDecarb - 0.080) * 55.0,
-        0.0, 26.0
+        Math.max(0.0, meanDecarb - dcMeanOn) * (isPro ? 165.0 : 145.0) + Math.max(0.0, maxDecarb - dcMaxOn) * (isPro ? 65.0 : 55.0),
+        0.0, dcMax
       ));
       const decarbWarn = decarbPenalty >= 2;
       const over900Ratio = totalBladeCols > 0 ? over900Cols / totalBladeCols : 0.0;
-      const coarseGrain = peakMaxT >= 900.0;
+      const coarseGrain = peakMaxT >= cThresh;
       const coarsePenalty = coarseGrain
-        ? Math.round(clamp(10.0 + (peakMaxT - 900.0) * 0.40 + over900Ratio * 24.0, 10.0, 38.0))
+        ? (isPro
+          ? Math.round(clamp(12.0 + (peakMaxT - 880.0) * 0.45 + over900Ratio * 26.0, 12.0, 42.0))
+          : Math.round(clamp(10.0 + (peakMaxT - 900.0) * 0.40 + over900Ratio * 24.0, 10.0, 38.0)))
         : 0;
 
-      const cracked = crackRisk >= 64.0 || localPeakHeat >= 935.0;
+      const cracked = crackRisk >= 64.0 || localPeakHeat >= (isPro ? 920.0 : 935.0);
       const healthScore = cracked
         ? clamp(4.0 * (1.0 - (crackRisk - 64.0) / 35.0), 0, 4)
         : clamp(15.0 * clamp(1.0 - Math.max(0, crackRisk - 30.0) / 38.0, 0, 1), 0, 15);
 
       const rawTotal = Math.round(uniformScore + chojiScore + boshiScore + healthScore);
       let total = Math.max(0, rawTotal - coarsePenalty - decarbPenalty);
-      // 900℃以上に加熱されると結晶粒粗大化・地沸びっしりとなり備前伝の「最上作」「上々作」には届かない
-      if (coarseGrain) total = Math.min(total, 77);
-      // 重度の脱炭（長時間高温保持）では皮鉄が甘焼きとなり「最上作」不可
-      if (decarbPenalty >= 12) total = Math.min(total, 84);
+      if (coarseGrain) total = Math.min(total, cCap);
+      if (decarbPenalty >= 12) total = Math.min(total, dcCap);
       if (cracked) total = Math.min(total, 46);
       if (rawRatio > 0.35) total = Math.min(total, 49);
 
@@ -3520,7 +3850,7 @@
         gradeColor = "#fb923c";
       }
       if (!cracked && coarseGrain) {
-        gradeSub = "900℃超の過熱で結晶粒粗大化・地沸びっしり（備前伝不適）";
+        gradeSub = `${cThresh}℃超の過熱で結晶粒粗大化・地沸びっしり（備前伝不適）`;
       } else if (!cracked && decarbPenalty >= 12) {
         gradeSub = "長時間加熱による脱炭で刃が甘焼き化（手早い加熱が鍵）";
       }
@@ -3532,29 +3862,35 @@
       const tips = [];
       if (cracked) tips.push(`高温部（約${Math.round(localPeakHeat)}℃）が過熱し刃切れの危険領域に達しました。黄橙に光る前に火床を逃がしましょう。`);
       if (coarseGrain) {
-        if (maxT < 900.0 && kissakiMeanT < 900.0) {
-          tips.push(`加熱途中に最高 ${Math.round(peakMaxT)}℃（900℃以上）へ達し、入水前に冷ましても結晶粒の粗大化と地沸びっしりは戻らないため備前伝として -${coarsePenalty}点 減点されました。`);
+        if (maxT < cThresh && kissakiMeanT < cThresh) {
+          tips.push(`加熱途中に最高 ${Math.round(peakMaxT)}℃（${cThresh}℃以上）へ達し、入水前に冷ましても結晶粒の粗大化と地沸びっしりは戻らないため備前伝として -${coarsePenalty}点 減点されました。`);
         } else {
-          tips.push(`最高 ${Math.round(peakMaxT)}℃（900℃以上・範囲 ${Math.round(over900Ratio * 100)}%）の過熱により結晶粒粗大化・地沸びっしりが生じ、備前伝として -${coarsePenalty}点 減点されました。黄橙に光る前に遠火で抑えましょう。`);
+          tips.push(`最高 ${Math.round(peakMaxT)}℃（${cThresh}℃以上・範囲 ${Math.round(over900Ratio * 100)}%）の過熱により結晶粒粗大化・地沸びっしりが生じ、備前伝として -${coarsePenalty}点 減点されました。黄橙に光る前に遠火で抑えましょう。`);
         }
       }
       if (decarbWarn) {
         const lostMean = meanDecarb.toFixed(2);
         const lostMax = maxDecarb.toFixed(2);
-        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。25〜38秒前後で手早く適温へ揃えて入水しましょう。`);
+        tips.push(`高温保持が長く表面脱炭が進行（平均 -${lostMean}%C / 最大 -${lostMax}%C）したため -${decarbPenalty}点 減点され、刃が甘く匂口もぼけました。${isPro ? "24〜34秒" : "25〜38秒"}前後で手早く適温へ揃えて入水しましょう。`);
+      }
+      if (isPro && pullDropMean >= 4.0 && (meanT < 802.0 || kissakiMeanT < 798.0)) {
+        tips.push(`引き抜き空冷で本体 -${Math.round(pullDropMean)}℃・切先 -${Math.round(pullDropKissaki)}℃ 降温しました。少し高め（825〜830℃）の柿色で引き抜くのがコツです。`);
       }
       if (rawRatio > 0.12) tips.push("暗赤の箇所が Ac1(727℃) に届かず「生刃」が残っています。元〜切先までしっかり朱赤に揃えましょう。");
-      if (motoT < 792) tips.push(`ハバキ元側が低温（約${Math.round(motoT)}℃）で直刃気味になりました。肉厚な元側を少し長めに炙るのがコツです。`);
-      else if (motoT > 842) tips.push(`ハバキ元側が過熱（約${Math.round(motoT)}℃）し谷が潰れ気味です。`);
-      if (nakaT < 792) tips.push(`中ほどが温度不足（約${Math.round(nakaT)}℃）で起伏が弱くなりました。`);
-      else if (nakaT > 842) tips.push(`中ほどが過熱（約${Math.round(nakaT)}℃）し皆焼気味になりました。`);
-      if (kissakiMeanT > 844 || sakiT > 844) tips.push(`切先側が薄いため過熱（約${Math.round(Math.max(kissakiMeanT, sakiT))}℃）しました。切先は素早く通すだけにしましょう。`);
-      else if (kissakiMeanT < 785) tips.push(`切先が冷め気味（約${Math.round(kissakiMeanT)}℃）で帽子が浅くなりました。入水直前に軽く通しましょう。`);
+      if (motoT < winLo - 1) tips.push(`ハバキ元側が低温（約${Math.round(motoT)}℃）で直刃気味になりました。肉厚な元側を少し長めに炙るのがコツです。`);
+      else if (motoT > hotCut) tips.push(`ハバキ元側が過熱（約${Math.round(motoT)}℃）し谷が潰れ気味です。`);
+      if (nakaT < winLo - 1) tips.push(`中ほどが温度不足（約${Math.round(nakaT)}℃）で起伏が弱くなりました。`);
+      else if (nakaT > hotCut) tips.push(`中ほどが過熱（約${Math.round(nakaT)}℃）し皆焼気味になりました。`);
+      if (kissakiMeanT > hotCut + 2 || sakiT > hotCut + 2) tips.push(`切先側が薄いため過熱（約${Math.round(Math.max(kissakiMeanT, sakiT))}℃）しました。切先は素早く通すだけにしましょう。`);
+      else if (kissakiMeanT < winLo - 8) tips.push(`切先が冷め気味（約${Math.round(kissakiMeanT)}℃）で帽子が浅くなりました。入水直前に軽く通しましょう。`);
       if (tips.length === 0) {
-        tips.push(`元(${Math.round(motoT)}℃)〜中(${Math.round(nakaT)}℃)〜切先(${Math.round(kissakiMeanT)}℃)まで見事に適温帯へ揃いました！`);
+        tips.push(`元(${Math.round(motoT)}℃)〜中(${Math.round(nakaT)}℃)〜切先(${Math.round(kissakiMeanT)}℃)まで見事に${isPro ? "Pro" : ""}適温帯へ揃いました！`);
       }
 
       return {
+        difficulty: isPro ? "pro" : "easy",
+        coarseThresh: cThresh,
+        winLo, winHi,
         total, grade, gradeSub, gradeColor, cracked, coarseGrain, coarsePenalty, decarbWarn, decarbPenalty,
         scores: {
           uniform: Math.round(uniformScore),
@@ -3567,6 +3903,7 @@
           motoT, nakaT, sakiT, kissakiMeanT,
           soriMm, crackRisk,
           meanDecarb, maxDecarb,
+          pullDropMean, pullDropKissaki,
           forgeHeatTime: Number.isFinite(Number(forgeHeatTime)) ? Number(forgeHeatTime) : 0
         },
         profile: new Float32Array(initHeatCol),
@@ -3627,6 +3964,10 @@
       get liveMeanDecarb() { return liveMeanDecarb; },
       get liveMaxDecarb() { return liveMaxDecarb; },
       get livePeakTemp() { return livePeakTemp; },
+      get coarseThresh() { return coarseThresh; },
+      set coarseThresh(v) { coarseThresh = Number.isFinite(Number(v)) ? Number(v) : 900.0; },
+      get liveForgeBreath() { return liveForgeBreath; },
+      get liveForgeShiftMm() { return liveForgeShiftMm; },
       get useLocalHeat() { return useLocalHeat; },
       get muneDown() { return muneDown; },
       set muneDown(v) { muneDown = !!v; },
@@ -3634,7 +3975,8 @@
       set hasQuenchFields(v) { hasQuenchFields = !!v; },
       get simTime() { return simTime; },
       set simTime(v) { simTime = v; },
-      rebuildSeedFields, resetFields, stepForgeHeating, captureForgeHeatForQuench,
+      rebuildSeedFields, resetFields, stepForgeHeating, recordPrePullTemps, stepForgeAirTransfer,
+      captureForgeHeatForQuench,
       prepareStepConstants, stepSub, computeCoreTempFast, syncTempSurfFinal,
       computeDiagnostics, evaluateForgeResult, runFullBatch
     };
@@ -3946,6 +4288,7 @@
         hasDecarb: !!(src.hasDecarb && src.decarbArr),
         isHiRes, isTile: !!isTile, visMode, seed,
         muneDown: !!src.muneDown,
+        coarseThresh: Number.isFinite(src.coarseThresh) ? src.coarseThresh : 900.0,
         hatarakiHeatGate,
         nieThresh, nieInv: 1.0 / (1.0 - nieThresh),
         nieGain: baseNieGain * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp) * (0.12 + 0.88 * warmFade),
@@ -4215,10 +4558,11 @@
         let coarseAmt = 0;
         if (opt.hasCoarsePeak) {
           const pkT = sampleBilinear(opt.peakHeatArr, srcW, srcH, fxBase, fyBase);
-          if (pkT > 896.0) {
-            coarseAmt = pkT >= 900.0
-              ? clamp(0.28 + (pkT - 900.0) / 45.0, 0.28, 1.0)
-              : (pkT - 896.0) * 0.07;
+          const cTh = opt.coarseThresh;
+          if (pkT > cTh - 4.0) {
+            coarseAmt = pkT >= cTh
+              ? clamp(0.28 + (pkT - cTh) / 45.0, 0.28, 1.0)
+              : (pkT - (cTh - 4.0)) * 0.07;
           }
         }
         // 長時間高温加熱による表面脱炭（匂口・沸・葉の冴え低下＋わずかな曇り膜）
@@ -4558,7 +4902,8 @@
     }
 
     const state = {
-      gameMode: true, // dev/game: 火床（40cm）加熱ゲームモードをデフォルト起動
+      gameMode: true, // 火床加熱ゲームモードをデフォルト起動
+      forgeDifficulty: "pro", // pro (デフォルト: 28cm狭炉・目隠し・引き抜き空冷) | easy (40cm・ガイドあり)
       muneDown: false, // シミュレータ専用：棟を下にして焼入れ（相州伝風 皆焼の検証）
       phase: "IDLE", // IDLE | FORGE_HEATING | HEATING | SUBMERGING | QUENCHING | LIFTING | COMPLETE
       phaseTime: 0,
@@ -4677,10 +5022,26 @@
       syncTotalSoriAndSpine();
     }
 
-    // 火床ゲーム：リアルタイム部分加熱ステップ
+    function isProForge() {
+      return state.forgeDifficulty === "pro";
+    }
+
+    function getForgeWidthMm() {
+      return isProForge() ? Geometry.FORGE_WIDTH_PRO_MM : Geometry.FORGE_WIDTH_EASY_MM;
+    }
+
+    // 火床ゲーム：リアルタイム部分加熱ステップ（Easy / Pro 対応）
     function stepForgeHeating(dt) {
       state.forgeHeatTime += dt;
-      fullKernel.stepForgeHeating(dt, state.forgeCenterMm, Geometry.FORGE_WIDTH_MM, state.forgeDistNorm);
+      fullKernel.stepForgeHeating(dt, state.forgeCenterMm, getForgeWidthMm(), state.forgeDistNorm, isProForge(), state.forgeHeatTime);
+    }
+
+    function beginProPullOut() {
+      fullKernel.recordPrePullTemps();
+    }
+
+    function stepForgeAirTransfer(dt) {
+      fullKernel.stepForgeAirTransfer(dt);
     }
 
     // 火床ゲーム：現在の部分加熱ムラをそのまま入水へ引き継ぎ
@@ -4691,7 +5052,7 @@
       state.lastEval = null;
       state.liftThreshold = getLiftThresholdTemp();
       fullKernel.rebuildSeedFields(state.seed);
-      const snap = fullKernel.captureForgeHeatForQuench();
+      const snap = fullKernel.captureForgeHeatForQuench(isProForge());
       state.effHeatForOptics = clamp(0.60 * snap.meanHeat + 0.40 * snap.peakHeat, 700.0, 900.0);
       state.edgeTemp = snap.meanHeat;
       state.muneTemp = snap.meanHeat;
@@ -4701,7 +5062,7 @@
     }
 
     function evaluateForgeResult() {
-      state.lastEval = fullKernel.evaluateForgeResult(state.crackRisk, state.soriMm, state.forgeHeatTime);
+      state.lastEval = fullKernel.evaluateForgeResult(state.crackRisk, state.soriMm, state.forgeHeatTime, isProForge());
       return state.lastEval;
     }
 
@@ -4757,6 +5118,7 @@
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
       fullKernel.muneDown = !!msg.muneDown;
+      fullKernel.coarseThresh = Number.isFinite(msg.coarseThresh) ? msg.coarseThresh : 900.0;
       fullKernel.hasQuenchFields = true;
       fullKernel.simTime = msg.diag.simTime;
       applyDiag(msg.diag, true);
@@ -4836,8 +5198,12 @@
       get liveMeanDecarb() { return fullKernel.liveMeanDecarb; },
       get liveMaxDecarb() { return fullKernel.liveMaxDecarb; },
       get livePeakTemp() { return fullKernel.livePeakTemp; },
+      get coarseThresh() { return fullKernel.coarseThresh; },
+      get liveForgeBreath() { return fullKernel.liveForgeBreath; },
+      get liveForgeShiftMm() { return fullKernel.liveForgeShiftMm; },
       get muneDown() { return fullKernel.muneDown; },
-      state, isMuneDownActive, getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
+      state, isMuneDownActive, isProForge, getForgeWidthMm, beginProPullOut, stepForgeAirTransfer,
+      getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
       resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
       runFullBatchMainThread, applyWorkerPhysics, stepAirCooling, sampleBoilStats
@@ -5183,7 +5549,7 @@
     let lastForgeBedH = 44;
     const forgeGuideEl = document.getElementById("forgeGuide");
 
-    function drawForgeBed(dt, cx, bedY, widthPx, isHeating, distNorm, swordBottomY) {
+    function drawForgeBed(dt, cx, bedY, widthPx, isHeating, distNorm, swordBottomY, forgeWidthMm, isPro, breath, shiftMm) {
       forgeAnimTime += Math.max(0.008, dt);
       const compactForge = viewW < 520 || viewH < 320;
       const halfW = widthPx * 0.5;
@@ -5192,19 +5558,22 @@
       const bedH = compactForge ? 34 : 44;
       lastForgeBedH = bedH;
       const proximity = 1.0 - distNorm; // 1.0=至近(強火), 0.0=最遠(休め)
-      const heatGlowScale = isHeating ? (0.35 + 0.75 * proximity) : 0.45;
+      const bMult = (isPro && isHeating) ? clamp(breath || 1.0, 0.78, 1.25) : 1.0;
+      const shiftPx = (isPro && isHeating) ? ((shiftMm || 0.0) * lastPxPerMm) : 0.0;
+      const hotX = cx + shiftPx;
+      const heatGlowScale = isHeating ? ((0.35 + 0.75 * proximity) * bMult) : 0.45;
 
       // 1. 炭火の輻射グロー（事前ベイクスプライト＋alpha 調整で毎フレームグラデーション生成ゼロ）
       ctx.save();
       const glowR = Math.max(widthPx * (0.68 + 0.18 * distNorm), compactForge ? 96 : 130);
-      ctx.globalAlpha = isHeating ? (0.18 + 0.24 * proximity) : 0.20;
-      ctx.drawImage(forgeGlowSprite, cx - glowR, (bedY - 12) - glowR, glowR * 2, glowR * 2);
+      ctx.globalAlpha = isHeating ? clamp((0.18 + 0.24 * proximity) * bMult, 0.10, 0.55) : 0.20;
+      ctx.drawImage(forgeGlowSprite, hotX - glowR, (bedY - 12) - glowR, glowR * 2, glowR * 2);
       ctx.globalAlpha = 1.0;
 
-      // 2. 40cm 加熱範囲の左右ガイドライン（刀身下端から火床まで距離を視覚化）
+      // 2. 加熱範囲の左右ガイドライン（刀身下端から火床まで距離を視覚化）
       const guideTopY = Math.min(bedY - 18, swordBottomY - 4);
       ctx.strokeStyle = isHeating
-        ? `rgba(251, 146, 60, ${(0.14 + 0.26 * proximity).toFixed(2)})`
+        ? `rgba(251, 146, 60, ${clamp((0.14 + 0.26 * proximity) * bMult, 0.10, 0.50).toFixed(2)})`
         : "rgba(251, 146, 60, 0.20)";
       ctx.lineWidth = 1.2;
       ctx.setLineDash([4, 4]);
@@ -5218,15 +5587,20 @@
 
       // 3. ゆらめく炎の舌（15本すべて事前ベイク炎スプライトの drawImage で描画・GCゼロ）
       const flameN = 15;
-      const flameBaseH = (isHeating ? (14 + 20 * proximity) : 12) * (compactForge ? 0.78 : 1.0);
+      const flameBaseH = (isHeating ? (14 + 20 * proximity) * bMult : 12) * (compactForge ? 0.78 : 1.0);
       const fw = (widthPx / flameN) * 0.92;
-      ctx.globalAlpha = isHeating ? (0.36 + 0.40 * proximity) : 0.35;
+      ctx.globalAlpha = isHeating ? clamp((0.36 + 0.40 * proximity) * bMult, 0.24, 0.88) : 0.35;
       for (let f = 0; f < flameN; f++) {
         const u = (f + 0.5) / flameN;
         const fx = leftX + u * widthPx;
         const edgeFade = Math.sin(u * Math.PI);
+        let hotBoost = 1.0;
+        if (isPro && isHeating) {
+          const dHot = Math.abs(fx - hotX) / Math.max(20, halfW);
+          hotBoost = 0.78 + 0.42 * Math.exp(-dHot * dHot * 2.2);
+        }
         const wave = 0.68 + 0.32 * Math.sin(forgeAnimTime * (7.5 + (f % 5) * 1.4) + f * 2.1);
-        const fh = flameBaseH * (0.45 + 0.65 * edgeFade) * wave;
+        const fh = flameBaseH * (0.45 + 0.65 * edgeFade) * hotBoost * wave;
         ctx.drawImage(flameSprite, fx - fw, bedY - fh * 1.22, fw * 2, fh * 2);
       }
       ctx.globalAlpha = 1.0;
@@ -5265,7 +5639,12 @@
         const cxC = leftX + u * widthPx;
         const cyC = ry + (compactForge ? 8 : 11) + (((c * 17) % 13) * coalScale);
         const pulse = 0.5 + 0.5 * Math.sin(forgeAnimTime * (3.2 + (c % 4)) + c * 1.7);
-        const bright = clamp(isHeating ? ((0.48 + 0.24 * proximity) + 0.28 * pulse) : (0.32 + 0.20 * pulse), 0, 1);
+        let coalHot = 1.0;
+        if (isPro && isHeating) {
+          const dHot = Math.abs(cxC - hotX) / Math.max(20, halfW);
+          coalHot = 0.80 + 0.34 * Math.exp(-dHot * dHot * 2.4);
+        }
+        const bright = clamp(isHeating ? (((0.48 + 0.24 * proximity) + 0.28 * pulse) * bMult * coalHot) : (0.32 + 0.20 * pulse), 0, 1);
         const ch = (7 + (c % 3) * 2.5) * coalScale;
         ctx.fillStyle = COAL_PALETTE[(bright * 31 + 0.5) | 0];
         ctx.beginPath();
@@ -5299,6 +5678,7 @@
       else if (distNorm < 0.86) fireLabel = "弱火・遠";
       else fireLabel = "休め・徐冷";
 
+      const widthCm = Math.round((forgeWidthMm || 400.0) / 10);
       const pillY = ry + rh + (compactForge ? 6 : 9);
       const pillH = compactForge ? 26 : 30;
       const pillW = compactForge
@@ -5321,7 +5701,7 @@
       ctx.font = `700 ${compactForge ? 13 : 15}px ${FONT_STACK}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`↕ ◀ 火床 40cm（${fireLabel}） ▶`, pillCx, pillY + pillH * 0.5 + 0.5);
+      ctx.fillText(`↕ ◀ 火床 ${widthCm}cm（${fireLabel}） ▶`, pillCx, pillY + pillH * 0.5 + 0.5);
       ctx.restore();
     }
 
@@ -5518,11 +5898,12 @@
       lastOriginX = originX;
       lastCxWorld = cxWorld;
 
-      // 火床ゲーム中：刀身の下側に上下・左右可動な幅 40cm (400mm) の炭火火床を描画
+      // 火床ゲーム中：刀身の下側に上下・左右可動な炭火火床（Pro 28cm / Easy 40cm）を描画
       if (inForge) {
         const compactForge = viewW < 520 || viewH < 320;
+        const forgeW = Physics.getForgeWidthMm();
         const forgeCenterX = originX + (Physics.state.forgeCenterMm - cxWorld) * pxPerMm;
-        const forgeWidthPx = Geometry.FORGE_WIDTH_MM * pxPerMm;
+        const forgeWidthPx = forgeW * pxPerMm;
         const swordBottomY = originY + W0_MM * pxPerMm;
         const bedClear = compactForge ? 72 : 88;
         const minY = swordBottomY + (compactForge ? 10 : 14);
@@ -5538,7 +5919,11 @@
           forgeWidthPx,
           Physics.state.phase === "FORGE_HEATING",
           Physics.state.forgeDistNorm,
-          swordBottomY
+          swordBottomY,
+          forgeW,
+          Physics.isProForge(),
+          Physics.liveForgeBreath,
+          Physics.liveForgeShiftMm
         );
       }
 
@@ -6158,7 +6543,8 @@
       const wTemp = Number.isFinite(Number(curSt.waterTemp)) ? Math.round(Number(curSt.waterTemp)) : 28;
       const carb = Number.isFinite(Number(curSt.carbon)) ? Number(curSt.carbon).toFixed(2) : "0.78";
       const gradeMeta = ev ? `${ev.grade} ${ev.total}点 / ` : "";
-      const topMeta = `${gradeMeta}反り ${sSign}${soriMm.toFixed(1)}mm / 水温 ${wTemp}℃ / ${carb}%C`;
+      const diffMeta = (ev && ev.difficulty) ? `${ev.difficulty === "pro" ? "Pro" : "Easy"} / ` : "";
+      const topMeta = `${diffMeta}${gradeMeta}反り ${sSign}${soriMm.toFixed(1)}mm / 水温 ${wTemp}℃ / ${carb}%C`;
 
       drawShowcasePanel(
         { x: 14, y: 12, w: 1172, h: 142, padX: 28, padT: 30, padB: 16 },
@@ -6275,6 +6661,15 @@
       btnShowEval: document.getElementById("btnShowEval"),
       btnReset: document.getElementById("btnReset"),
       btnFlipMune: document.getElementById("btnFlipMune"),
+      btnForgeDiff: document.getElementById("btnForgeDiff"),
+      btnDiffPro: document.getElementById("btnDiffPro"),
+      btnDiffEasy: document.getElementById("btnDiffEasy"),
+      forgeGuideTitle: document.getElementById("forgeGuideTitle"),
+      forgeGuideSweet: document.getElementById("forgeGuideSweet"),
+      forgeGuideHot: document.getElementById("forgeGuideHot"),
+      forgeGuideHint: document.getElementById("forgeGuideHint"),
+      evalDiffBadge: document.getElementById("evalDiffBadge"),
+      evalRankTitle: document.getElementById("evalRankTitle"),
       btnSeed: document.getElementById("btnSeed"),
       btnSpeed: document.getElementById("btnSpeed"),
       btnZoom: document.getElementById("btnZoom"),
@@ -6293,6 +6688,8 @@
       btnOpenRankingFromEval: document.getElementById("btnOpenRankingFromEval"),
       rankingModal: document.getElementById("rankingModal"),
       rankingSourceBadge: document.getElementById("rankingSourceBadge"),
+      btnRankTabPro: document.getElementById("btnRankTabPro"),
+      btnRankTabEasy: document.getElementById("btnRankTabEasy"),
       btnRankingRefresh: document.getElementById("btnRankingRefresh"),
       btnRankingClose: document.getElementById("btnRankingClose"),
       rankingStatus: document.getElementById("rankingStatus"),
@@ -6335,6 +6732,9 @@
     }
     let drawerOpen = false;
     let rankingModalOpen = false;
+    let rankingViewDifficulty = "pro";
+    let proPullAirElapsed = 0.0;
+    let proQuenchCaptured = true;
     let rankSubmitting = false;
     let submittedEvalRef = null;
     let lastSubmittedId = null;
@@ -6498,6 +6898,7 @@
               else full.decarbArr.fill(0.0);
               full.hasDecarb = !!msg.fields.hasDecarb;
               full.muneDown = !!msg.fields.muneDown;
+              full.coarseThresh = Number.isFinite(msg.fields.coarseThresh) ? msg.fields.coarseThresh : 900.0;
               full.hasQuenchFields = true;
               lastSeed = msg.seed;
               lastHeat = msg.heatTemp;
@@ -6540,7 +6941,7 @@
 
     const uiGlowBuf = new Float32Array(4);
 
-    // 火色見本バー描画（数字ゼロ・刀身と同じ evalBlackbody で厳密一致）
+    // 火色見本バー描画（数字ゼロ・刀身と同じ evalBlackbody で厳密一致。Pro では白枠ガイドを消して目利き勝負に）
     function renderFireColorBar() {
       const c = el.fireColorBar;
       if (!c) return;
@@ -6558,12 +6959,14 @@
         g.fillStyle = `rgb(${r},${gr},${b})`;
         g.fillRect(x, 0, 1, H);
       }
-      // 重花丁子適温帯（795〜835℃）の位置を白い控えめな枠だけで明示（数値なし）
-      const x0 = Math.round(((795.0 - tMin) / (tMax - tMin)) * W);
-      const x1 = Math.round(((835.0 - tMin) / (tMax - tMin)) * W);
-      g.strokeStyle = "rgba(255, 255, 255, 0.92)";
-      g.lineWidth = 2;
-      g.strokeRect(x0 + 0.5, 1, Math.max(4, x1 - x0 - 1), H - 2);
+      if (!Physics.isProForge()) {
+        // Easy のみ重花丁子適温帯（795〜835℃）の位置を白い控えめな枠で明示（数値なし）
+        const x0 = Math.round(((795.0 - tMin) / (tMax - tMin)) * W);
+        const x1 = Math.round(((835.0 - tMin) / (tMax - tMin)) * W);
+        g.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        g.lineWidth = 2;
+        g.strokeRect(x0 + 0.5, 1, Math.max(4, x1 - x0 - 1), H - 2);
+      }
     }
     renderFireColorBar();
 
@@ -6577,6 +6980,13 @@
       g.fillStyle = "#080d16";
       g.fillRect(0, 0, W, H);
 
+      const isPro = ev.difficulty === "pro";
+      const cTh = Number.isFinite(ev.coarseThresh) ? ev.coarseThresh : (isPro ? 880.0 : 900.0);
+      const wLo = isPro ? 800.0 : 795.0;
+      const wHi = isPro ? 825.0 : 835.0;
+      const gLo = Number.isFinite(ev.winLo) ? ev.winLo : (isPro ? 800.0 : 793.0);
+      const gHi = Number.isFinite(ev.winHi) ? ev.winHi : (isPro ? 825.0 : 838.0);
+
       const padL = 52, padR = 14, padT = 14, padB = 26;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
@@ -6585,25 +6995,27 @@
       const yOf = (T) => padT + plotH * (1.0 - Geometry.clamp((T - tLo) / (tHi - tLo), 0, 1));
       const xOfMm = (mm) => padL + (mm / Geometry.BLADE_LEN) * plotW;
 
-      // 900℃以上 結晶粒粗大化・地沸びっしり危険帯（赤系シェーディング）
-      const y900 = yOf(900.0);
+      // 過熱粗粒危険帯（Pro: 880℃ / Easy: 900℃ 以上・赤系シェーディング）
+      const yCoarse = yOf(cTh);
       g.fillStyle = "rgba(239, 68, 68, 0.14)";
-      g.fillRect(padL, padT, plotW, Math.max(0, y900 - padT));
+      g.fillRect(padL, padT, plotW, Math.max(0, yCoarse - padT));
 
-      // 適温帯（795〜835℃）の緑ハイライト帯
-      const yWinTop = yOf(835.0), yWinBot = yOf(795.0);
+      // 適温帯（Pro: 800〜825℃ / Easy: 795〜835℃）の緑ハイライト帯
+      const yWinTop = yOf(wHi), yWinBot = yOf(wLo);
       g.fillStyle = "rgba(34, 197, 94, 0.20)";
       g.fillRect(padL, yWinTop, plotW, yWinBot - yWinTop);
       g.strokeStyle = "rgba(74, 222, 128, 0.48)";
       g.lineWidth = 1;
       g.strokeRect(padL, yWinTop, plotW, yWinBot - yWinTop);
 
-      // 目盛り線（900℃ 結晶粒粗大化境界 / 850℃ 過熱 / 727℃ Ac1 生刃境界）
+      // 目盛り線（結晶粒粗大化境界 / 850℃ 過熱 / 727℃ Ac1 生刃境界）
       g.setLineDash([4, 3]);
       g.strokeStyle = "rgba(248, 113, 113, 0.85)";
-      g.beginPath(); g.moveTo(padL, y900); g.lineTo(W - padR, y900); g.stroke();
-      g.strokeStyle = "rgba(251, 146, 60, 0.45)";
-      g.beginPath(); g.moveTo(padL, yOf(850)); g.lineTo(W - padR, yOf(850)); g.stroke();
+      g.beginPath(); g.moveTo(padL, yCoarse); g.lineTo(W - padR, yCoarse); g.stroke();
+      if (Math.abs(cTh - 850) > 12) {
+        g.strokeStyle = "rgba(251, 146, 60, 0.45)";
+        g.beginPath(); g.moveTo(padL, yOf(850)); g.lineTo(W - padR, yOf(850)); g.stroke();
+      }
       g.strokeStyle = "rgba(239, 68, 68, 0.50)";
       g.beginPath(); g.moveTo(padL, yOf(727)); g.lineTo(W - padR, yOf(727)); g.stroke();
 
@@ -6614,12 +7026,13 @@
       g.setLineDash([]);
 
       // 軸ラベル
-      g.fillStyle = peakMax >= 900.0 ? "#fca5a5" : "#94a3b8";
+      g.fillStyle = peakMax >= cTh ? "#fca5a5" : "#94a3b8";
       g.font = '600 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
       g.textAlign = "right";
-      g.fillText("900℃", padL - 6, y900 + 4);
+      g.fillText(`${Math.round(cTh)}℃`, padL - 6, yCoarse + 4);
       g.fillStyle = "#86efac";
-      g.fillText("815℃", padL - 6, yOf(815) + 4);
+      const midLabel = isPro ? 812 : 815;
+      g.fillText(`${midLabel}℃`, padL - 6, yOf(midLabel) + 4);
       g.fillStyle = "#fca5a5";
       g.fillText("727℃", padL - 6, yOf(727) + 4);
       g.fillStyle = "#64748b";
@@ -6632,12 +7045,12 @@
       g.fillText("横手", xYokote, H - 7);
       g.fillText("切先", W - padR - 14, H - 7);
 
-      // 加熱中の最高到達温度履歴カーブ（入水前に冷ましても 900℃ 超えた痕跡を破線で可視化）
+      // 加熱中の最高到達温度履歴カーブ（入水前に冷ましても閾値を超えた痕跡を破線で可視化）
       const prof = ev.profile;
       const pkProf = ev.peakProfile;
       const n = prof.length;
       if (pkProf && pkProf.length === n) {
-        let showPeakCurve = peakMax >= 900.0;
+        let showPeakCurve = peakMax >= cTh;
         if (!showPeakCurve) {
           for (let i = 0; i < n; i += 4) {
             if (pkProf[i] - prof[i] > 18.0) { showPeakCurve = true; break; }
@@ -6646,7 +7059,7 @@
         if (showPeakCurve) {
           g.save();
           g.setLineDash([4, 3]);
-          g.strokeStyle = peakMax >= 900.0 ? "rgba(248, 113, 113, 0.85)" : "rgba(251, 191, 36, 0.55)";
+          g.strokeStyle = peakMax >= cTh ? "rgba(248, 113, 113, 0.85)" : "rgba(251, 191, 36, 0.55)";
           g.lineWidth = 1.6;
           g.beginPath();
           for (let i = 0; i < n; i += 2) {
@@ -6672,7 +7085,7 @@
         const tMid = 0.5 * (tA + tB);
         if (tMid < 727) {
           g.strokeStyle = "#94a3b8";
-        } else if (tMid >= 793 && tMid <= 838) {
+        } else if (tMid >= gLo && tMid <= gHi) {
           g.strokeStyle = "#4ade80";
         } else {
           Geometry.evalBlackbody(tMid, buf);
@@ -6713,6 +7126,9 @@
 
     function syncRankFormForEval(ev) {
       const alreadyDone = ev && submittedEvalRef === ev;
+      const diff = Ranking.normalizeDifficulty(ev && ev.difficulty);
+      const dLabel = diff === "pro" ? "Pro" : "Easy";
+      el.evalRankTitle.textContent = `🏆 ${dLabel}ランキングに記録を残す（刀工名を入力）`;
       el.evalRankBox.style.display = "flex";
       el.btnRankSubmit.disabled = !!alreadyDone;
       el.btnRankSubmit.classList.toggle("done", !!alreadyDone);
@@ -6720,8 +7136,8 @@
       if (!alreadyDone) {
         el.rankSubmitStatus.className = "eval-rank-status";
         el.rankSubmitStatus.textContent = Ranking.isRemoteEnabled()
-          ? "名前を入力すると刀身画像つきでグローバルランキング（Top 20・1人1枠）へ登録されます。"
-          : "※ Supabase 未設定のため、刀身画像つきでブラウザ内ローカルランキングに保存されます。";
+          ? `名前を入力すると刀身画像つきでグローバル ${dLabel}ランキング（Top 20・難易度別1人1枠）へ登録されます。`
+          : `※ Supabase 未設定のため、刀身画像つきでブラウザ内ローカル ${dLabel}ランキングに保存されます。`;
       }
     }
 
@@ -6749,12 +7165,13 @@
       const scoreNum = Math.round(Number(row.score) || 0);
       const medal = rankPos === 1 ? "🥇 " : (rankPos === 2 ? "🥈 " : (rankPos === 3 ? "🥉 " : `#${rankPos} `));
       el.bladeViewerTitle.textContent = `${medal}${pName} の一振り`;
+      const diffTxt = (row.difficulty === "pro") ? "Pro" : "Easy";
       const soriVal = Number.isFinite(Number(row.sori_mm)) ? `${Number(row.sori_mm) >= 0 ? "+" : ""}${Number(row.sori_mm).toFixed(1)}mm` : "-";
       const stdVal = Number.isFinite(Number(row.temp_std)) ? `±${Number(row.temp_std).toFixed(1)}℃` : "-";
       const wVal = Number.isFinite(Number(row.water_temp)) ? `${Math.round(Number(row.water_temp))}℃` : "-";
       const cVal = Number.isFinite(Number(row.carbon)) ? `${Number(row.carbon).toFixed(2)}%C` : "-";
       const dTxt = formatRankDate(row.created_at);
-      el.bladeViewerMeta.textContent = `${scoreNum}点（${String(row.grade || "")}）・反り ${soriVal}・ムラ ${stdVal}・水温 ${wVal} / ${cVal}${dTxt ? " ・ " + dTxt : ""}`;
+      el.bladeViewerMeta.textContent = `${diffTxt} ・ ${scoreNum}点（${String(row.grade || "")}）・反り ${soriVal}・ムラ ${stdVal}・水温 ${wVal} / ${cVal}${dTxt ? " ・ " + dTxt : ""}`;
       setBladeViewerZoom(false);
       el.bladeViewerImg.classList.remove("show");
       el.bladeViewerImg.removeAttribute("src");
@@ -6774,7 +7191,7 @@
         const ext = imgUrl.startsWith("data:image/webp") ? "webp" : (imgUrl.startsWith("data:image/png") ? "png" : "jpg");
         const safeName = pName.replace(/[^\w\u3040-\u30ff\u4e00-\u9faf\-]+/g, "_").slice(0, 16) || "blade";
         bladeViewerCurUrl = imgUrl;
-        bladeViewerCurFilename = `katana_${safeName}_${scoreNum}pt.${ext}`;
+        bladeViewerCurFilename = `katana_${diffTxt.toLowerCase()}_${safeName}_${scoreNum}pt.${ext}`;
         el.bladeViewerStatus.style.display = "none";
         el.bladeViewerImg.src = imgUrl;
         el.bladeViewerImg.classList.add("show");
@@ -6786,12 +7203,24 @@
       }
     }
 
-    function renderRankingRows(rows) {
+    function syncRankingTabs() {
+      const isPro = rankingViewDifficulty === "pro";
+      el.btnRankTabPro.classList.toggle("active", isPro);
+      el.btnRankTabPro.setAttribute("aria-selected", isPro ? "true" : "false");
+      el.btnRankTabEasy.classList.toggle("active", !isPro);
+      el.btnRankTabEasy.setAttribute("aria-selected", !isPro ? "true" : "false");
+    }
+
+    function renderRankingRows(rows, schemaLegacyDiff) {
       el.rankingList.textContent = "";
+      const isPro = rankingViewDifficulty === "pro";
+      const dLabel = isPro ? "Pro" : "Easy";
       if (!rows || rows.length === 0) {
         const empty = document.createElement("div");
         empty.className = "ranking-empty";
-        empty.textContent = "まだ記録がありません。火床ゲームで焼き入れを完了して最初の記録を登録しましょう！";
+        empty.textContent = (isPro && schemaLegacyDiff)
+          ? "Pro ランキングを有効化するには Supabase SQL Editor で最新の supabase/schema.sql を適用してください（既存の記録は Easy タブに残っています）。"
+          : `まだ ${dLabel}モードの記録がありません。火床ゲーム（${dLabel}）で焼き入れを完了して最初の記録を登録しましょう！`;
         el.rankingList.appendChild(empty);
         return;
       }
@@ -6864,25 +7293,39 @@
     }
 
     async function refreshRankingList() {
+      syncRankingTabs();
       syncRankSourceBadge();
+      const diff = rankingViewDifficulty;
+      const dLabel = diff === "pro" ? "Pro" : "Easy";
       el.btnRankingRefresh.disabled = true;
-      el.rankingStatus.textContent = "ランキングを読み込み中...";
+      el.rankingStatus.textContent = `${dLabel}ランキングを読み込み中...`;
       try {
-        const res = await Ranking.fetchTop(20);
+        const res = await Ranking.fetchTop(20, diff);
+        if (diff !== rankingViewDifficulty) return;
         syncRankSourceBadge(res.source);
-        renderRankingRows(res.rows);
-        el.rankingStatus.textContent = res.source === "supabase"
-          ? `グローバル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・🗡 鑑賞の行をクリックで拡大鑑賞）`
-          : `ローカル Top ${res.rows.length}（刀工名ごとに自己ベスト1件・🗡 鑑賞の行をクリックで拡大鑑賞）`;
+        renderRankingRows(res.rows, res.schemaLegacyDiff);
+        if (res.schemaLegacyDiff && diff === "pro") {
+          el.rankingStatus.textContent = "※ Pro ランキングは最新の supabase/schema.sql 適用後に利用できます（既存記録は Easy タブ）。";
+        } else {
+          const legNote = res.schemaLegacyDiff ? "（旧スキーマ表示中）" : "";
+          el.rankingStatus.textContent = res.source === "supabase"
+            ? `グローバル ${dLabel} Top ${res.rows.length}${legNote}（難易度別・1人1枠・🗡 鑑賞の行をクリックで拡大鑑賞）`
+            : `ローカル ${dLabel} Top ${res.rows.length}（難易度別・1人1枠・🗡 鑑賞の行をクリックで拡大鑑賞）`;
+        }
       } catch (err) {
+        if (diff !== rankingViewDifficulty) return;
         el.rankingStatus.textContent = `読み込み失敗: ${err && err.message ? err.message : String(err)}`;
       } finally {
         el.btnRankingRefresh.disabled = false;
       }
     }
 
-    function openRankingModal() {
+    function openRankingModal(targetDiff) {
       setDrawerOpen(false);
+      rankingViewDifficulty = (targetDiff === "pro" || targetDiff === "easy")
+        ? targetDiff
+        : Ranking.normalizeDifficulty(Physics.state.forgeDifficulty);
+      syncRankingTabs();
       rankingModalOpen = true;
       el.rankingModal.classList.add("open");
       refreshRankingList();
@@ -6897,6 +7340,8 @@
     async function handleRankSubmit() {
       const ev = Physics.state.lastEval;
       if (!ev || rankSubmitting || submittedEvalRef === ev) return;
+      const diff = Ranking.normalizeDifficulty(ev.difficulty);
+      const dLabel = diff === "pro" ? "Pro" : "Easy";
       const name = Ranking.sanitizeName(el.rankNameInput.value);
       if (!name) {
         el.rankSubmitStatus.className = "eval-rank-status err";
@@ -6932,18 +7377,18 @@
           }
           imgData = cachedGameBladeImage;
         }
-        el.rankSubmitStatus.textContent = "ランキングへ送信しています...";
-        const res = await Ranking.submitScore(name, ev, Physics.state.waterTemp, Physics.state.carbon, imgData);
+        el.rankSubmitStatus.textContent = `${dLabel}ランキングへ送信しています...`;
+        const res = await Ranking.submitScore(name, ev, Physics.state.waterTemp, Physics.state.carbon, imgData, diff);
         submittedEvalRef = ev;
         lastSubmittedId = res.row && res.row.id ? res.row.id : null;
         lastSubmittedNameKey = Ranking.nameKey(name);
         let rankHint = "";
         try {
-          const top = await Ranking.fetchTop(20);
+          const top = await Ranking.fetchTop(20, diff);
           const idx = top.rows.findIndex((r) =>
             (lastSubmittedId && r.id === lastSubmittedId) || Ranking.nameKey(r.player_name) === lastSubmittedNameKey
           );
-          if (idx >= 0) rankHint = `（現在 Top 20 中 ${idx + 1} 位！）`;
+          if (idx >= 0) rankHint = `（現在 ${dLabel} Top 20 中 ${idx + 1} 位！）`;
         } catch (_) {}
         const imgNote = res.schemaLegacy
           ? "（※刀身画像の共有保存は supabase/schema.sql 適用後に有効化）"
@@ -6952,12 +7397,12 @@
         el.btnRankSubmit.textContent = res.status === "kept_best" ? "✓ 確認済み" : "✓ 登録済み";
         el.rankSubmitStatus.className = "eval-rank-status ok";
         if (res.status === "updated") {
-          el.rankSubmitStatus.textContent = `🎉 自己ベスト更新！「${name}」の記録を更新しました${imgNote}${rankHint}`;
+          el.rankSubmitStatus.textContent = `🎉 ${dLabel}自己ベスト更新！「${name}」の記録を更新しました${imgNote}${rankHint}`;
         } else if (res.status === "kept_best") {
           const bestSc = res.row && Number.isFinite(Number(res.row.score)) ? `${Math.round(Number(res.row.score))}点` : "既存記録";
-          el.rankSubmitStatus.textContent = `ℹ 「${name}」の自己ベスト（${bestSc}）の方が高いため、既存記録を維持しました${rankHint}`;
+          el.rankSubmitStatus.textContent = `ℹ ${dLabel}の「${name}」自己ベスト（${bestSc}）の方が高いため、既存記録を維持しました${rankHint}`;
         } else {
-          el.rankSubmitStatus.textContent = `✓ 「${name}」で登録しました${imgNote}${rankHint}`;
+          el.rankSubmitStatus.textContent = `✓ ${dLabel}ランキングへ「${name}」で登録しました${imgNote}${rankHint}`;
         }
       } catch (err) {
         el.btnRankSubmit.disabled = false;
@@ -6971,14 +7416,18 @@
 
     function openEvalModal(ev) {
       if (!ev) return;
+      const isPro = ev.difficulty === "pro";
+      const cTh = Number.isFinite(ev.coarseThresh) ? ev.coarseThresh : (isPro ? 880 : 900);
+      el.evalDiffBadge.textContent = isPro ? "Pro" : "Easy";
+      el.evalDiffBadge.className = isPro ? "badge forge" : "badge";
       el.evalGrade.textContent = ev.grade;
       el.evalGrade.style.color = ev.gradeColor;
       el.evalScore.textContent = `${ev.total} / 100点`;
       el.evalSub.textContent = ev.gradeSub;
       const penaltyLines = [];
       if (ev.coarseGrain && ev.coarsePenalty > 0) {
-        const pct900 = Math.max(1, Math.round((ev.stats.over900Ratio || 0) * 100));
-        penaltyLines.push(`⚠ 備前伝 過熱粗粒ペナルティ -${ev.coarsePenalty}点（最高 ${Math.round(ev.stats.peakMaxT)}℃ / 900℃超 ${pct900}%：結晶粒粗大化・地沸びっしりのため最上作・上々作不可）`);
+        const pctOver = Math.max(1, Math.round((ev.stats.over900Ratio || 0) * 100));
+        penaltyLines.push(`⚠ 備前伝 過熱粗粒ペナルティ -${ev.coarsePenalty}点（最高 ${Math.round(ev.stats.peakMaxT)}℃ / ${Math.round(cTh)}℃超 ${pctOver}%：結晶粒粗大化・地沸びっしりのため最上作・上々作不可）`);
       }
       if (ev.decarbWarn && ev.decarbPenalty > 0) {
         const capTxt = ev.decarbPenalty >= 12 ? "・最上作不可" : "";
@@ -7037,10 +7486,33 @@
       el.waterSlider.disabled = lockGameParams;
       el.carbonSlider.disabled = lockGameParams;
 
+      const isPro = Physics.isProForge();
       el.btnShowEval.style.display = (inGame && ph === "COMPLETE" && st.lastEval) ? "inline-block" : "none";
       el.btnFlipMune.style.display = inGame ? "none" : "";
       el.btnFlipMune.textContent = st.muneDown ? "⇅ 棟下入水" : "⇅ 刃下入水";
       el.btnFlipMune.classList.toggle("active", !inGame && !!st.muneDown);
+      el.btnForgeDiff.style.display = inGame ? "" : "none";
+      el.btnForgeDiff.textContent = isPro ? "🔥 Pro" : "🌱 Easy";
+      el.btnForgeDiff.classList.toggle("active", inGame && isPro);
+      el.btnForgeDiff.disabled = lockGameParams;
+      el.btnDiffPro.classList.toggle("active", isPro);
+      el.btnDiffEasy.classList.toggle("active", !isPro);
+      el.btnDiffPro.disabled = lockGameParams;
+      el.btnDiffEasy.disabled = lockGameParams;
+      el.forgeGuide.classList.toggle("pro-blind", inGame && isPro && ph === "FORGE_HEATING");
+      if (isPro) {
+        el.forgeGuideTitle.textContent = ph === "FORGE_HEATING"
+          ? "Pro 目利き中：見本非表示（28cm狭炉・引き抜き空冷あり）"
+          : "Pro：火色見本（加熱中は非表示・28cm狭炉）";
+        el.forgeGuideSweet.textContent = "朱赤〜柿色：適温（目利き）";
+        el.forgeGuideHot.textContent = "黄橙：880℃超危険";
+        el.forgeGuideHint.textContent = "Pro：狭炉28cm・切先薄肉・炭火ゆらぎ・引き抜き空冷あり。加熱中は火色見本が消えます！";
+      } else {
+        el.forgeGuideTitle.textContent = "Easy：火色見本（温度数値なし・色で見極め）";
+        el.forgeGuideSweet.textContent = "▲ 朱赤〜柿色：重花丁子 適温";
+        el.forgeGuideHot.textContent = "黄橙：過熱";
+        el.forgeGuideHint.textContent = "火床(40cm)を上下左右ドラッグ / ↑↓←→キーで操作（下げると弱火・休め）。元〜切先を均一な朱〜柿色に揃えて入水！";
+      }
 
       if (!inGame) {
         el.btnStart.disabled = false;
@@ -7114,21 +7586,24 @@
         el.phaseBadge.textContent = `超高精細を計算中... ${st.batchProgress}%`;
         return;
       }
+      const isPro = Physics.isProForge();
       if (st.gameMode && st.phase === "IDLE") {
-        el.phaseBadge.textContent = "炉前待機中 (40cm火床)";
+        el.phaseBadge.textContent = isPro ? "炉前待機中 (Pro 28cm)" : "炉前待機中 (Easy 40cm)";
         el.phaseBadge.className = "badge forge";
         return;
       }
       if (st.gameMode && st.phase === "FORGE_HEATING") {
         const mDc = Physics.liveMeanDecarb;
         const xDc = Physics.liveMaxDecarb;
-        if (mDc >= 0.085 || xDc >= 0.14) {
+        const errM = isPro ? 0.068 : 0.085, errX = isPro ? 0.115 : 0.14;
+        const warnM = isPro ? 0.032 : 0.042, warnX = isPro ? 0.062 : 0.075;
+        if (mDc >= errM || xDc >= errX) {
           el.forgeGuide.classList.add("decarb-err");
           el.phaseBadge.textContent = "⚠ 脱炭進行！皮鉄の炭素が抜けています";
           el.phaseBadge.className = "badge err";
           return;
         }
-        if (mDc >= 0.042 || xDc >= 0.075) {
+        if (mDc >= warnM || xDc >= warnX) {
           el.forgeGuide.classList.add("decarb-warn");
           el.phaseBadge.textContent = "⚠ 長時間加熱で脱炭開始・早めに入水を！";
           el.phaseBadge.className = "badge busy";
@@ -7237,7 +7712,8 @@
             frontPulse: Physics.frontPulse, vaporTrap: Physics.vaporTrap, hadaField: Physics.hadaField,
             peakHeatArr: Physics.peakHeatArr, hasCoarsePeak: Physics.hasCoarsePeak,
             decarbArr: Physics.decarbArr, hasDecarb: Physics.hasDecarb,
-            muneDown: Physics.isMuneDownActive()
+            muneDown: Physics.isMuneDownActive(),
+            coarseThresh: Physics.coarseThresh
           };
           workerHasFullPhysics = true;
         }
@@ -7514,6 +7990,8 @@
       lastPreviewKey = "";
       lastFullKey = "";
       cachedGameBladeImage = null;
+      proPullAirElapsed = 0.0;
+      proQuenchCaptured = true;
       resolveHiResWaiters();
       closeEvalModal();
       Optics.cancelHiRes();
@@ -7547,6 +8025,28 @@
     el.btnDrawerClose.addEventListener("click", () => setDrawerOpen(false));
     el.drawerBackdrop.addEventListener("click", () => setDrawerOpen(false));
 
+    function setForgeDifficulty(diff) {
+      const st = Physics.state;
+      const next = diff === "easy" ? "easy" : "pro";
+      const isBusy = st.phase === "FORGE_HEATING" || st.phase === "SUBMERGING" || st.phase === "QUENCHING" || st.phase === "LIFTING";
+      if (!st.gameMode || isBusy || st.forgeDifficulty === next) return;
+      st.forgeDifficulty = next;
+      if (st.phase === "COMPLETE") {
+        cancelActivePipeline();
+        resetForgeViewState(true);
+        Optics.renderStandardSync(false);
+      }
+      renderFireColorBar();
+      syncGameControlsVisibility();
+      Renderer.markDirty();
+      sectionDirty = true;
+      hudDirty = true;
+    }
+
+    el.btnDiffPro.addEventListener("click", () => setForgeDifficulty("pro"));
+    el.btnDiffEasy.addEventListener("click", () => setForgeDifficulty("easy"));
+    el.btnForgeDiff.addEventListener("click", () => setForgeDifficulty(Physics.isProForge() ? "easy" : "pro"));
+
     function startForgeHeatingAction() {
       Sound.unlock();
       setDrawerOpen(false);
@@ -7554,7 +8054,8 @@
       resetForgeViewState(true);
       Physics.state.phase = "FORGE_HEATING";
       Physics.state.phaseTime = 0;
-      el.resBadge.textContent = "r4.28 火床加熱中 (40cm)";
+      el.resBadge.textContent = Physics.isProForge() ? "r4.28 火床加熱中 (Pro 28cm)" : "r4.28 火床加熱中 (Easy 40cm)";
+      renderFireColorBar();
       Optics.renderStandardSync(false);
       Renderer.markDirty();
       sectionDirty = true;
@@ -7568,7 +8069,15 @@
       Sound.unlock();
       splashPlayedThisSubmerge = false;
       setDrawerOpen(false);
-      Physics.startForgeQuench();
+      if (Physics.isProForge()) {
+        Physics.beginProPullOut();
+        proPullAirElapsed = 0.0;
+        proQuenchCaptured = false;
+      } else {
+        Physics.startForgeQuench();
+        proPullAirElapsed = 0.0;
+        proQuenchCaptured = true;
+      }
       st.phase = "SUBMERGING";
       st.phaseTime = 0;
       el.resBadge.textContent = "r4.28 560×80×8層→1400×160";
@@ -7739,8 +8248,23 @@
       syncSoundButton();
     });
 
-    el.btnOpenRanking.addEventListener("click", openRankingModal);
-    el.btnOpenRankingFromEval.addEventListener("click", openRankingModal);
+    el.btnOpenRanking.addEventListener("click", () => openRankingModal());
+    el.btnOpenRankingFromEval.addEventListener("click", () => {
+      const evDiff = Physics.state.lastEval && Physics.state.lastEval.difficulty;
+      openRankingModal(evDiff);
+    });
+    el.btnRankTabPro.addEventListener("click", () => {
+      if (rankingViewDifficulty === "pro") return;
+      rankingViewDifficulty = "pro";
+      syncRankingTabs();
+      refreshRankingList();
+    });
+    el.btnRankTabEasy.addEventListener("click", () => {
+      if (rankingViewDifficulty === "easy") return;
+      rankingViewDifficulty = "easy";
+      syncRankingTabs();
+      refreshRankingList();
+    });
     el.btnRankingClose.addEventListener("click", closeRankingModal);
     el.btnRankingRefresh.addEventListener("click", refreshRankingList);
     el.rankingModal.addEventListener("click", (e) => {
@@ -7989,15 +8513,40 @@
           } else if (st.phase === "SUBMERGING") {
             st.phaseTime += dt;
             const subR = Renderer.getSubmergedRatio();
+            const hitWater = subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44) || st.phaseTime >= 0.46;
+            if (st.gameMode && Physics.isProForge() && !proQuenchCaptured) {
+              if (!hitWater) {
+                const stepAir = Math.min(0.80 - proPullAirElapsed, dt * 1.90);
+                if (stepAir > 0.0005) {
+                  Physics.stepForgeAirTransfer(stepAir);
+                  proPullAirElapsed += stepAir;
+                  Optics.renderStandardSync(false);
+                }
+              } else {
+                const remAir = 0.80 - proPullAirElapsed;
+                if (remAir > 0.001) {
+                  Physics.stepForgeAirTransfer(remAir);
+                  proPullAirElapsed = 0.80;
+                }
+                Physics.startForgeQuench();
+                proQuenchCaptured = true;
+              }
+            }
             if (!splashPlayedThisSubmerge && (subR >= 0.06 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44))) {
               splashPlayedThisSubmerge = true;
               Sound.playSplash(Physics.sampleBoilStats().boilPow);
             }
-            if (subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44)) {
+            if (proQuenchCaptured && (subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44))) {
               Physics.computePhysicsStep(dt * Math.max(0.25, subR * 0.75));
               Optics.renderStandardSync(false);
             }
             if (st.phaseTime >= 0.85) {
+              if (st.gameMode && Physics.isProForge() && !proQuenchCaptured) {
+                const remAir = 0.80 - proPullAirElapsed;
+                if (remAir > 0.001) Physics.stepForgeAirTransfer(remAir);
+                Physics.startForgeQuench();
+                proQuenchCaptured = true;
+              }
               st.phase = "QUENCHING";
               st.phaseTime = 0;
             }
@@ -8058,6 +8607,7 @@
         phase: st.phase,
         rawDt,
         distNorm: st.forgeDistNorm,
+        forgeBreath: Physics.liveForgeBreath,
         waterTemp: st.waterTemp,
         subRatio: Renderer.getSubmergedRatio(),
         boilPow,
