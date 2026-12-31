@@ -2134,7 +2134,7 @@
     const JMAK_LUT = new Float32Array(801);
     for (let i = 0; i <= 800; i++) {
       const u = i * 0.005;
-      JMAK_LUT[i] = 1.0 - Math.exp(-1.60 * u * u);
+      JMAK_LUT[i] = 1.0 - Math.exp(-1.20 * Math.pow(u, 1.55));
     }
     const KM_LUT = new Float32Array(451);
     for (let d = 0; d <= 450; d++) {
@@ -2969,14 +2969,14 @@
       const lowChill = clamp((800.0 - heatTemp) / 45.0, 0.0, 1.0);
 
       // 抜山沸騰曲線・反応拡散定数（静的 MFB 事前計算と完全共有）
-      const T_MFB_BASE = 418.0;
-      const K_SUB = 2.75;
-      const K_SCALE = 315.0;
-      const K_VAP = 285.0;
-      const K_HEIGHT = 95.0;
-      const K_GEOM = 265.0;
+      const T_MFB_BASE = 436.0;
+      const K_SUB = 2.40;
+      const K_SCALE = 365.0;
+      const K_VAP = 290.0;
+      const K_HEIGHT = 140.0;
+      const K_GEOM = 270.0;
       const K_WAKE = 88.0;
-      const MUNE_BLANKET = 235.0;
+      const MUNE_BLANKET = 250.0;
 
       // 切先の3面冷却による帽子・大返り到達指標（光学・診断参照用）
       const effKaeriReach = clamp(1.25 + 0.55 * heatNorm + 0.34 * (subFactor - 1.0) - 0.52 * lowChill, 0.28, 1.95);
@@ -3067,7 +3067,12 @@
           if (kKaeriBoost > geomEdge) geomEdge = kKaeriBoost;
           const muneOpen = mcLoc > kKaeriBoost ? mcLoc : kKaeriBoost;
           const muneBlanketDrop = (!muneDown && isMune) ? MUNE_BLANKET * (1.0 - 0.85 * muneOpen) : 0.0;
-          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge - muneBlanketDrop;
+          let heightDrop = 0.0;
+          if (!muneDown && !isMune && !isKissakiArr[idx]) {
+            const hN = clamp(hNormArr[idx], 0.0, 1.0);
+            heightDrop = K_HEIGHT * hN * hN * Math.sqrt(hN);
+          }
+          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge - heightDrop - muneBlanketDrop;
         }
         colTCap[ix] = colMax;
         if (colMax > maxTCap) maxTCap = colMax;
@@ -3127,8 +3132,8 @@
         K_GEOM,              // 刃先・棟角・切先エッジの幾何学的破膜促進
         K_WAKE,              // 入水突入時の気泡巻き込み・水流せん断効果
         MUNE_BLANKET,        // 刃下入水時のみ：上昇蒸気の篠地・鎬地への滞留抑制（繊細な断続棟焼き＆反り維持）
-        D_WX: 2.10,          // 濡れ前線の横拡散 [mm²/s]（丁子指の横癒着を防止）
-        D_WY: 4.60,          // 濡れ前線の縦拡散 [mm²/s]（刃先から上へ炎の舌のように立ち上がる）
+        D_WX: 2.05,          // 濡れ前線の横拡散 [mm²/s]（丸みある丁子頭を保ちつつ横癒着を防止）
+        D_WY: 4.90,          // 濡れ前線の縦拡散 [mm²/s]（刃先から上へ炎の舌のように立ち上がる）
         D_VX: 12.5,          // 蒸気膜の横拡散 [mm²/s]（丁子1〜2粒幅の側方抑制・深い谷）
         D_VY: 5.80,          // 蒸気膜の縦拡散 [mm²/s]
         D_TWX: 16.0,         // 局所水温の横拡散 [mm²/s]
@@ -3287,8 +3292,8 @@
             hEff = (4600.0 + 4200.0 * (subClamp > 0.1 ? subClamp : 0.1) * flowBoost) * (0.85 + 0.75 * lf);
             if (mc > 0.0) hEff *= (1.0 + mcColdMult * mc);
           } else {
-            // 3. 双安定 抜山沸騰・濡れ前線 w PDE（Patankar陰的風上拡散：全解像度で無条件安定）
-            const phi = (T_MFB - T0) * (1.0 / 92.0) + 0.42 * w;
+            // 3. 双安定 抜山沸騰・濡れ前線 w PDE（Patankar陰的風上拡散：強い双安定ヒステリシスで刃先からの立ち上がりを優先）
+            const phi = (T_MFB - T0) * (1.0 / 98.0) + 0.80 * w;
             let growW = 0.0, supW = 0.0;
             if (phi > 0.0) {
               growW = (2.1 + 2.8 * (phi < 1.8 ? phi : 1.8)) * (0.65 + 0.35 * flowBoost);
@@ -3719,6 +3724,22 @@
         meanVapor: sc > 0 ? sv / sc : 0,
         meanWet: sc > 0 ? sw / sc : 0
       };
+    }
+
+    function sampleSurfThumbKernel() {
+      const TW = 70, TH = 10;
+      const out = new Float32Array(TW * TH);
+      const maxX = NX - 1, maxY = NY - 1;
+      for (let ty = 0; ty < TH; ty++) {
+        const iy = ((ty / (TH - 1)) * maxY + 0.5) | 0;
+        const srcRow = iy * NX;
+        const dstRow = ty * TW;
+        for (let tx = 0; tx < TW; tx++) {
+          const ix = ((tx / (TW - 1)) * maxX + 0.5) | 0;
+          out[dstRow + tx] = t0[srcRow + ix];
+        }
+      }
+      return out;
     }
 
     function computeCoreTempFast(waterTemp) {
@@ -4153,6 +4174,7 @@
       rebuildSeedFields, resetFields, stepForgeHeating, recordPrePullTemps, stepForgeAirTransfer,
       captureForgeHeatForQuench, exportForgeQuenchSnapshot, loadForgeQuenchSnapshot,
       prepareStepConstants, getAdaptiveSdt, stepSub, sampleBoilStats: sampleBoilStatsKernel,
+      sampleSurfThumb: sampleSurfThumbKernel,
       computeCoreTempFast, syncTempSurfFinal,
       computeDiagnostics, evaluateForgeResult, runFullBatch
     };
@@ -5342,16 +5364,32 @@
     }
 
     // Web Worker のリアルタイム焼入ストリームフレームをゼロブロック反映（配列全体コピー不要）
+    let liveSurfThumb = null;
     function applyLiveWorkerFrame(msg) {
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
+      if (msg.surfThumb) liveSurfThumb = msg.surfThumb;
       fullKernel.hasQuenchFields = true;
       fullKernel.simTime = msg.diag.simTime;
       applyDiag(msg.diag, false);
     }
 
+    function sampleSurfTemp(u, ny) {
+      const uc = u < 0 ? 0 : (u > 1 ? 1 : u);
+      const nc = ny < 0 ? 0 : (ny > 1 ? 1 : ny);
+      if (liveSurfThumb) {
+        const tx = (uc * 69.0 + 0.5) | 0;
+        const ty = (nc * 9.0 + 0.5) | 0;
+        return liveSurfThumb[ty * 70 + tx];
+      }
+      const ix = (uc * (NX - 1) + 0.5) | 0;
+      const iy = (nc * (NY - 1) + 0.5) | 0;
+      return fullKernel.tempSurf[iy * NX + ix];
+    }
+
     // Web Worker の 560×80×8層 本計算結果をゼロ劣化で同期反映
     function applyWorkerPhysics(msg) {
+      liveSurfThumb = null;
       fullKernel.temp.set(msg.temp);
       fullKernel.tempSurf.set(msg.tempSurf);
       fullKernel.wet.set(msg.wet);
@@ -5463,7 +5501,8 @@
       getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
       resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, exportForgeQuenchSnapshot, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
-      runFullBatchMainThread, applyLiveWorkerFrame, applyWorkerPhysics, stepAirCooling, sampleBoilStats
+      runFullBatchMainThread, applyLiveWorkerFrame, clearLiveSurfThumb: () => { liveSurfThumb = null; },
+      sampleSurfTemp, applyWorkerPhysics, stepAirCooling, sampleBoilStats
     };
   })();
 
@@ -5676,6 +5715,8 @@
     const segXMm = new Float32Array(TOTAL_SEGS + 1);
     const segU = new Float32Array(TOTAL_SEGS + 1);
     const segW = new Float32Array(TOTAL_SEGS + 1);
+    const segAreaW = new Float32Array(TOTAL_SEGS + 1);
+    const subSegCdf = new Float32Array(TOTAL_SEGS + 1);
     const topX = new Float32Array(TOTAL_SEGS + 1);
     const topY = new Float32Array(TOTAL_SEGS + 1);
     const botX = new Float32Array(TOTAL_SEGS + 1);
@@ -5687,6 +5728,15 @@
       segXMm[i] = xMm;
       segU[i] = xMm / BLADE_LEN;
       segW[i] = getBladeWidthMm(xMm);
+    }
+    let TOTAL_BLADE_AREA = 0.0;
+    for (let i = 0; i <= TOTAL_SEGS; i++) {
+      const xPrev = i > 0 ? segXMm[i - 1] : segXMm[0];
+      const xNext = i < TOTAL_SEGS ? segXMm[i + 1] : segXMm[TOTAL_SEGS];
+      const dxMm = 0.5 * (xNext - xPrev);
+      const area = Math.max(0.05, dxMm * segW[i]);
+      segAreaW[i] = area;
+      TOTAL_BLADE_AREA += area;
     }
     const YOKOTE_SHIN_Y = getShinogiNormY(YOKOTE_X);
     const W0_MM = getBladeWidthMm(0);
@@ -6725,33 +6775,43 @@
       const ph = Physics.state.phase;
       const subFactor = clamp((100 - Physics.state.waterTemp) / 72, 0.4, 1.4);
 
-      // 刀身各セグメントの実画面座標で水没判定し、実際に水面下に入った部位からのみ沸騰泡を発生（上下反転＝棟下入水対応）
+      // 刀身各セグメントの実画面座標で水没判定し、実面積（dxMm × 身幅）に比例して沸騰泡を発生（切先集中を解消・棟下入水対応）
       const nPts = TOTAL_SEGS + 1;
       let subCount = 0;
-      let pierceCount = 0;
+      let totalSubArea = 0.0;
+      let pierceArea = 0.0;
       for (let i = 0; i < nPts; i++) {
         const tY = topY[i], bY = botY[i];
         const lowY = tY > bY ? tY : bY;
         const highY = tY > bY ? bY : tY;
         if (lowY >= waterY) {
-          subSegIdx[subCount++] = i;
-          if (highY < waterY) pierceCount++;
+          const area = segAreaW[i];
+          totalSubArea += area;
+          subSegIdx[subCount] = i;
+          subSegCdf[subCount] = totalSubArea;
+          subCount++;
+          if (highY < waterY) pierceArea += area;
         }
       }
-      lastSubmergedRatio = subCount / nPts;
+      lastSubmergedRatio = totalSubArea / TOTAL_BLADE_AREA;
 
-      // 3倍増量発生レート（実水没セグメント限定・2D局所表面温度 tempSurf に連動し冷却後は自然に停止）
-      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0 && curBoilPower > 0.003) {
+      // 3倍増量発生レート（実面積比例・リアルタイム 2D 表面温度 sampleSurfTemp に連動し冷えた切先や刃先から自然に停止）
+      if ((ph === "SUBMERGING" || ph === "QUENCHING") && subCount > 0 && totalSubArea > 0 && curBoilPower > 0.003) {
         const tBoilStart = Math.max(92.0, Physics.state.waterTemp + 32.0);
         const tempDrive = clamp(Math.pow(curBoilPower, 0.65) * 1.45, 0.0, 1.45);
-        const pierceRatio = pierceCount / nPts;
+        const pierceRatio = pierceArea / TOTAL_BLADE_AREA;
         const burst = 1.0 + 1.55 * pierceRatio;
         const count = Math.floor(126 * tempDrive * subFactor * lastSubmergedRatio * burst);
         const minBubbleY = waterY + 1.5;
-        const tSurf = Physics.tempSurf;
-        const nyMax = Geometry.NY - 1;
         for (let k = 0; k < count; k++) {
-          const idx = subSegIdx[(Math.random() * subCount) | 0];
+          const targetArea = Math.random() * totalSubArea;
+          let lo = 0, hi = subCount - 1;
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (subSegCdf[mid] < targetArea) lo = mid + 1;
+            else hi = mid;
+          }
+          const idx = subSegIdx[lo];
           const tX = topX[idx], tY = topY[idx];
           const bX = botX[idx], bY = botY[idx];
           const totalDy = bY - tY;
@@ -6763,9 +6823,7 @@
             const fracEnd = (-totalDy) > 0.5 ? clamp((tY - waterY) / (-totalDy), 0, 1) : 1;
             frac = Math.random() * fracEnd;
           }
-          const ix = clamp((segU[idx] * (NX - 1)) | 0, 0, NX - 1);
-          const iy = clamp((frac * nyMax) | 0, 0, nyMax);
-          const locT = tSurf[iy * NX + ix];
+          const locT = Physics.sampleSurfTemp(segU[idx], frac);
           if (locT <= tBoilStart) continue;
           const locScale = clamp((locT - tBoilStart) / 420.0, 0.0, 1.0);
           const prob = Math.pow(locScale, 0.52);
@@ -7956,6 +8014,7 @@
             animOpt.renderRows(rgba, 0, 64, full, false, msg.visMode || "nioi", lastSeed, lastHeat, lastWater);
             const diag = full.computeDiagnostics(liveParams);
             const boilStats = full.sampleBoilStats(liveWaterTemp);
+            const surfThumb = full.sampleSurfThumb();
             const secTempC = new Float32Array(full.secTemp);
             const secMartC = new Float32Array(full.secMart);
             self.postMessage({
@@ -7964,10 +8023,11 @@
               simTime: full.simTime,
               diag,
               boilStats,
+              surfThumb,
               rgba,
               secTemp: secTempC,
               secMart: secMartC
-            }, [rgba.buffer, secTempC.buffer, secMartC.buffer]);
+            }, [rgba.buffer, surfThumb.buffer, secTempC.buffer, secMartC.buffer]);
           } else if (msg.cmd === "liveStep") {
             if (msg.liveGen !== liveGenActive || !liveParams) {
               self.postMessage({ type: "liveStale", liveGen: msg.liveGen });
@@ -7991,6 +8051,7 @@
               animOpt.renderRows(rgba, 0, 64, full, false, msg.visMode || "nioi", lastSeed, lastHeat, lastWater);
               const diag = full.computeDiagnostics(liveParams);
               const boilStats = full.sampleBoilStats(liveWaterTemp);
+              const surfThumb = full.sampleSurfThumb();
               const secTempC = new Float32Array(full.secTemp);
               const secMartC = new Float32Array(full.secMart);
               self.postMessage({
@@ -7999,10 +8060,11 @@
                 simTime: full.simTime,
                 diag,
                 boilStats,
+                surfThumb,
                 rgba,
                 secTemp: secTempC,
                 secMart: secMartC
-              }, [rgba.buffer, secTempC.buffer, secMartC.buffer]);
+              }, [rgba.buffer, surfThumb.buffer, secTempC.buffer, secMartC.buffer]);
             } else {
               full.syncTempSurfFinal();
               const diag = full.computeDiagnostics(liveParams);
@@ -8975,6 +9037,7 @@
       liveReady = false;
       liveSimTimeAccum = 0.0;
       liveVisDirty = false;
+      Physics.clearLiveSurfThumb();
       if (pendingFullJob && (pendingFullJob.cmd === "liveInit" || pendingFullJob.cmd === "liveStep")) {
         pendingFullJob = null;
       }
