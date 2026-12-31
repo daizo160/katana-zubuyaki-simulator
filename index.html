@@ -4836,14 +4836,14 @@
         }
 
         // 地景（ちけい）：小板目の暗い谷が黒く艶やかに走る表現
-        const chikei = (isHiRes && hadaTex < 0.24 && M < 0.45) ? (0.24 - hadaTex) * 48.0 : 0;
-        const baseJigane = (isKissaki ? 98 : 60) + (hadaTex - 0.5) * (isHiRes ? 27 : 24) - jigei * 19 - chikei - tro * opt.troWeight + polishStreak + jiNie;
+        const chikei = (isHiRes && hadaTex < 0.24 && M < 0.45) ? (0.24 - hadaTex) * 36.0 : 0;
+        const baseJigane = (isKissaki ? 74 : 36) + (hadaTex - 0.5) * (isHiRes ? 27 : 23) - jigei * 15 - chikei - tro * opt.troWeight + polishStreak * 0.85 + jiNie;
         const darkPocket = trap * 0.78 < 1.0 ? trap * 0.78 : 1.0;
 
         const depthFactor = clamp(D * 1.15, 0, 1);
         const skinHadaShow = (1.0 - 0.52 * depthFactor) * (hadaTex - 0.5) * (isHiRes ? 20.0 : 18.0);
         const hatarakiShade = (ashiDark * 26.0 + yoDark * 24.0 + yoBrightRim * 22.0) * (1.0 - 0.35 * opt.warmSoft);
-        const yakibaLum = (isKissaki ? 148 : 120) - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain - hatarakiShade + polishStreak * 0.65;
+        const yakibaLum = (isKissaki ? 146 : 118) - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain - hatarakiShade + polishStreak * 0.65;
 
         const microM = clamp(M + (hadaTex - 0.5) * 0.15 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.045 * (4.0 * M * (1.0 - M)), 0, 1);
         const coreBand = 4.0 * microM * (1.0 - microM);
@@ -4899,7 +4899,7 @@
         const yoLum = (yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (34.0 - 10.0 * opt.warmSoft)) * dcFade;
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
-        const utsLum = utsVeil * 36.0 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
+        const utsLum = utsVeil * 17.0 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
 
         const effM = clamp(microM * (1.0 - 0.30 * darkPocket), 0, 1);
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
@@ -4908,15 +4908,15 @@
         if (dcAmt > 0.01) {
           // 脱炭部：マットな灰味をわずかに混ぜて「眠く甘い」肌質を視覚化
           const veil = 0.22 * dcAmt;
-          lum = lum * (1.0 - veil) + 92.0 * veil;
+          lum = lum * (1.0 - veil) + 74.0 * veil;
         }
 
         if (isYokote) lum += 16;
         const warmNioi = clamp(nioiLum * 0.022, 0, 3.0);
         const coolUts = clamp(utsLum * 0.085, 0, 4.8);
-        r = lum - 3.5 + warmNioi - coolUts * 0.32;
+        r = lum - 3.0 + warmNioi - coolUts * 0.32;
         g = lum + warmNioi * 0.35;
-        b = lum + 6.5 - warmNioi * 0.25 + coolUts;
+        b = lum + 5.5 - warmNioi * 0.25 + coolUts;
       }
 
       if (Math.abs(ny - sNorm) < opt.shinogiTol) {
@@ -4967,11 +4967,11 @@
           } else {
             const jigei = hadaTex < 0.30 ? (0.30 - hadaTex) * 1.45 : 0.0;
             const polishStreak = Math.sin(ny * 460.0 + colXMm[px] * 0.45) * 2.2 + (fNoise - 0.5) * 5.0;
-            let lum = (colIsKissaki[px] ? 98 : 60) + (hadaTex - 0.5) * 24 - jigei * 19 + polishStreak;
+            let lum = (colIsKissaki[px] ? 74 : 36) + (hadaTex - 0.5) * 23 - jigei * 15 + polishStreak * 0.85;
             if (colIsYokote[px]) lum += 16;
-            r = lum - 3.5;
+            r = lum - 3.0;
             g = lum;
-            b = lum + 6.5;
+            b = lum + 5.5;
           }
           if (Math.abs(ny - sNorm) < shinogiTol) {
             r += 54; g += 56; b += 60;
