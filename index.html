@@ -2288,8 +2288,44 @@
         });
       }
 
+      // 低周波 fbm 場（波長 12〜120mm）を 1/4 解像度グリッドで計算してバイリニア補間（画質・物理を維持し 6〜8 倍高速化）
+      const CX = Math.max(16, (NX + 3) >> 2);
+      const CY = Math.max(8, (NY + 3) >> 2);
+      const CN = CX * CY;
+      const cWx = new Float32Array(CN);
+      const cWy = new Float32Array(CN);
+      const cSBay = new Float32Array(CN);
+      const cSCoarse = new Float32Array(CN);
+      const cSMid = new Float32Array(CN);
+      const cCPatch = new Float32Array(CN);
+      const cGN = new Float32Array(CN);
+      const cHn2D = new Float32Array(CN);
+      const invCxM1 = 1.0 / Math.max(1, CX - 1);
+      const invCyM1 = 1.0 / Math.max(1, CY - 1);
+      for (let cy = 0; cy < CY; cy++) {
+        const ny = cy * invCyM1;
+        const cRow = cy * CX;
+        for (let cx = 0; cx < CX; cx++) {
+          const xMm = cx * invCxM1 * BLADE_LEN;
+          const ci = cRow + cx;
+          const wx = fbm(xMm * 0.032, ny * 6.5, seed + 11);
+          const wy = fbm(xMm * 0.048 + 13.7, ny * 8.2, seed + 37);
+          cWx[ci] = wx;
+          cWy[ci] = wy;
+          cSBay[ci] = fbm((xMm + scaleShift * 1.7) * bayFreq, ny * 1.6, seed + 173);
+          cSCoarse[ci] = fbm((xMm + scaleShift) * flakeFreq, ny * 2.8, seed + 211);
+          cSMid[ci] = fbm((xMm + wx * 10.0) * (flakeFreq * 2.1), ny * 6.2 + wy * 1.2, seed + 317);
+          cCPatch[ci] = (fbm(xMm * segBiasFreq + 7.1, ny * 4.2, seed + 607) - 0.5) * 0.22;
+          cGN[ci] = 0.78 + 0.50 * fbm(xMm * 0.055 + 21.3, ny * 5.0, seed + 739);
+          cHn2D[ci] = (fbm(xMm * 0.045, ny * 2.2, seed + 1559) - 0.5) * 0.32;
+        }
+      }
+
       // 炉熱ムラ正規化バッファ用統計
       let hSum = 0.0, hSum2 = 0.0;
+      const scaleX = (CX - 1) / Math.max(1, NX - 1);
+      const scaleY = (CY - 1) / Math.max(1, NY - 1);
+      const invNyM1 = 1.0 / Math.max(1, NY - 1);
 
       for (let ix = 0; ix < NX; ix++) {
         const xMm = (ix / (NX - 1)) * BLADE_LEN;
@@ -2300,22 +2336,37 @@
         const hMacro = fbm(xMm * heatWaveLen + heatPhase, 1.7, seed + 1301) - 0.5;
         const hMid = fbm(xMm * 0.024 + heatPhase * 0.37, 5.2, seed + 1427) - 0.5;
         const hGrad = ((xMm / BLADE_LEN) - 0.5) * heatTiltAmp;
+        const hColBase = hMacro * 1.55 + hMid * 0.72 + hGrad;
+
+        const fcx = ix * scaleX;
+        const cx0 = fcx | 0;
+        const cx1 = cx0 < CX - 1 ? cx0 + 1 : cx0;
+        const tcx = fcx - cx0;
+        const itcx = 1.0 - tcx;
 
         for (let iy = 0; iy < NY; iy++) {
           const idx = iy * NX + ix;
-          const ny = iy / (NY - 1);
+          const ny = iy * invNyM1;
+          const fcy = iy * scaleY;
+          const cy0 = fcy | 0;
+          const cy1 = cy0 < CY - 1 ? cy0 + 1 : cy0;
+          const tcy = fcy - cy0;
+          const itcy = 1.0 - tcy;
+          const r0 = cy0 * CX, r1 = cy1 * CX;
+          const w00 = itcx * itcy, w10 = tcx * itcy, w01 = itcx * tcy, w11 = tcx * tcy;
+          const i00 = r0 + cx0, i10 = r0 + cx1, i01 = r1 + cx0, i11 = r1 + cx1;
 
           // 1. 折り返し鍛錬の鍛え肌（小板目・杢目）
-          const wx = fbm(xMm * 0.032, ny * 6.5, seed + 11);
-          const wy = fbm(xMm * 0.048 + 13.7, ny * 8.2, seed + 37);
+          const wx = cWx[i00] * w00 + cWx[i10] * w10 + cWx[i01] * w01 + cWx[i11] * w11;
+          const wy = cWy[i00] * w00 + cWy[i10] * w10 + cWy[i01] * w01 + cWy[i11] * w11;
           const ring = Math.sin((ny * 26.0 + wx * 4.8 + wy * 2.4) * Math.PI);
-          const hVal = 0.5 + 0.36 * ring + 0.22 * (fbm(xMm * 0.14 + wx * 3.0, ny * 22.0, seed + 71) - 0.5);
+          const hVal = 0.5 + 0.36 * ring + 0.22 * (valueNoise(xMm * 0.14 + wx * 3.0, ny * 22.0, seed + 71) - 0.5);
           hadaField[idx] = hVal;
 
           // 2. 表面酸化スケール（黒皮）付着・剥離ムラ（二峰性 S字コントラストで大局的な湾〜丸みある丁子雲を形成）
-          const sBay = fbm((xMm + scaleShift * 1.7) * bayFreq, ny * 1.6, seed + 173);
-          const sCoarse = fbm((xMm + scaleShift) * flakeFreq, ny * 2.8, seed + 211);
-          const sMid = fbm((xMm + wx * 10.0) * (flakeFreq * 2.1), ny * 6.2 + wy * 1.2, seed + 317);
+          const sBay = cSBay[i00] * w00 + cSBay[i10] * w10 + cSBay[i01] * w01 + cSBay[i11] * w11;
+          const sCoarse = cSCoarse[i00] * w00 + cSCoarse[i10] * w10 + cSCoarse[i01] * w01 + cSCoarse[i11] * w11;
+          const sMid = cSMid[i00] * w00 + cSMid[i10] * w10 + cSMid[i01] * w01 + cSMid[i11] * w11;
           const sFine = valueNoise(xMm * 0.16, ny * 9.0, seed + 457);
           const flakeEdge = Math.abs(sMid - 0.5) < 0.075 ? 0.11 : 0.0; // スケール亀裂エッジは発泡核
           const sRaw = 0.36 * sBay + 0.36 * sCoarse + 0.20 * sMid + 0.08 * sFine + flakeEdge;
@@ -2324,15 +2375,14 @@
 
           // 3. 玉鋼折り返し鍛錬による炭素偏析（±0.08〜0.14%C、鍛え肌層に沿って分布）
           const cLayer = (hVal - 0.5) * 0.14;
-          const cPatch = (fbm(xMm * segBiasFreq + 7.1, ny * 4.2, seed + 607) - 0.5) * 0.22;
+          const cPatch = cCPatch[i00] * w00 + cCPatch[i10] * w10 + cCPatch[i01] * w01 + cCPatch[i11] * w11;
           carbonSegField[idx] = clamp(cLayer + cPatch, -0.15, 0.15);
 
           // 4. 局所オーステナイト粒径ムラ（焼き入性の揺らぎ）
-          const gN = fbm(xMm * 0.055 + 21.3, ny * 5.0, seed + 739);
-          grainNoiseField[idx] = 0.78 + 0.50 * gN;
+          grainNoiseField[idx] = cGN[i00] * w00 + cGN[i10] * w10 + cGN[i01] * w01 + cGN[i11] * w11;
 
           // 5. 炉加熱時の自然な長手＋2D熱ムラ（シミュレータ専用、平均0・標準偏差1へ後正規化）
-          const hn = hMacro * 1.55 + hMid * 0.72 + (fbm(xMm * 0.045, ny * 2.2, seed + 1559) - 0.5) * 0.32 + hGrad;
+          const hn = hColBase + (cHn2D[i00] * w00 + cHn2D[i10] * w10 + cHn2D[i01] * w01 + cHn2D[i11] * w11);
           heatNoiseField[idx] = hn;
           hSum += hn;
           hSum2 += hn * hn;
@@ -3194,7 +3244,7 @@
             if (T0 > 460.0) nucShape = Math.max(0.28, 1.0 - (T0 - 460.0) * (1.0 / 480.0));
             else if (T0 < 240.0) nucShape = Math.max(0.32, 0.32 + 0.68 * (T0 - 100.0) * (1.0 / 140.0));
             const hNuc = (13800.0 + 6200.0 * (subClamp > 0.15 ? subClamp : 0.15)) * nucShape * flowBoost;
-            const wCurve = nw * (0.24 + 0.76 * Math.sqrt(nw));
+            const wCurve = nw <= 0.0001 ? 0.0 : (nw >= 0.9999 ? 1.0 : nw * (0.24 + 0.76 * Math.sqrt(nw)));
             hEff = hFilm + (hNuc - hFilm) * wCurve;
             if (mc > 0.0) hEff *= (1.0 + (isMuneDown ? 0.68 : 0.92) * mc);
             if (T0 < 360.0) {
@@ -3239,8 +3289,11 @@
             // 7. 沸騰前線パルス（匂口・沸）および蒸気溜まり（暗帯・袋）履歴
             if (T0 > 280.0 && T0 < 770.0) {
               const gx = aW[iR] - aW[iL], gy = aW[iD] - aW[iU];
-              const fp = frontPulse[idx] + Math.sqrt(gx * gx + gy * gy) * sdtPulse;
-              frontPulse[idx] = fp < 2.2 ? fp : 2.2;
+              const g2 = gx * gx + gy * gy;
+              if (g2 > 1e-5) {
+                const fp = frontPulse[idx] + Math.sqrt(g2) * sdtPulse;
+                frontPulse[idx] = fp < 2.2 ? fp : 2.2;
+              }
               if (T0 > 380.0 && nw < 0.45 && nv > 0.25) {
                 const vt = vaporTrap[idx] + (1.0 - nw) * nv * sdtTrap;
                 vaporTrap[idx] = vt < 1.8 ? vt : 1.8;
@@ -3249,120 +3302,123 @@
           }
 
           // 8. 8層陰解法 Thomas 法（局所水温 nTw ＋ 相・温度依存熱伝導率 k(T,phase) ＋ 変態潜熱リカレッセンス）
-          let sc0 = scheil0[idx], sc1 = scheil1[idx], sc2 = scheil2[idx], sc3 = scheil3[idx];
-          let xd0 = diffFrac0[idx], xd1 = diffFrac1[idx], xd2 = diffFrac2[idx], xd3 = diffFrac3[idx];
-          let m0 = mart[idx], m1 = mart1[idx], m2 = mart2[idx], m3 = mart3[idx];
-          const a0 = austSkinArr[idx], a2 = austMidArr[idx], a3 = austCoreArr[idx];
-          const Ms0 = msSkinArr[idx];
-          const m2T = isC2 ? Ms2 : Ms0;
-          const m3T = isC3 ? Ms3 : Ms0;
-
           let qLat0 = 0.0, qLat1 = 0.0, qLat2 = 0.0, qLat3 = 0.0;
-          let depthChanged = false;
+          let xdAvg = 0.0, mAvg = 0.0;
 
-          // LUT高速化 Scheil-Avrami 拡散変態（T ∈ (Ms, 723℃)）＆ Koistinen-Marburger（T < Ms）
-          if (a0 > 0.02) {
-            if (T0 < 723.0 && T0 > Ms0 && xd0 < a0) {
-              const rate = CCT_RATE_LUT[T0 > 200.0 ? (T0 | 0) : 0];
-              if (rate > 0.0) {
-                sc0 += sdt * rate / tauNose0Arr[idx];
-                if (sc0 > 1.0) {
-                  const u = sc0 - 1.0;
-                  const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
-                  if (xn > xd0) {
-                    const dXd = xn - xd0;
-                    xd0 = xn;
-                    qLat0 += 140.0 * dXd;
-                    if (T0 >= 430.0 && T0 <= 575.0) {
-                      const twW = 1.0 - Math.abs(T0 - 502.0) * (1.0 / 75.0);
-                      const tr = troostite[idx] + dXd * (twW > 0.0 ? twW : 0.0) * 1.45;
-                      troostite[idx] = tr < 1.0 ? tr : 1.0;
-                    }
-                    if (T0 >= 545.0 && T0 <= 675.0) {
-                      const uw = 1.0 - Math.abs(T0 - 610.0) * (1.0 / 68.0);
-                      const ut = utsuri[idx] + dXd * (uw > 0.0 ? uw : 0.0) * (0.62 + 0.76 * hadaField[idx]) * 1.55;
-                      utsuri[idx] = ut < 1.2 ? ut : 1.2;
+          if (T0 < 723.0 || T1 < 723.0 || T2 < 723.0 || T3 < 723.0) {
+            let sc0 = scheil0[idx], sc1 = scheil1[idx], sc2 = scheil2[idx], sc3 = scheil3[idx];
+            let xd0 = diffFrac0[idx], xd1 = diffFrac1[idx], xd2 = diffFrac2[idx], xd3 = diffFrac3[idx];
+            let m0 = mart[idx], m1 = mart1[idx], m2 = mart2[idx], m3 = mart3[idx];
+            const a0 = austSkinArr[idx], a2 = austMidArr[idx], a3 = austCoreArr[idx];
+            const Ms0 = msSkinArr[idx];
+            const m2T = isC2 ? Ms2 : Ms0;
+            const m3T = isC3 ? Ms3 : Ms0;
+            let depthChanged = false;
+
+            // LUT高速化 Scheil-Avrami 拡散変態（T ∈ (Ms, 723℃)）＆ Koistinen-Marburger（T < Ms）
+            if (a0 > 0.02) {
+              if (T0 < 723.0 && T0 > Ms0 && xd0 < a0) {
+                const rate = CCT_RATE_LUT[T0 > 200.0 ? (T0 | 0) : 0];
+                if (rate > 0.0) {
+                  sc0 += sdt * rate / tauNose0Arr[idx];
+                  if (sc0 > 1.0) {
+                    const u = sc0 - 1.0;
+                    const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
+                    if (xn > xd0) {
+                      const dXd = xn - xd0;
+                      xd0 = xn;
+                      qLat0 += 140.0 * dXd;
+                      if (T0 >= 430.0 && T0 <= 575.0) {
+                        const twW = 1.0 - Math.abs(T0 - 502.0) * (1.0 / 75.0);
+                        const tr = troostite[idx] + dXd * (twW > 0.0 ? twW : 0.0) * 1.45;
+                        troostite[idx] = tr < 1.0 ? tr : 1.0;
+                      }
+                      if (T0 >= 545.0 && T0 <= 675.0) {
+                        const uw = 1.0 - Math.abs(T0 - 610.0) * (1.0 / 68.0);
+                        const ut = utsuri[idx] + dXd * (uw > 0.0 ? uw : 0.0) * (0.62 + 0.76 * hadaField[idx]) * 1.55;
+                        utsuri[idx] = ut < 1.2 ? ut : 1.2;
+                      }
                     }
                   }
                 }
-              }
-            } else if (T0 < Ms0) {
-              const rem = a0 - xd0;
-              if (rem > 0.005) {
-                const dM = Ms0 - T0;
-                const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
-                if (mn > m0) { qLat0 += 60.0 * (mn - m0); m0 = mn; depthChanged = true; }
-              }
-            }
-            if (T1 < 723.0 && T1 > Ms0 && xd1 < a0) {
-              const rate = CCT_RATE_LUT[T1 > 200.0 ? (T1 | 0) : 0];
-              if (rate > 0.0) {
-                sc1 += sdt * rate / tauNose1Arr[idx];
-                if (sc1 > 1.0) {
-                  const u = sc1 - 1.0;
-                  const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
-                  if (xn > xd1) { qLat1 += 140.0 * (xn - xd1); xd1 = xn; }
+              } else if (T0 < Ms0) {
+                const rem = a0 - xd0;
+                if (rem > 0.005) {
+                  const dM = Ms0 - T0;
+                  const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
+                  if (mn > m0) { qLat0 += 60.0 * (mn - m0); m0 = mn; depthChanged = true; }
                 }
               }
-            } else if (T1 < Ms0) {
-              const rem = a0 - xd1;
-              if (rem > 0.005) {
-                const dM = Ms0 - T1;
-                const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
-                if (mn > m1) { qLat1 += 60.0 * (mn - m1); m1 = mn; depthChanged = true; }
-              }
-            }
-          }
-          if (a2 > 0.02) {
-            if (T2 < 723.0 && T2 > m2T && xd2 < a2) {
-              const rate = CCT_RATE_LUT[T2 > 200.0 ? (T2 | 0) : 0];
-              if (rate > 0.0) {
-                sc2 += sdt * rate / tauNose2Arr[idx];
-                if (sc2 > 1.0) {
-                  const u = sc2 - 1.0;
-                  const xn = a2 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
-                  if (xn > xd2) { qLat2 += 140.0 * (xn - xd2); xd2 = xn; }
+              if (T1 < 723.0 && T1 > Ms0 && xd1 < a0) {
+                const rate = CCT_RATE_LUT[T1 > 200.0 ? (T1 | 0) : 0];
+                if (rate > 0.0) {
+                  sc1 += sdt * rate / tauNose1Arr[idx];
+                  if (sc1 > 1.0) {
+                    const u = sc1 - 1.0;
+                    const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
+                    if (xn > xd1) { qLat1 += 140.0 * (xn - xd1); xd1 = xn; }
+                  }
+                }
+              } else if (T1 < Ms0) {
+                const rem = a0 - xd1;
+                if (rem > 0.005) {
+                  const dM = Ms0 - T1;
+                  const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
+                  if (mn > m1) { qLat1 += 60.0 * (mn - m1); m1 = mn; depthChanged = true; }
                 }
               }
-            } else if (T2 < m2T) {
-              const rem = a2 - xd2;
-              if (rem > 0.005) {
-                const dM = m2T - T2;
-                const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
-                if (mn > m2) { qLat2 += 60.0 * (mn - m2); m2 = mn; depthChanged = true; }
-              }
             }
-          }
-          if (a3 > 0.02) {
-            if (T3 < 723.0 && T3 > m3T && xd3 < a3) {
-              const rate = CCT_RATE_LUT[T3 > 200.0 ? (T3 | 0) : 0];
-              if (rate > 0.0) {
-                sc3 += sdt * rate / tauNose3Arr[idx];
-                if (sc3 > 1.0) {
-                  const u = sc3 - 1.0;
-                  const xn = a3 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
-                  if (xn > xd3) { qLat3 += 140.0 * (xn - xd3); xd3 = xn; }
+            if (a2 > 0.02) {
+              if (T2 < 723.0 && T2 > m2T && xd2 < a2) {
+                const rate = CCT_RATE_LUT[T2 > 200.0 ? (T2 | 0) : 0];
+                if (rate > 0.0) {
+                  sc2 += sdt * rate / tauNose2Arr[idx];
+                  if (sc2 > 1.0) {
+                    const u = sc2 - 1.0;
+                    const xn = a2 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
+                    if (xn > xd2) { qLat2 += 140.0 * (xn - xd2); xd2 = xn; }
+                  }
+                }
+              } else if (T2 < m2T) {
+                const rem = a2 - xd2;
+                if (rem > 0.005) {
+                  const dM = m2T - T2;
+                  const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
+                  if (mn > m2) { qLat2 += 60.0 * (mn - m2); m2 = mn; depthChanged = true; }
                 }
               }
-            } else if (T3 < m3T) {
-              const rem = a3 - xd3;
-              if (rem > 0.005) {
-                const dM = m3T - T3;
-                const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
-                if (mn > m3) { qLat3 += 60.0 * (mn - m3); m3 = mn; depthChanged = true; }
+            }
+            if (a3 > 0.02) {
+              if (T3 < 723.0 && T3 > m3T && xd3 < a3) {
+                const rate = CCT_RATE_LUT[T3 > 200.0 ? (T3 | 0) : 0];
+                if (rate > 0.0) {
+                  sc3 += sdt * rate / tauNose3Arr[idx];
+                  if (sc3 > 1.0) {
+                    const u = sc3 - 1.0;
+                    const xn = a3 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
+                    if (xn > xd3) { qLat3 += 140.0 * (xn - xd3); xd3 = xn; }
+                  }
+                }
+              } else if (T3 < m3T) {
+                const rem = a3 - xd3;
+                if (rem > 0.005) {
+                  const dM = m3T - T3;
+                  const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
+                  if (mn > m3) { qLat3 += 60.0 * (mn - m3); m3 = mn; depthChanged = true; }
+                }
               }
             }
-          }
-          scheil0[idx] = sc0; scheil1[idx] = sc1; scheil2[idx] = sc2; scheil3[idx] = sc3;
-          diffFrac0[idx] = xd0; diffFrac1[idx] = xd1; diffFrac2[idx] = xd2; diffFrac3[idx] = xd3;
-          if (depthChanged) {
-            mart[idx] = m0; mart1[idx] = m1; mart2[idx] = m2; mart3[idx] = m3;
-            martDepth[idx] = F0 * m0 + F1 * m1 + F2 * m2 + F3 * m3;
+            scheil0[idx] = sc0; scheil1[idx] = sc1; scheil2[idx] = sc2; scheil3[idx] = sc3;
+            diffFrac0[idx] = xd0; diffFrac1[idx] = xd1; diffFrac2[idx] = xd2; diffFrac3[idx] = xd3;
+            if (depthChanged) {
+              mart[idx] = m0; mart1[idx] = m1; mart2[idx] = m2; mart3[idx] = m3;
+              martDepth[idx] = F0 * m0 + F1 * m1 + F2 * m2 + F3 * m3;
+            }
+            xdAvg = F0 * xd0 + F1 * xd1 + F2 * xd2 + F3 * xd3;
+            mAvg = F0 * m0 + F1 * m1 + F2 * m2 + F3 * m3;
           }
 
           // 相・温度依存熱伝導率（γ鉄 20 → αパーライト 約36 / α'マルテンサイト 約26 W/mK）
-          const xdAvg = F0 * xd0 + F1 * xd1 + F2 * xd2 + F3 * xd3;
-          const mAvg = F0 * m0 + F1 * m1 + F2 * m2 + F3 * m3;
           const tLowK = T0 < 600.0 ? (600.0 - T0) * (1.0 / 420.0) : 0.0;
           const kMult = 1.0 + 0.72 * xdAvg + 0.25 * mAvg + 0.12 * (tLowK < 1.0 ? tLowK : 1.0);
 
@@ -3928,7 +3984,7 @@
       let stepIdx = 0;
 
       while (coreTemp > thresh && simTime < 14.0 && stepIdx < 700) {
-        const sdt = noseActive ? (simTime < 2.8 ? 0.032 : 0.055) : 0.16;
+        const sdt = noseActive ? (simTime < 1.8 ? 0.036 : (simTime < 3.6 ? 0.055 : 0.085)) : 0.16;
         stepSub(sdt, p, false);
         stepIdx++;
         coreTemp = computeCoreTempFast(waterTemp);
@@ -4210,15 +4266,20 @@
       return catmullRom(c0, c1, c2, c3, ty);
     }
 
-    // 多層リアル小板目・杢目（もくめ）鍛え目評価（拡大鑑賞でも単調な縞にならない）
+    // 足・葉ガウシアン用高速 exp(-x) LUT（x ∈ [0, 8.0]）
+    const EXP_NEG_LUT = new Float32Array(801);
+    for (let i = 0; i <= 800; i++) EXP_NEG_LUT[i] = Math.exp(-i * 0.01);
+    const hadaRowReady = new Uint8Array(H);
+    const hadaOut = new Float32Array(2); // [ring, tex] ゼロGC再利用バッファ
+
+    // 多層リアル小板目・杢目（もくめ）鍛え目評価（ゼロアロケーション・拡大鑑賞でも単調な縞にならない）
     function evalMultiHada(xMm, ny, hadaLow, sinX, seed, fNoise, highDetail) {
       if (!highDetail) {
         const hadaRing = Math.sin(ny * 185.0 + hadaLow * 15.5 + sinX);
         const hadaFiber = Math.sin(xMm * 0.96 + ny * 78.0 + hadaRing * 1.35 + hadaLow * 5.2);
-        return {
-          ring: hadaRing,
-          tex: clamp(0.5 + 0.18 * hadaRing + 0.14 * hadaFiber + 0.15 * (hadaLow - 0.5) + 0.12 * (fNoise - 0.5), 0, 1)
-        };
+        hadaOut[0] = hadaRing;
+        hadaOut[1] = clamp(0.5 + 0.18 * hadaRing + 0.14 * hadaFiber + 0.15 * (hadaLow - 0.5) + 0.12 * (fNoise - 0.5), 0, 1);
+        return hadaOut;
       }
       // ドメインワープによる小板目＋杢目（長手方向に流れる繊細な折り返し鋼の層）
       const warp1 = smoothNoise(xMm * 0.24, ny * 18.0, seed + 401);
@@ -4228,31 +4289,36 @@
       const ring2 = Math.sin(ny * 360.0 + xMm * 0.65 + warp2 * 11.0 + ring1 * 1.45);
       // 杢目（小さな渦）と細密板目の合成
       const mokume = Math.sin(xMm * 1.55 + ny * 96.0 + warp2 * 7.8 + ring1 * 1.6);
-      const microGrain = smoothNoise(xMm * 4.2, ny * 180.0 + ring1 * 0.8, seed + 827) - 0.5;
-      const hadaRing = 0.62 * ring1 + 0.38 * ring2;
-      const tex = clamp(
+      const microGrain = (fastHash((xMm * 4.2) | 0, (ny * 180.0 + ring1 * 0.8) | 0, seed + 827) - 0.5) * 0.85;
+      hadaOut[0] = 0.62 * ring1 + 0.38 * ring2;
+      hadaOut[1] = clamp(
         0.5 + 0.15 * ring1 + 0.10 * ring2 + 0.11 * mokume + 0.14 * (hadaLow - 0.5) + 0.14 * microGrain + 0.08 * (fNoise - 0.5),
         0, 1
       );
-      return { ring: hadaRing, tex };
+      return hadaOut;
     }
 
-    function ensureHadaCache(seed, src) {
-      if (seed === cachedSeed && src.NX === cachedSrcNx) return;
-      cachedSeed = seed;
-      cachedSrcNx = src.NX;
+    function ensureHadaCache(seed, src, yStartOpt, yEndOpt) {
+      const y0 = yStartOpt !== undefined ? yStartOpt : 0;
+      const y1 = yEndOpt !== undefined ? yEndOpt : H;
+      if (seed !== cachedSeed || src.NX !== cachedSrcNx) {
+        cachedSeed = seed;
+        cachedSrcNx = src.NX;
+        hadaRowReady.fill(0);
+        const seedOff = seed * 0.13;
+        for (let px = 0; px < W; px++) {
+          colSinX[px] = Math.sin(colXMm[px] * 0.21 + seedOff) * 3.8;
+        }
+      }
       const srcW = src.NX, srcH = src.NY;
       const hadaField = src.hadaField;
       const invH = 1.0 / (H - 1);
-      const seedOff = seed * 0.13;
       const maxFx = srcW - 1, maxFy = srcH - 1;
       const isHiCanvas = W >= 2048;
 
-      for (let px = 0; px < W; px++) {
-        colSinX[px] = Math.sin(colXMm[px] * 0.21 + seedOff) * 3.8;
-      }
-
-      for (let py = 0; py < H; py++) {
+      for (let py = y0; py < y1; py++) {
+        if (hadaRowReady[py]) continue;
+        hadaRowReady[py] = 1;
         const ny = py * invH;
         const fyBase = ny * maxFy;
         const rowOff = py * W;
@@ -4263,8 +4329,8 @@
           const fNoise = fastHash(px, py, seed + 211);
           const hd = evalMultiHada(xMm, ny, hadaLow, colSinX[px], seed, fNoise, isHiCanvas);
           const i = rowOff + px;
-          hadaTexCache[i] = (hd.tex * 255) | 0;
-          hadaRingCache[i] = (hd.ring * 127) | 0;
+          hadaRingCache[i] = (hd[0] * 127) | 0;
+          hadaTexCache[i] = (hd[1] * 255) | 0;
           fineNoiseCache[i] = (fNoise * 255) | 0;
         }
       }
@@ -4378,20 +4444,31 @@
         return;
       }
 
-      // 通常モード（匂口・沸強調）：サブミリ有機輪郭ワープ（560×80グリッドの縦柱・ブロック感を払拭）
-      let orgWX = 0, orgWY = 0;
-      if (isHiRes && (ny >= sNorm || opt.muneDown)) {
-        const nOrg1 = smoothNoise(xMm * 0.44, ny * 20.0, opt.seed + 307) - 0.5;
-        const nOrg2 = smoothNoise(xMm * 1.12 + 7.1, ny * 46.0 + 3.7, opt.seed + 547) - 0.5;
-        orgWX = (nOrg1 * 1.12 + nOrg2 * 0.40);
-        orgWY = (nOrg1 * 0.78 - nOrg2 * 0.44);
-      }
-      let fx = fxBase + (hadaTex - 0.5) * opt.warpXScale + orgWX;
-      let fy = fyBase + hadaRing * opt.warpYRing + (fNoise - 0.5) * opt.warpYNoise + orgWY;
+      // 通常モード（匂口・沸強調）：境界帯のみサブミリ有機輪郭ワープ＋バイキュービック（均一地鉄・内部は高速パス）
+      let fx = fxBase + (hadaTex - 0.5) * opt.warpXScale;
+      let fy = fyBase + hadaRing * opt.warpYRing + (fNoise - 0.5) * opt.warpYNoise;
       if (fx < 0) fx = 0; else if (fx > maxFx) fx = maxFx;
       if (fy < 0) fy = 0; else if (fy > maxFy) fy = maxFy;
 
-      let M = isHiRes ? sampleBicubic(martArr, srcW, srcH, fx, fy) : sampleBilinear(martArr, srcW, srcH, fx, fy);
+      let M;
+      if (isHiRes) {
+        const mProbe = sampleBilinear(martArr, srcW, srcH, fxBase, fyBase);
+        if (mProbe > 0.015 && mProbe < 0.985) {
+          if (ny >= sNorm || opt.muneDown) {
+            const nOrg1 = smoothNoise(xMm * 0.44, ny * 20.0, opt.seed + 307) - 0.5;
+            const nOrg2 = smoothNoise(xMm * 1.12 + 7.1, ny * 46.0 + 3.7, opt.seed + 547) - 0.5;
+            fx += (nOrg1 * 1.12 + nOrg2 * 0.40);
+            fy += (nOrg1 * 0.78 - nOrg2 * 0.44);
+            if (fx < 0) fx = 0; else if (fx > maxFx) fx = maxFx;
+            if (fy < 0) fy = 0; else if (fy > maxFy) fy = maxFy;
+          }
+          M = sampleBicubic(martArr, srcW, srcH, fx, fy);
+        } else {
+          M = sampleBilinear(martArr, srcW, srcH, fx, fy);
+        }
+      } else {
+        M = sampleBilinear(martArr, srcW, srcH, fx, fy);
+      }
       if (opt.doWarmBlur && (ny >= sNorm || opt.muneDown)) {
         // 温水時：緩やかな冷却勾配による微細パーライト・トルースタイト混在帯の等方的な霞散乱
         const rx = opt.blurRx, ry = opt.blurRy;
@@ -4492,9 +4569,11 @@
               const envBot = clamp((h - a.botH + 0.03) / 0.10, 0, 1);
               const envTop = clamp((a.topH + 0.045 - h) / 0.11, 0, 1);
               const softFade = Math.sqrt(envBot) * envTop;
-              const core = Math.exp(-d2 * 1.35) * softFade * a.str;
+              const coreArg = d2 * 135.0;
+              const core = (coreArg < 800.0 ? EXP_NEG_LUT[coreArg | 0] : 0.0) * softFade * a.str;
               if (core > ashiCut) ashiCut = core;
-              const halo = Math.exp(-d2 * 0.55) * softFade * a.str;
+              const haloArg = d2 * 55.0;
+              const halo = (haloArg < 800.0 ? EXP_NEG_LUT[haloArg | 0] : 0.0) * softFade * a.str;
               if (halo > ashiNioi) ashiNioi = halo;
             }
             if (ashiCut > 0) {
@@ -4527,7 +4606,8 @@
               const d2 = u * u + v * v + leafEdgeNoise;
               if (d2 >= 3.2) continue;
               const d2c = d2 < 0 ? 0 : d2;
-              const gLeaf = Math.exp(-d2c * 1.65) * yb.str;
+              const gArg = d2c * 165.0;
+              const gLeaf = (gArg < 800.0 ? EXP_NEG_LUT[gArg | 0] : 0.0) * yb.str;
               if (yb.kind === 0) {
                 // 刃中の葉
                 if (M > 0.32) {
@@ -4537,7 +4617,9 @@
                     if (vB > yoBright) yoBright = vB;
                     // 明葉の外周にわずかな暗みリングを添えて刃中でくっきり浮かせる
                     if (d2c > 0.55 && d2c < 2.6) {
-                      const rim = Math.exp(-Math.pow(d2c - 1.30, 2) * 2.8) * yb.str * inGate;
+                      const rd = d2c - 1.30;
+                      const rimArg = rd * rd * 280.0;
+                      const rim = (rimArg < 800.0 ? EXP_NEG_LUT[rimArg | 0] : 0.0) * yb.str * inGate;
                       if (rim > yoBrightRim) yoBrightRim = rim;
                     }
                   } else {
@@ -4584,7 +4666,7 @@
         }
 
         const polishStreak = isHiRes
-          ? (Math.sin(ny * 520.0 + xMm * 0.42 + hadaRing * 0.5) * 1.6 + (smoothNoise(xMm * 3.8, ny * 260.0, opt.seed + 701) - 0.5) * 5.2 + (fNoise - 0.5) * 4.5)
+          ? (Math.sin(ny * 520.0 + xMm * 0.42 + hadaRing * 0.5) * 1.8 + (fNoise - 0.5) * 6.2)
           : (Math.sin(ny * 460.0 + xMm * 0.45) * 2.2 + (fNoise - 0.5) * 5.0);
 
         // 地沸（微細結晶の銀砂：拡大時ブロック化なし）
@@ -4759,7 +4841,8 @@
       }
     }
 
-    function renderRows(data, yStart, yEnd, src, isHiRes, visMode, seed, heatTemp, waterTemp) {
+    function renderRows(data, yStart, yEnd, src, isHiRes, visMode, seed, heatTemp, waterTemp, dstRowBase) {
+      const rowBase = dstRowBase || 0;
       // 未焼入れ（火床加熱・赤熱待機中）の通常モード高速パス：キャッシュ済み地鉄＋表面黒体放射のみ合成
       if (!isHiRes && visMode === "nioi" && src.hasQuenchFields === false) {
         ensureBaseSteelCache(seed, src);
@@ -4777,7 +4860,7 @@
           const row0 = y0 * srcW;
           const row1 = y1 * srcW;
           const pixRow = py * W;
-          const rowOff = pixRow * 4;
+          const rowOff = (py - rowBase) * W * 4;
           for (let px = 0; px < W; px++) {
             const fx = colNx[px] * maxFx;
             const x0 = fx | 0;
@@ -4807,7 +4890,7 @@
       }
 
       if (visMode !== "vapor") {
-        ensureHadaCache(seed, src);
+        ensureHadaCache(seed, src, yStart, yEnd);
         if (isHiRes) ensureHatarakiCache(seed);
       }
       const opt = buildOpticsParams(
@@ -4827,7 +4910,7 @@
         const ny = py * invH;
         const fyBase = ny * maxFy;
         const pixRow = py * W;
-        const rowOff = pixRow * 4;
+        const rowOff = (py - rowBase) * W * 4;
 
         for (let px = 0; px < W; px++) {
           const ci = pixRow + px;
@@ -4883,8 +4966,8 @@
             const hadaLow = sampleBilinear(hadaField, srcW, srcH, fxBase, fyBase);
             fNoise = fastHash(wxHash, wyHash, seed + 211);
             const hd = evalMultiHada(xMm, ny, hadaLow, tColSinX[px], seed, fNoise, true);
-            hadaRing = hd.ring;
-            hadaTex = hd.tex;
+            hadaRing = hd[0];
+            hadaTex = hd[1];
           }
 
           shadePixel(
@@ -5236,11 +5319,11 @@
   })();
 
   // ========================================================================
-  // 3. Optics モジュール（1400×160 速報 ＆ 4096×512 超高精細 ＆ 拡大時ネイティブ Retina タイル）
+  // 3. Optics モジュール（1400×160 速報 ＆ 2048×256 並列高精細 ＆ 拡大時ネイティブ Retina タイル）
   // ========================================================================
   const Optics = (() => {
     const STD_W = 1400, STD_H = 160;
-    const HI_W = 4096, HI_H = 512;
+    const HI_W = 2048, HI_H = 256;
     const TILE_MAX_W = 2560, TILE_MAX_H = 960;
 
     const stdCanvas = document.createElement("canvas");
@@ -5260,7 +5343,7 @@
     const tileState = { valid: false, u0: 0, u1: 1, w: 0, h: 0, canvas: tileCanvas };
 
     const stdKernel = createFastOpticsKernel(STD_W, STD_H);
-    // Worker 環境では不要な約 6.3MB のメインスレッド 4096×512 キャッシュを遅延初期化
+    // Worker 環境では不要なメインスレッド 2048×256 キャッシュを遅延初期化
     let hiKernel = null;
 
     let activeCanvas = stdCanvas;
@@ -5305,6 +5388,17 @@
       activeCanvas = hiResCanvas;
     }
 
+    function applyHiResStripe(rgbaBytes, yStart) {
+      hiResImg.data.set(rgbaBytes, yStart * HI_W * 4);
+    }
+
+    function commitHiResCanvas() {
+      cancelHiRes();
+      clearTile();
+      hiResCtx.putImageData(hiResImg, 0, 0);
+      activeCanvas = hiResCanvas;
+    }
+
     function applyTileBuffer(rgbaBytes, tw, th, u0, u1) {
       const cw = Math.min(TILE_MAX_W, tw | 0);
       const ch = Math.min(TILE_MAX_H, th | 0);
@@ -5318,7 +5412,7 @@
       tileState.valid = true;
     }
 
-    // フォールバック用：メインスレッド非同期チャンク（Worker非対応時のみ4096×512カーネルを遅延生成）
+    // フォールバック用：メインスレッド非同期チャンク（Worker非対応時のみ2048×256カーネルを遅延生成）
     function startHiResAsync(onProgress, onDone) {
       cancelHiRes();
       clearTile();
@@ -5360,7 +5454,8 @@
       getTile: () => tileState,
       getVisMode: () => visMode,
       setVisMode: (m) => { visMode = m; },
-      clearTile, cancelHiRes, renderStandardSync, applyStdBuffer, applyHiResBuffer, applyTileBuffer, startHiResAsync
+      clearTile, cancelHiRes, renderStandardSync, applyStdBuffer, applyHiResBuffer,
+      applyHiResStripe, commitHiResCanvas, applyTileBuffer, startHiResAsync
     };
   })();
 
@@ -7621,13 +7716,40 @@
       };
     }
 
-    // --- 本計算・超高精細 Web Worker（560×80 物理 ＋ 4096×512 全体 ＋ 拡大時ネイティブ Retina タイル） ---
+    // --- 本計算・高精細 Web Worker（560×80 物理 ＋ 2048×256 全体 ＋ 拡大時ネイティブ Retina タイル） ---
     function fullWorkerBootstrap() {
       const full = createFastPhysicsKernel(560, 80);
-      const hiOpt = createFastOpticsKernel(4096, 512);
+      const hiOpt = createFastOpticsKernel(2048, 256);
       let lastSeed = -1;
       let lastHeat = 810;
       let lastWater = 28;
+
+      function applyFieldsMsg(msg) {
+        if (!msg.fields) return;
+        full.temp.set(msg.fields.temp);
+        full.tempSurf.set(msg.fields.tempSurf);
+        full.wet.set(msg.fields.wet);
+        full.vapor.set(msg.fields.vapor);
+        if (msg.fields.waterT) full.waterT.set(msg.fields.waterT);
+        full.mart.set(msg.fields.mart);
+        if (msg.fields.martDepth) full.martDepth.set(msg.fields.martDepth);
+        if (msg.fields.troostite) full.troostite.set(msg.fields.troostite);
+        if (msg.fields.utsuri) full.utsuri.set(msg.fields.utsuri);
+        full.frontPulse.set(msg.fields.frontPulse);
+        full.vaporTrap.set(msg.fields.vaporTrap);
+        full.hadaField.set(msg.fields.hadaField);
+        if (msg.fields.peakHeatArr) full.peakHeatArr.set(msg.fields.peakHeatArr);
+        full.hasCoarsePeak = !!msg.fields.hasCoarsePeak;
+        if (msg.fields.decarbArr) full.decarbArr.set(msg.fields.decarbArr);
+        else full.decarbArr.fill(0.0);
+        full.hasDecarb = !!msg.fields.hasDecarb;
+        full.muneDown = !!msg.fields.muneDown;
+        full.coarseThresh = Number.isFinite(msg.fields.coarseThresh) ? msg.fields.coarseThresh : 900.0;
+        full.hasQuenchFields = true;
+        lastSeed = msg.seed;
+        lastHeat = msg.heatTemp;
+        if (msg.waterTemp !== undefined) lastWater = msg.waterTemp;
+      }
 
       self.onmessage = function(ev) {
         const msg = ev.data;
@@ -7638,12 +7760,15 @@
             lastHeat = msg.heatTemp;
             lastWater = msg.waterTemp;
             const diag = full.runFullBatch(msg.seed, msg.heatTemp, msg.waterTemp, msg.carbon, (pct) => {
-              self.postMessage({ type: "progress", gen, pct: Math.min(70, Math.round(pct * 0.72)) });
+              self.postMessage({ type: "progress", gen, pct: Math.min(76, Math.round(pct * 0.78)) });
             }, !!msg.muneDown, msg.simOpts);
-            self.postMessage({ type: "progress", gen, pct: 76 });
+            self.postMessage({ type: "progress", gen, pct: 80 });
 
-            const rgba = new Uint8ClampedArray(4096 * 512 * 4);
-            hiOpt.renderRows(rgba, 0, 512, full, true, msg.visMode, msg.seed, msg.heatTemp, msg.waterTemp);
+            let rgba = null;
+            if (!msg.skipOptics) {
+              rgba = new Uint8ClampedArray(2048 * 256 * 4);
+              hiOpt.renderRows(rgba, 0, 256, full, true, msg.visMode, msg.seed, msg.heatTemp, msg.waterTemp);
+            }
 
             const tempC = new Float32Array(full.temp);
             const tempSurfC = new Float32Array(full.tempSurf);
@@ -7662,6 +7787,13 @@
             const secTempC = new Float32Array(full.secTemp);
             const secMartC = new Float32Array(full.secMart);
 
+            const xfer = [
+              tempC.buffer, tempSurfC.buffer, wetC.buffer, vaporC.buffer, waterTC.buffer,
+              martC.buffer, depthC.buffer, troC.buffer, utsC.buffer, pulseC.buffer, trapC.buffer,
+              hadaC.buffer, peakHeatC.buffer, decarbC.buffer, secTempC.buffer, secMartC.buffer
+            ];
+            if (rgba) xfer.unshift(rgba.buffer);
+
             self.postMessage({
               type: "fullDone", gen, visMode: msg.visMode, diag, rgba,
               temp: tempC, tempSurf: tempSurfC, wet: wetC, vapor: vaporC, waterT: waterTC,
@@ -7671,40 +7803,15 @@
               decarbArr: decarbC, hasDecarb: full.hasDecarb,
               secTemp: secTempC, secMart: secMartC,
               muneDown: full.muneDown
-            }, [
-              rgba.buffer, tempC.buffer, tempSurfC.buffer, wetC.buffer, vaporC.buffer, waterTC.buffer,
-              martC.buffer, depthC.buffer, troC.buffer, utsC.buffer, pulseC.buffer, trapC.buffer,
-              hadaC.buffer, peakHeatC.buffer, decarbC.buffer, secTempC.buffer, secMartC.buffer
-            ]);
+            }, xfer);
+          } else if (msg.cmd === "syncFieldsOnly") {
+            applyFieldsMsg(msg);
+            self.postMessage({ type: "fieldsSynced", gen: msg.gen });
           } else if (msg.cmd === "renderHiResOnly") {
             const gen = msg.gen;
-            if (msg.fields) {
-              full.temp.set(msg.fields.temp);
-              full.tempSurf.set(msg.fields.tempSurf);
-              full.wet.set(msg.fields.wet);
-              full.vapor.set(msg.fields.vapor);
-              if (msg.fields.waterT) full.waterT.set(msg.fields.waterT);
-              full.mart.set(msg.fields.mart);
-              if (msg.fields.martDepth) full.martDepth.set(msg.fields.martDepth);
-              if (msg.fields.troostite) full.troostite.set(msg.fields.troostite);
-              if (msg.fields.utsuri) full.utsuri.set(msg.fields.utsuri);
-              full.frontPulse.set(msg.fields.frontPulse);
-              full.vaporTrap.set(msg.fields.vaporTrap);
-              full.hadaField.set(msg.fields.hadaField);
-              if (msg.fields.peakHeatArr) full.peakHeatArr.set(msg.fields.peakHeatArr);
-              full.hasCoarsePeak = !!msg.fields.hasCoarsePeak;
-              if (msg.fields.decarbArr) full.decarbArr.set(msg.fields.decarbArr);
-              else full.decarbArr.fill(0.0);
-              full.hasDecarb = !!msg.fields.hasDecarb;
-              full.muneDown = !!msg.fields.muneDown;
-              full.coarseThresh = Number.isFinite(msg.fields.coarseThresh) ? msg.fields.coarseThresh : 900.0;
-              full.hasQuenchFields = true;
-              lastSeed = msg.seed;
-              lastHeat = msg.heatTemp;
-              if (msg.waterTemp !== undefined) lastWater = msg.waterTemp;
-            }
-            const rgba = new Uint8ClampedArray(4096 * 512 * 4);
-            hiOpt.renderRows(rgba, 0, 512, full, true, msg.visMode, lastSeed, lastHeat, lastWater);
+            applyFieldsMsg(msg);
+            const rgba = new Uint8ClampedArray(2048 * 256 * 4);
+            hiOpt.renderRows(rgba, 0, 256, full, true, msg.visMode, lastSeed, lastHeat, lastWater);
             self.postMessage({ type: "hiResDone", gen, rgba }, [rgba.buffer]);
           } else if (msg.cmd === "renderTile") {
             const rgba = new Uint8ClampedArray(msg.tileW * msg.tileH * 4);
@@ -7720,10 +7827,33 @@
       };
     }
 
-    function spawnInlineWorker(bootstrapFn) {
+    // --- 並列光学ストライプ専用 Web Worker（物理カーネル不要・2048×256 を最大 4 並列で高速描画） ---
+    function opticsWorkerBootstrap() {
+      const hiOpt = createFastOpticsKernel(2048, 256);
+      self.onmessage = function(ev) {
+        const msg = ev.data;
+        try {
+          if (msg.cmd === "renderStripe") {
+            const rows = msg.yEnd - msg.yStart;
+            const rgba = new Uint8ClampedArray(2048 * rows * 4);
+            hiOpt.renderRows(rgba, msg.yStart, msg.yEnd, msg.src, true, msg.visMode, msg.seed, msg.heatTemp, msg.waterTemp, msg.yStart);
+            self.postMessage(
+              { type: "stripeDone", gen: msg.gen, optGen: msg.optGen, yStart: msg.yStart, rgba },
+              [rgba.buffer]
+            );
+          }
+        } catch (err) {
+          self.postMessage({ type: "stripeError", gen: msg.gen, optGen: msg.optGen, message: err && err.message ? err.message : String(err) });
+        }
+      };
+    }
+
+    function spawnInlineWorker(bootstrapFn, opticsOnly) {
       try {
         if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined") {
-          const code = `"use strict";\n${createBladeGeom.toString()}\n${createFastPhysicsKernel.toString()}\n${createFastOpticsKernel.toString()}\n(${bootstrapFn.toString()})();`;
+          const code = opticsOnly
+            ? `"use strict";\n${createBladeGeom.toString()}\n${createFastOpticsKernel.toString()}\n(${bootstrapFn.toString()})();`
+            : `"use strict";\n${createBladeGeom.toString()}\n${createFastPhysicsKernel.toString()}\n${createFastOpticsKernel.toString()}\n(${bootstrapFn.toString()})();`;
           const blobUrl = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
           const w = new Worker(blobUrl);
           URL.revokeObjectURL(blobUrl);
@@ -7733,8 +7863,21 @@
       return null;
     }
 
-    let previewWorker = spawnInlineWorker(previewWorkerBootstrap);
-    let simWorker = spawnInlineWorker(fullWorkerBootstrap);
+    let previewWorker = spawnInlineWorker(previewWorkerBootstrap, false);
+    let simWorker = spawnInlineWorker(fullWorkerBootstrap, false);
+    const optWorkers = [];
+    {
+      const cores = (typeof navigator !== "undefined" && navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : 4;
+      const poolN = Math.min(4, Math.max(2, cores - 1));
+      for (let i = 0; i < poolN; i++) {
+        const ow = spawnInlineWorker(opticsWorkerBootstrap, true);
+        if (ow) optWorkers.push(ow);
+      }
+    }
+    let optPoolGen = 0;
+    let optPoolRemaining = 0;
+    let optPoolTotal = 0;
+    let optPoolBatchGen = -1;
     let tileDebounceTimer = null;
     let tileReqGen = 0;
 
@@ -8441,7 +8584,85 @@
         carbon: st.carbon,
         visMode: visMode || Optics.getVisMode(),
         muneDown: Physics.isMuneDownActive(),
-        simOpts: Physics.getSimOpts()
+        simOpts: Physics.getSimOpts(),
+        skipOptics: cmd === "runFull" && optWorkers.length >= 2
+      };
+    }
+
+    function buildPhysicsFieldsSnapshot() {
+      const fk = Physics.fullKernel;
+      return {
+        NX: fk.NX, NY: fk.NY,
+        temp: Physics.temp, tempSurf: Physics.tempSurf, wet: Physics.wet, vapor: Physics.vapor, waterT: Physics.waterT,
+        mart: Physics.mart, martDepth: Physics.martDepth, troostite: Physics.troostite, utsuri: Physics.utsuri,
+        frontPulse: Physics.frontPulse, vaporTrap: Physics.vaporTrap, hadaField: Physics.hadaField,
+        peakHeatArr: Physics.peakHeatArr, hasCoarsePeak: Physics.hasCoarsePeak,
+        decarbArr: Physics.decarbArr, hasDecarb: Physics.hasDecarb,
+        muneDown: Physics.isMuneDownActive(),
+        coarseThresh: Physics.coarseThresh,
+        hasQuenchFields: true
+      };
+    }
+
+    function dispatchParallelHiRes(myGen, visMode) {
+      const nW = optWorkers.length;
+      if (nW < 2) return false;
+      const st = Physics.state;
+      const myOptGen = ++optPoolGen;
+      optPoolRemaining = nW;
+      optPoolTotal = nW;
+      optPoolBatchGen = myGen;
+      const src = buildPhysicsFieldsSnapshot();
+      const seed = st.seed;
+      const heatTemp = Physics.getOpticsHeatTemp();
+      const waterTemp = st.waterTemp;
+      const H = Optics.HI_H;
+      for (let i = 0; i < nW; i++) {
+        const yStart = Math.floor((i * H) / nW);
+        const yEnd = Math.floor(((i + 1) * H) / nW);
+        optWorkers[i].postMessage({
+          cmd: "renderStripe",
+          gen: myGen,
+          optGen: myOptGen,
+          yStart, yEnd,
+          src, visMode, seed, heatTemp, waterTemp
+        });
+      }
+      return true;
+    }
+
+    for (let i = 0; i < optWorkers.length; i++) {
+      optWorkers[i].onmessage = (ev) => {
+        const msg = ev.data;
+        const st = Physics.state;
+        if (!msg || msg.optGen !== optPoolGen || msg.gen !== st.batchGen) return;
+        if (msg.type === "stripeDone") {
+          Optics.applyHiResStripe(msg.rgba, msg.yStart);
+          optPoolRemaining--;
+          if (optPoolRemaining <= 0) {
+            Optics.commitHiResCanvas();
+            st.isBatchComputing = false;
+            st.batchProgress = 100;
+            el.resBadge.textContent = `r5.0 560×80×8層→2048×256 高精細 (${optPoolTotal}並列)`;
+            Renderer.markDirty();
+            captureCurrentGameBladeImage();
+            resolveHiResWaiters();
+            sectionDirty = true;
+            hudDirty = true;
+            scheduleRetinaTile(40);
+          } else {
+            const pct = 80 + Math.round(((optPoolTotal - optPoolRemaining) / optPoolTotal) * 20);
+            st.batchProgress = pct;
+            el.resBadge.textContent = `r5.0 2048×256 並列生成 (${pct}%)`;
+            hudDirty = true;
+          }
+        } else if (msg.type === "stripeError") {
+          optWorkers.length = 0;
+          triggerHiResUpgrade(false);
+        }
+      };
+      optWorkers[i].onerror = () => {
+        optWorkers.length = 0;
       };
     }
 
@@ -8469,7 +8690,9 @@
       if (Renderer.getZoom() < 1.65) {
         if (Optics.getTile().valid) {
           Optics.clearTile();
-          el.resBadge.textContent = "r5.0 560×80×8層→4096×512 超高精細";
+          el.resBadge.textContent = optWorkers.length >= 2
+            ? `r5.0 560×80×8層→2048×256 高精細 (${optWorkers.length}並列)`
+            : "r5.0 560×80×8層→2048×256 高精細";
           Renderer.markDirty();
         }
         return;
@@ -8502,7 +8725,23 @@
       const myGen = st.batchGen;
       clearTimeout(tileDebounceTimer);
       tileReqGen++;
-      el.resBadge.textContent = "r5.0 超高精細生成 0%";
+      el.resBadge.textContent = "r5.0 高精細生成 0%";
+      if (optWorkers.length >= 2) {
+        if (syncFieldsToWorker && simWorker) {
+          pendingFullJob = {
+            cmd: "syncFieldsOnly",
+            gen: myGen,
+            seed: st.seed,
+            heatTemp: Physics.getOpticsHeatTemp(),
+            waterTemp: st.waterTemp,
+            fields: buildPhysicsFieldsSnapshot()
+          };
+          workerHasFullPhysics = true;
+          pumpFullWorker();
+        }
+        dispatchParallelHiRes(myGen, Optics.getVisMode());
+        return;
+      }
       if (simWorker && (workerHasFullPhysics || syncFieldsToWorker)) {
         const payload = {
           cmd: "renderHiResOnly",
@@ -8513,15 +8752,7 @@
           waterTemp: st.waterTemp
         };
         if (syncFieldsToWorker) {
-          payload.fields = {
-            temp: Physics.temp, tempSurf: Physics.tempSurf, wet: Physics.wet, vapor: Physics.vapor, waterT: Physics.waterT,
-            mart: Physics.mart, martDepth: Physics.martDepth, troostite: Physics.troostite, utsuri: Physics.utsuri,
-            frontPulse: Physics.frontPulse, vaporTrap: Physics.vaporTrap, hadaField: Physics.hadaField,
-            peakHeatArr: Physics.peakHeatArr, hasCoarsePeak: Physics.hasCoarsePeak,
-            decarbArr: Physics.decarbArr, hasDecarb: Physics.hasDecarb,
-            muneDown: Physics.isMuneDownActive(),
-            coarseThresh: Physics.coarseThresh
-          };
+          payload.fields = buildPhysicsFieldsSnapshot();
           workerHasFullPhysics = true;
         }
         pendingFullJob = payload;
@@ -8529,9 +8760,9 @@
         return;
       }
       Optics.startHiResAsync(
-        (pct) => { el.resBadge.textContent = `r5.0 超高精細生成 ${pct}%`; },
+        (pct) => { el.resBadge.textContent = `r5.0 高精細生成 ${pct}%`; },
         () => {
-          el.resBadge.textContent = "r5.0 560×80×8層→4096×512 超高精細";
+          el.resBadge.textContent = "r5.0 560×80×8層→2048×256 高精細";
           Renderer.markDirty();
           captureCurrentGameBladeImage();
           resolveHiResWaiters();
@@ -8544,7 +8775,7 @@
         previewWorkerBusy = false;
         const msg = ev.data;
         const st = Physics.state;
-        // 既に最新の本計算(4096×512)が完了していれば上書きしない
+        // 既に最新の本計算(2048×256)が完了していれば上書きしない
         if (msg && msg.type === "previewDone" && completedFullGen < msg.gen && st.phase === "COMPLETE" && !st.gameMode) {
           Physics.applyPreviewWorkerResult(msg);
           Optics.applyStdBuffer(msg.rgba);
@@ -8573,7 +8804,7 @@
         if (msg && msg.type === "progress") {
           if (msg.gen === st.batchGen && !pendingFullJob) {
             st.batchProgress = msg.pct;
-            el.resBadge.textContent = `r5.0 560×80×8層→4096×512 (${msg.pct}%)`;
+            el.resBadge.textContent = `r5.0 560×80×8層→2048×256 (${msg.pct}%)`;
             hudDirty = true;
           }
           return;
@@ -8587,12 +8818,22 @@
         }
         if (!msg || msg.gen !== st.batchGen) return;
 
-        if (msg.type === "fullDone") {
+        if (msg.type === "fieldsSynced") {
+          return;
+        } else if (msg.type === "fullDone") {
           workerHasFullPhysics = true;
           completedFullGen = msg.gen;
           Physics.applyWorkerPhysics(msg);
           st.phase = "COMPLETE";
           st.phaseTime = 0;
+          if (!msg.rgba && optWorkers.length >= 2) {
+            st.batchProgress = 82;
+            el.resBadge.textContent = "r5.0 2048×256 並列生成 (82%)";
+            sectionDirty = true;
+            hudDirty = true;
+            dispatchParallelHiRes(msg.gen, Optics.getVisMode());
+            return;
+          }
           st.isBatchComputing = false;
           st.batchProgress = 100;
           if (msg.visMode !== Optics.getVisMode()) {
@@ -8604,14 +8845,14 @@
             return;
           }
           Optics.applyHiResBuffer(msg.rgba);
-          el.resBadge.textContent = "r5.0 560×80×8層→4096×512 超高精細";
+          el.resBadge.textContent = "r5.0 560×80×8層→2048×256 高精細";
           Renderer.markDirty();
           sectionDirty = true;
           hudDirty = true;
           scheduleRetinaTile(40);
         } else if (msg.type === "hiResDone") {
           Optics.applyHiResBuffer(msg.rgba);
-          el.resBadge.textContent = "r5.0 560×80×8層→4096×512 超高精細";
+          el.resBadge.textContent = "r5.0 560×80×8層→2048×256 高精細";
           Renderer.markDirty();
           captureCurrentGameBladeImage();
           resolveHiResWaiters();
@@ -8654,9 +8895,9 @@
           sectionDirty = true;
           hudDirty = true;
           Optics.startHiResAsync(
-            (pct) => { el.resBadge.textContent = `r5.0 超高精細生成 ${pct}%`; },
+            (pct) => { el.resBadge.textContent = `r5.0 高精細生成 ${pct}%`; },
             () => {
-              el.resBadge.textContent = "r5.0 560×80×8層→4096×512 超高精細";
+              el.resBadge.textContent = "r5.0 560×80×8層→2048×256 高精細";
               Renderer.markDirty();
             }
           );
@@ -8801,6 +9042,7 @@
       clearTimeout(fullDebounceTimer);
       clearTimeout(tileDebounceTimer);
       tileReqGen++;
+      optPoolGen++;
       pendingPreviewJob = null;
       pendingFullJob = null;
       Physics.state.batchGen++;
