@@ -2977,13 +2977,13 @@
 
       // 抜山沸騰曲線・反応拡散定数（静的 MFB 事前計算と完全共有）
       const T_MFB_BASE = 436.0;
-      const K_SUB = 2.40;
-      const K_SCALE = 365.0;
+      const K_SUB = 2.45;
+      const K_SCALE = 380.0;
       const K_VAP = 290.0;
-      const K_HEIGHT = 140.0;
+      const K_HEIGHT = 82.0;
       const K_GEOM = 270.0;
       const K_WAKE = 88.0;
-      const MUNE_BLANKET = 250.0;
+      const MUNE_BLANKET = 270.0;
 
       // 切先の3面冷却による帽子・大返り到達指標（光学・診断参照用）
       const effKaeriReach = clamp(1.25 + 0.55 * heatNorm + 0.34 * (subFactor - 1.0) - 0.52 * lowChill, 0.28, 1.95);
@@ -3023,6 +3023,8 @@
         let colMax = 1020.0;
         const kaeriW = kKaeriWCol[ix];
         const mNoise = muneNoiseCol[ix];
+        const sNormCol = shinogiNormYArr[ix];
+        const invSNorm = 1.0 / Math.max(0.05, sNormCol);
         for (let iy = 0; iy < NY; iy++) {
           const idx = iy * NX + ix;
           const ny = iy * invNyM1;
@@ -3050,7 +3052,9 @@
           const gEff = grainNoiseField[idx] * grainGrowth;
           const carbAcc = 1.0 - 0.65 * Math.pow(lowCarb, 1.20); // 低温は未固溶炭化物核生成でパーライト化が速い
           const isMune = isMuneArr[idx];
-          const munePen = (!muneDown && isMune) ? 0.82 : 1.0;
+          const shAbove = isMune ? clamp((sNormCol - ny) * invSNorm, 0.0, 1.0) : 0.0;
+          // 鎬筋直上の急激な段差を廃し、鎬地奥へ進むにつれて滑らかに減衰（条件次第で高い丁子頭が鎬を越える）
+          const munePen = (!muneDown && isMune) ? (1.0 - 0.18 * clamp(shAbove * 2.0, 0.0, 1.0)) : 1.0;
 
           const tau0 = clamp(0.76 * Math.exp(3.4 * (locCSkin - 0.78)) * Math.pow(gEff, 0.88) * carbAcc * seedTauScale, 0.12, 3.8);
           const tau1 = clamp(tau0 * 1.04 * munePen, 0.12, 3.8);
@@ -3062,7 +3066,7 @@
           invTauNose3Arr[idx] = 1.0 / tau3;
           msSkinArr[idx] = getMsTemp(locCSkin);
 
-          // 静的幾何エッジ破膜＋スケール＋棟蒸気ブランケットの MFB オフセット（毎ステップの再計算を撤廃）
+          // 静的幾何エッジ破膜＋スケール＋連続上昇蒸気ブランケット（鎬筋を跨いで連続接続し、高温・冷水・高炭素で鎬越え焼刃を許可）
           const thick = thickMmArr[idx];
           const thinEdge = thick < 2.2 ? clamp((2.2 - thick) * (1.0 / 1.45), 0.0, 1.0) : 0.0;
           const kTipBoost = isKissakiArr[idx] ? clamp((2.6 - thick) * (1.0 / 1.9), 0.0, 1.0) * 0.72 : 0.0;
@@ -3073,13 +3077,31 @@
           if (kTipBoost > geomEdge) geomEdge = kTipBoost;
           if (kKaeriBoost > geomEdge) geomEdge = kKaeriBoost;
           const muneOpen = mcLoc > kKaeriBoost ? mcLoc : kKaeriBoost;
-          const muneBlanketDrop = (!muneDown && isMune) ? MUNE_BLANKET * (1.0 - 0.85 * muneOpen) : 0.0;
-          let heightDrop = 0.0;
-          if (!muneDown && !isMune && !isKissakiArr[idx]) {
-            const hN = clamp(hNormArr[idx], 0.0, 1.0);
-            heightDrop = K_HEIGHT * hN * hN * Math.sqrt(hN);
+          let blanketDrop = 0.0;
+          let ridgeBoost = 0.0;
+          if (!muneDown && !isKissakiArr[idx]) {
+            if (!isMune) {
+              const hN = clamp(hNormArr[idx], 0.0, 1.0);
+              blanketDrop = K_HEIGHT * hN * hN * Math.sqrt(hN);
+            } else {
+              // 鎬筋(shAbove=0)では平地上端(K_HEIGHT)と連続接続し、鎬地奥(shAbove→0.65)で MUNE_BLANKET へ滑らか遷移
+              const shRamp = clamp(shAbove / 0.65, 0.0, 1.0);
+              const shSmooth = shRamp * shRamp * (3.0 - 2.0 * shRamp);
+              const shBlanket = K_HEIGHT + (MUNE_BLANKET - K_HEIGHT) * shSmooth;
+              blanketDrop = shBlanket * (1.0 - 0.86 * muneOpen);
+            }
+            // 鎬筋の鈍角稜線での局所蒸気膜剥離（強いフィンガリング峰のみに作用し谷は開いたまま維持）
+            const dSh = (ny - sNormCol) * (1.0 / 0.068);
+            if (dSh > -2.2 && dSh < 2.2) {
+              const sPeak = scaleField[idx] - 0.56;
+              if (sPeak > 0.0) {
+                ridgeBoost = 32.0 * Math.exp(-dSh * dSh) * (sPeak * 3.2 < 1.0 ? sPeak * 3.2 : 1.0);
+              }
+            }
+          } else if (!muneDown && isMune) {
+            blanketDrop = MUNE_BLANKET * (1.0 - 0.85 * muneOpen);
           }
-          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge - heightDrop - muneBlanketDrop;
+          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge + ridgeBoost - blanketDrop;
         }
         colTCap[ix] = colMax;
         if (colMax > maxTCap) maxTCap = colMax;
@@ -3135,12 +3157,12 @@
         K_SUB,               // 局所サブクール度 1℃ あたりのライデンフロスト温度上昇
         K_SCALE,             // 酸化スケール・レーリーテイラー核による破膜伝播変調
         K_VAP,               // 蒸気膜蓄積による再付着抑制（丁子間の谷・足インヒビタ）
-        K_HEIGHT,            // 平地上部（鎬側）の上昇蒸気ブランケット＆厚肉抑制
+        K_HEIGHT,            // 平地上部〜鎬筋の上昇蒸気ブランケット＆厚肉抑制
         K_GEOM,              // 刃先・棟角・切先エッジの幾何学的破膜促進
         K_WAKE,              // 入水突入時の気泡巻き込み・水流せん断効果
-        MUNE_BLANKET,        // 刃下入水時のみ：上昇蒸気の篠地・鎬地への滞留抑制（繊細な断続棟焼き＆反り維持）
-        D_WX: 2.05,          // 濡れ前線の横拡散 [mm²/s]（丸みある丁子頭を保ちつつ横癒着を防止）
-        D_WY: 4.90,          // 濡れ前線の縦拡散 [mm²/s]（刃先から上へ炎の舌のように立ち上がる）
+        MUNE_BLANKET,        // 刃下入水時のみ：上昇蒸気の鎬地奥への滞留抑制（繊細な断続棟焼き＆反り維持）
+        D_WX: 2.00,          // 濡れ前線の横拡散 [mm²/s]（丸みある丁子頭を保ちつつ横癒着を防止）
+        D_WY: 5.10,          // 濡れ前線の縦拡散 [mm²/s]（刃先から上へ炎の舌のように立ち上がり条件次第で鎬を越える）
         D_VX: 12.5,          // 蒸気膜の横拡散 [mm²/s]（丁子1〜2粒幅の側方抑制・深い谷）
         D_VY: 5.80,          // 蒸気膜の縦拡散 [mm²/s]
         D_TWX: 16.0,         // 局所水温の横拡散 [mm²/s]
@@ -4597,7 +4619,7 @@
       if (isHiRes) {
         const mProbe = sampleBilinear(martArr, srcW, srcH, fxBase, fyBase);
         if (mProbe > 0.015 && mProbe < 0.985) {
-          if (ny >= sNorm || opt.muneDown) {
+          if (ny >= sNorm * 0.35 || opt.muneDown) {
             const nOrg1 = smoothNoise(xMm * 0.44, ny * 20.0, opt.seed + 307) - 0.5;
             const nOrg2 = smoothNoise(xMm * 1.12 + 7.1, ny * 46.0 + 3.7, opt.seed + 547) - 0.5;
             fx += (nOrg1 * 1.12 + nOrg2 * 0.40);
@@ -4836,8 +4858,8 @@
         }
 
         // 地景（ちけい）：小板目の暗い谷が黒く艶やかに走る表現
-        const chikei = (isHiRes && hadaTex < 0.24 && M < 0.45) ? (0.24 - hadaTex) * 36.0 : 0;
-        const baseJigane = (isKissaki ? 74 : 36) + (hadaTex - 0.5) * (isHiRes ? 27 : 23) - jigei * 15 - chikei - tro * opt.troWeight + polishStreak * 0.85 + jiNie;
+        const chikei = (isHiRes && hadaTex < 0.24 && M < 0.45) ? (0.24 - hadaTex) * 26.0 : 0;
+        const baseJigane = (isKissaki ? 58 : 22) + (hadaTex - 0.5) * (isHiRes ? 25 : 21) - jigei * 10 - chikei - tro * opt.troWeight * 0.75 + polishStreak * 0.75 + jiNie;
         const darkPocket = trap * 0.78 < 1.0 ? trap * 0.78 : 1.0;
 
         const depthFactor = clamp(D * 1.15, 0, 1);
@@ -4899,7 +4921,7 @@
         const yoLum = (yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (34.0 - 10.0 * opt.warmSoft)) * dcFade;
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
-        const utsLum = utsVeil * 17.0 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
+        const utsLum = utsVeil * 10.5 * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
 
         const effM = clamp(microM * (1.0 - 0.30 * darkPocket), 0, 1);
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM;
@@ -4908,19 +4930,20 @@
         if (dcAmt > 0.01) {
           // 脱炭部：マットな灰味をわずかに混ぜて「眠く甘い」肌質を視覚化
           const veil = 0.22 * dcAmt;
-          lum = lum * (1.0 - veil) + 74.0 * veil;
+          lum = lum * (1.0 - veil) + 64.0 * veil;
         }
 
         if (isYokote) lum += 16;
         const warmNioi = clamp(nioiLum * 0.022, 0, 3.0);
         const coolUts = clamp(utsLum * 0.085, 0, 4.8);
-        r = lum - 3.0 + warmNioi - coolUts * 0.32;
+        r = lum - 2.5 + warmNioi - coolUts * 0.32;
         g = lum + warmNioi * 0.35;
-        b = lum + 5.5 - warmNioi * 0.25 + coolUts;
+        b = lum + 4.5 - warmNioi * 0.25 + coolUts;
       }
 
       if (Math.abs(ny - sNorm) < opt.shinogiTol) {
-        r += 54; g += 56; b += 60;
+        const shVis = 1.0 - 0.58 * M;
+        r += 48 * shVis; g += 50 * shVis; b += 54 * shVis;
       }
 
       if (T > 500) {
@@ -4967,14 +4990,14 @@
           } else {
             const jigei = hadaTex < 0.30 ? (0.30 - hadaTex) * 1.45 : 0.0;
             const polishStreak = Math.sin(ny * 460.0 + colXMm[px] * 0.45) * 2.2 + (fNoise - 0.5) * 5.0;
-            let lum = (colIsKissaki[px] ? 74 : 36) + (hadaTex - 0.5) * 23 - jigei * 15 + polishStreak * 0.85;
+            let lum = (colIsKissaki[px] ? 58 : 22) + (hadaTex - 0.5) * 21 - jigei * 10 + polishStreak * 0.75;
             if (colIsYokote[px]) lum += 16;
-            r = lum - 3.0;
+            r = lum - 2.5;
             g = lum;
-            b = lum + 5.5;
+            b = lum + 4.5;
           }
           if (Math.abs(ny - sNorm) < shinogiTol) {
-            r += 54; g += 56; b += 60;
+            r += 48; g += 50; b += 54;
           }
           const o3 = ci * 3;
           baseSteelCache[o3] = r;
