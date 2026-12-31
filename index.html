@@ -2258,14 +2258,15 @@
       currentSeed = seed;
       const rng = mulberry32(seed ^ 0x9e3779b9);
 
-      // シード固有の鍛錬・黒皮・対流傾向（1振りごとの「静と動」「穏やかな湾〜激しい皆焼」の自然な個体差）
-      seedScaleBias = (rng() - 0.50) * 0.28;
-      const seedContrast = 0.80 + rng() * 0.65;
+      // シード固有の鍛錬・黒皮・対流傾向（1振りごとの「静と動」「穏やかな互の目丁子〜激しい重花丁子」の自然な個体差）
+      seedScaleBias = (rng() - 0.50) * 0.32;
+      const seedContrast = 0.90 + rng() * 0.68;
       seedEddyAmp = 0.72 + rng() * 0.72;
-      seedVaporGain = 0.75 + rng() * 0.60;
-      seedTauScale = 0.80 + rng() * 0.42;
-      const bayFreq = 0.0085 + rng() * 0.0095;     // 静かな湾〜大クラスタ周期 約55〜120mm
-      const flakeFreq = 0.030 + rng() * 0.036;     // 黒皮剥離スケール長 約15〜33mm
+      seedVaporGain = 0.78 + rng() * 0.56;
+      seedTauScale = 0.82 + rng() * 0.38;
+      const bayFreq = 0.0080 + rng() * 0.0090;     // 静かな湾〜高い群れの大局周期 約60〜125mm
+      const groupFreq = 0.024 + rng() * 0.026;     // 丁子群・クラスタ周期 約20〜42mm
+      const fingerFreq = 0.068 + rng() * 0.052;    // レーリー・テイラー沸騰フィンガリング波長 約8.3〜14.7mm
       const segBiasFreq = 0.024 + rng() * 0.034;
       const heatWaveLen = 0.0085 + rng() * 0.0080; // 炉熱ムラ大局波長
       const heatPhase = rng() * 100.0;
@@ -2288,15 +2289,14 @@
         });
       }
 
-      // 低周波 fbm 場（波長 12〜120mm）を 1/4 解像度グリッドで計算してバイリニア補間（画質・物理を維持し 6〜8 倍高速化）
+      // 低周波 fbm 場（波長 18〜125mm）を 1/4 解像度グリッドで計算してバイリニア補間（画質・物理を維持し 6〜8 倍高速化）
       const CX = Math.max(16, (NX + 3) >> 2);
       const CY = Math.max(8, (NY + 3) >> 2);
       const CN = CX * CY;
       const cWx = new Float32Array(CN);
       const cWy = new Float32Array(CN);
       const cSBay = new Float32Array(CN);
-      const cSCoarse = new Float32Array(CN);
-      const cSMid = new Float32Array(CN);
+      const cSGroup = new Float32Array(CN);
       const cCPatch = new Float32Array(CN);
       const cGN = new Float32Array(CN);
       const cHn2D = new Float32Array(CN);
@@ -2312,9 +2312,8 @@
           const wy = fbm(xMm * 0.048 + 13.7, ny * 8.2, seed + 37);
           cWx[ci] = wx;
           cWy[ci] = wy;
-          cSBay[ci] = fbm((xMm + scaleShift * 1.7) * bayFreq, ny * 1.6, seed + 173);
-          cSCoarse[ci] = fbm((xMm + scaleShift) * flakeFreq, ny * 2.8, seed + 211);
-          cSMid[ci] = fbm((xMm + wx * 10.0) * (flakeFreq * 2.1), ny * 6.2 + wy * 1.2, seed + 317);
+          cSBay[ci] = fbm((xMm + scaleShift * 1.7) * bayFreq, ny * 1.1, seed + 173);
+          cSGroup[ci] = fbm((xMm + scaleShift) * groupFreq, ny * 1.8, seed + 211);
           cCPatch[ci] = (fbm(xMm * segBiasFreq + 7.1, ny * 4.2, seed + 607) - 0.5) * 0.22;
           cGN[ci] = 0.78 + 0.50 * fbm(xMm * 0.055 + 21.3, ny * 5.0, seed + 739);
           cHn2D[ci] = (fbm(xMm * 0.045, ny * 2.2, seed + 1559) - 0.5) * 0.32;
@@ -2363,15 +2362,13 @@
           const hVal = 0.5 + 0.36 * ring + 0.22 * (valueNoise(xMm * 0.14 + wx * 3.0, ny * 22.0, seed + 71) - 0.5);
           hadaField[idx] = hVal;
 
-          // 2. 表面酸化スケール（黒皮）付着・剥離ムラ（二峰性 S字コントラストで大局的な湾〜丸みある丁子雲を形成）
+          // 2. 表面酸化スケール＆レーリー・テイラー沸騰フィンガリング核（刃先から縦に伸びる丁子指と大局うねり）
           const sBay = cSBay[i00] * w00 + cSBay[i10] * w10 + cSBay[i01] * w01 + cSBay[i11] * w11;
-          const sCoarse = cSCoarse[i00] * w00 + cSCoarse[i10] * w10 + cSCoarse[i01] * w01 + cSCoarse[i11] * w11;
-          const sMid = cSMid[i00] * w00 + cSMid[i10] * w10 + cSMid[i01] * w01 + cSMid[i11] * w11;
-          const sFine = valueNoise(xMm * 0.16, ny * 9.0, seed + 457);
-          const flakeEdge = Math.abs(sMid - 0.5) < 0.075 ? 0.11 : 0.0; // スケール亀裂エッジは発泡核
-          const sRaw = 0.36 * sBay + 0.36 * sCoarse + 0.20 * sMid + 0.08 * sFine + flakeEdge;
-          const sCurve = clamp(0.5 + (sRaw - 0.5) * (2.05 * seedContrast) + seedScaleBias, 0.0, 1.0);
-          scaleField[idx] = sCurve * sCurve * (3.0 - 2.0 * sCurve);
+          const sGroup = cSGroup[i00] * w00 + cSGroup[i10] * w10 + cSGroup[i01] * w01 + cSGroup[i11] * w11;
+          const sFinger1 = valueNoise(xMm * fingerFreq + wx * 1.3, ny * 1.5, seed + 457);
+          const sFinger2 = valueNoise(xMm * (fingerFreq * 1.90) + wy * 1.0, ny * 3.2, seed + 509);
+          const sRaw = 0.25 * sBay + 0.23 * sGroup + 0.36 * sFinger1 + 0.16 * sFinger2;
+          scaleField[idx] = clamp(0.5 + (sRaw - 0.5) * (1.68 * seedContrast) + seedScaleBias, 0.02, 0.98);
 
           // 3. 玉鋼折り返し鍛錬による炭素偏析（±0.08〜0.14%C、鍛え肌層に沿って分布）
           const cLayer = (hVal - 0.5) * 0.14;
@@ -3043,19 +3040,20 @@
         MsSkin, MsMid, MsCore,
         mExpSkin, mExpMid, mExpCore,
         tCap: maxTCap,
-        // 抜山沸騰曲線・反応拡散パラメータ（丸みある丁子雲と深い谷を自己組織化する実物理レンジ）
-        T_MFB_BASE: 374.0,
+        // 抜山沸騰曲線・反応拡散パラメータ（刃先から立ち上がる丁子指と深い谷を自己組織化する実物理レンジ）
+        T_MFB_BASE: 418.0,
         K_SUB: 2.75,         // 局所サブクール度 1℃ あたりのライデンフロスト温度上昇
-        K_SCALE: 340.0,      // 酸化スケール親水性・亀裂による破膜温度シフト
-        K_VAP: 300.0,        // 蒸気膜蓄積による再付着抑制（長距離インヒビタ）
-        K_GEOM: 235.0,       // 刃先・棟角・切先エッジの幾何学的破膜促進
+        K_SCALE: 315.0,      // 酸化スケール・レーリーテイラー核による破膜伝播変調
+        K_VAP: 285.0,        // 蒸気膜蓄積による再付着抑制（丁子間の谷・足インヒビタ）
+        K_HEIGHT: 95.0,      // 平地上部（鎬側）の上昇蒸気ブランケット＆厚肉抑制
+        K_GEOM: 265.0,       // 刃先・棟角・切先エッジの幾何学的破膜促進
         K_WAKE: 88.0,        // 入水突入時の気泡巻き込み・水流せん断効果
         MUNE_BLANKET: 235.0, // 刃下入水時のみ：上昇蒸気の篠地・鎬地への滞留抑制（繊細な断続棟焼き＆反り維持）
-        D_WX: 5.50,          // 濡れ前線の横拡散 [mm²/s]（丸みある丁子頭）
-        D_WY: 1.65,          // 濡れ前線の縦拡散 [mm²/s]（縦櫛状の針突起を抑制）
-        D_VX: 34.0,          // 蒸気膜の長距離横拡散 [mm²/s]（インヒビタ：側方抑制・深い谷）
-        D_VY: 5.50,          // 蒸気膜の縦拡散 [mm²/s]
-        D_TWX: 18.0,         // 局所水温の横拡散 [mm²/s]
+        D_WX: 2.10,          // 濡れ前線の横拡散 [mm²/s]（丁子指の横癒着を防止）
+        D_WY: 4.60,          // 濡れ前線の縦拡散 [mm²/s]（刃先から上へ炎の舌のように立ち上がる）
+        D_VX: 12.5,          // 蒸気膜の横拡散 [mm²/s]（丁子1〜2粒幅の側方抑制・深い谷）
+        D_VY: 5.80,          // 蒸気膜の縦拡散 [mm²/s]
+        D_TWX: 16.0,         // 局所水温の横拡散 [mm²/s]
         D_TWY: 7.00,         // 局所水温の縦拡散 [mm²/s]
         C_WBL: 3200.0,       // 境界層水の実効熱容量 [J/(m²·K)]
         TAU_MIX: 1.50 - 1.00 * wFluct // 乱流混合による冷水補給時定数 [s]
@@ -3080,6 +3078,7 @@
 
       const T_MFB_BASE = p.T_MFB_BASE;
       const K_SUB = p.K_SUB, K_SCALE = p.K_SCALE, K_VAP = p.K_VAP * seedVaporGain;
+      const K_HEIGHT = p.K_HEIGHT;
       const K_GEOM = p.K_GEOM, K_WAKE = p.K_WAKE, MUNE_BLANKET = p.MUNE_BLANKET;
       const D_WX = p.D_WX, D_WY = p.D_WY, D_VX = p.D_VX, D_VY = p.D_VY;
       const D_TWX = p.D_TWX, D_TWY = p.D_TWY;
@@ -4376,10 +4375,10 @@
         blurRx: 0.85 * warmSoft * (srcW * (1 / 560)),
         blurRy: 2.25 * warmSoft * (srcH * (1 / 80)),
         blurW, invBlurW: 1.0 - blurW,
-        tightGain: 54.0 * (1.0 + 0.18 * coldSharp) * warmFade,
-        mistGain: 18.0 * (1.0 - 0.38 * coldSharp - 0.42 * warmSoft),
-        hazeGain: 11.0 * warmSoft,
-        troWeight: 21.0 * (1.0 - 0.75 * warmSoft),
+        tightGain: 50.0 * (1.0 + 0.18 * coldSharp) * warmFade,
+        mistGain: 25.0 * (1.0 - 0.34 * coldSharp - 0.38 * warmSoft),
+        hazeGain: 12.5 * warmSoft,
+        troWeight: 14.0 * (1.0 - 0.75 * warmSoft),
         yakibaWarmDrop: 18.0 * warmSoft,
         yakibaShWarmDrop: 14.0 * warmSoft,
         depthGain: 22.0 - 8.0 * warmSoft,
