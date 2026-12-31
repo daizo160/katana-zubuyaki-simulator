@@ -9596,11 +9596,28 @@
     el.btnDiffEasy.addEventListener("click", () => setForgeDifficulty("easy"));
     el.btnForgeDiff.addEventListener("click", () => setForgeDifficulty(Physics.isProForge() ? "easy" : "pro"));
 
+    function nextRandomSeed(prev) {
+      let next = prev >>> 0;
+      for (let i = 0; i < 4 && next === (prev >>> 0); i++) {
+        if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+          const a = new Uint32Array(1);
+          crypto.getRandomValues(a);
+          next = a[0] >>> 0;
+        } else {
+          next = ((Math.random() * 0x100000000) ^ Date.now()) >>> 0;
+        }
+      }
+      if (next === (prev >>> 0)) next = (next * 1664525 + 1013904223) >>> 0;
+      return next;
+    }
+
     function startForgeHeatingAction() {
       Sound.unlock();
       setDrawerOpen(false);
       cancelActivePipeline();
       resetForgeViewState(true);
+      Physics.state.seed = nextRandomSeed(Physics.state.seed);
+      Physics.fullKernel.rebuildSeedFields(Physics.state.seed);
       if (Physics.isProForge()) Physics.setForgeDist(0.25);
       Physics.state.phase = "FORGE_HEATING";
       Physics.state.phaseTime = 0;
@@ -9712,15 +9729,15 @@
     });
 
     el.btnSeed.addEventListener("click", () => {
+      if (Physics.state.gameMode && Physics.state.phase === "COMPLETE") {
+        startForgeHeatingAction();
+        return;
+      }
       Physics.state.seed = (Physics.state.seed * 1664525 + 1013904223) >>> 0;
       if (Physics.state.gameMode) {
         Physics.fullKernel.rebuildSeedFields(Physics.state.seed);
-        if (Physics.state.phase === "COMPLETE") {
-          startForgeHeatingAction();
-        } else {
-          Optics.renderStandardSync(false);
-          Renderer.markDirty();
-        }
+        Optics.renderStandardSync(false);
+        Renderer.markDirty();
         return;
       }
       runInstantFinalResult();
