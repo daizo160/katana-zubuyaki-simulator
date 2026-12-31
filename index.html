@@ -8713,8 +8713,11 @@
       }
     }
 
+    let evalModalTimer = null;
+
     function openEvalModal(ev) {
       if (!ev) return;
+      if (evalModalTimer !== null) { clearTimeout(evalModalTimer); evalModalTimer = null; }
       const isPro = ev.difficulty === "pro";
       const cTh = Number.isFinite(ev.coarseThresh) ? ev.coarseThresh : (isPro ? 880 : 900);
       el.evalDiffBadge.textContent = isPro ? "Pro" : "Easy";
@@ -8754,6 +8757,7 @@
     }
 
     function closeEvalModal() {
+      if (evalModalTimer !== null) { clearTimeout(evalModalTimer); evalModalTimer = null; }
       el.evalModal.classList.remove("open");
     }
 
@@ -10147,8 +10151,14 @@
               triggerHiResUpgrade(!workerHasFullPhysics);
               if (st.gameMode) {
                 const ev = Physics.evaluateForgeResult();
-                Sound.playResult(ev);
-                openEvalModal(ev);
+                const evalGen = st.batchGen;
+                if (evalModalTimer !== null) clearTimeout(evalModalTimer);
+                evalModalTimer = setTimeout(() => {
+                  evalModalTimer = null;
+                  if (Physics.state.batchGen !== evalGen || !Physics.state.gameMode || Physics.state.phase !== "COMPLETE") return;
+                  Sound.playResult(ev);
+                  openEvalModal(ev);
+                }, 500);
               }
             }
           } else if (st.phase === "COMPLETE") {
