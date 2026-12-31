@@ -23,10 +23,12 @@
 - **デュアル・インライン Web Worker（ゼロブロック2段階パイプライン）**
   - `Blob` + `URL.createObjectURL` により外部 JS なしで 2 本のインライン Web Worker を起動。
   - **速報 Worker（`previewWorker`）**：シミュレータモードのスライダー操作・入水向き切替時に `192 × 32 × 8層` 物理 + `1400 × 160` 光学を実行し、`simOpts`（`waterFluct` / `heatSpread` / `entryTilt`）を引き継いでメインスレッド負荷 0ms で追従。
-  - **本計算 Worker（`simWorker`）＋ 並列光学 Worker プール（`optWorkers`・2〜4 並列）**：`simWorker` が `560 × 80 × 8層` 物理（＋拡大時オンデマンド **ネイティブ Retina 1:1 タイル最大 `2560 × 960`**）を実行し、`waterT` を含む物理場を `Transferable ArrayBuffer` でゼロコピー転送する。続いて物理カーネルを持たない軽量な **`optWorkers`（CPU コア数連動 2〜4 並列）** が `2048 × 256` 高精細テクスチャを水平ストライプ分割で並列生成する（各 Worker は担当行のみ鍛え肌キャッシュを保持し、同一シード再描画時のキャッシュ再生成コストゼロ）。
-  - Worker 非対応環境向けにメインスレッド非同期チャンクフォールバック（12ms タイムスライス）を保持。
+  - **本計算・ライブ焼入 Worker（`simWorker`）＋ 並列光学 Worker プール（`optWorkers`・2〜4 並列）**：
+    - 一括計算時：`simWorker` が `560 × 80 × 8層` 物理（＋拡大時オンデマンド **ネイティブ Retina 1:1 タイル最大 `2560 × 960`**）を実行し、`waterT` を含む物理場を `Transferable ArrayBuffer` でゼロコピー転送する。続いて物理カーネルを持たない軽量な **`optWorkers`（CPU コア数連動 2〜4 並列）** が `2048 × 256` 高精細テクスチャを水平ストライプ分割で並列生成する（各 Worker は担当行のみ鍛え肌キャッシュを保持し、同一シード再描画時のキャッシュ再生成コストゼロ）。
+    - **リアルタイム焼入アニメーション時（`liveInit` / `liveStep`）**：`SUBMERGING`（水接触以降）〜 `QUENCHING` の全物理ステップ（バッチ同一の適応刻み `0.036→0.055→0.085→0.16s`）と `560 × 64` ライブ光学テクスチャ生成・沸騰強度 `boilStats` 算出を `simWorker` 側へ完全オフロードし、フレームごとに `rgba`・断面図・診断値だけをゼロコピー転送する（メインスレッドの物理・光学ブロック 0ms、泡・湯気・UI 操作を 60fps 維持）。焼入れ完了（`liveComplete`）と同時に最終 `560 × 80` 物理場を同期し、`1400 × 160` → `2048 × 256` 並列高精細へ自動昇格する（火床ゲームの過熱粗粒・脱炭履歴 `preserveForgeHistory` も完全保持）。
+  - Worker 非対応環境向けにメインスレッド適応刻みフォールバック（`computePhysicsStep`＋`560 × 64` `renderAnimSync`）および非同期チャンク（12ms タイムスライス）を保持。
 - **初回描画保証・例外隔離・iOS / iPadOS / Android 保護**
-  - 起動直後は `stdCanvas`（`1400 × 160`）を同期生成して 1 フレーム目を即座に描画。`hiResCanvas`（`2048 × 256`）および `tileCanvas`（`2560 × 960`）は事前確保の固定サイズ Canvas とし、Safari での動的リサイズによる `IndexSizeError` を構造的に排除。
+  - 起動直後は `stdCanvas`（`1400 × 160`）を同期生成して 1 フレーム目を即座に描画。`animCanvas`（`560 × 64`）・`hiResCanvas`（`2048 × 256`）・`tileCanvas`（`2560 × 960`）はいずれも事前確保の固定サイズ Canvas とし、Safari での動的リサイズによる `IndexSizeError` を構造的に排除。
   - 角丸描画は `traceRoundRect` フォールバック経由で実行し、Safari 15 以前での `ctx.roundRect` 未定義エラーを防止。
   - `overscroll-behavior: none`・`touch-action: manipulation`・iOS セーフエリア変数（`--safe-top / --safe-bottom / --safe-left / --safe-right`）・テキスト入力 `16px` フォント指定により、下ドラッグ時のプルリフレッシュ誤爆や iOS 入力フォーカス自動拡大を抑止。
   - Dirty フラグ駆動メインループ（`isAnimating || inForge || Renderer.isDirty() || Renderer.hasActiveBubbles()`）と独立 `try / catch` 隔離（異常時のみ `#diagBanner` 表示）を維持。
@@ -267,3 +269,8 @@
 | **0.35（初期値）** | 中火 | 1.04× | ~780 ℃（21〜23秒で適温帯） | 約 953 ℃ | 標準の往復加熱・刃〜棟差 約 20℃ |
 | **0.70** | 弱火・遠 | 0.55× | ~604 ℃ | 約 932 ℃ | 仕上げの微調整・均一包み込み輻射 |
 | **1.00** | 休め・徐冷 | 0.05× | 過熱時 約 -4.5 ℃/s 降温 | 約 709 ℃ | 過熱リカバリー＆熱拡散によるムラ均し（※900℃超の粗粒は不可逆） |
+
+### 9.5 リアルタイム・アニメーション高速化ベンチマーク（Node VM 実測）
+- `prepareStepConstants` で `staticMfbArr` / `wakeCoeffArr` / 逆ノーズ時間 `invTauNose0..3Arr` を事前計算＋定数ループ外巻き上げ＋インラインクランプを実施し、`stepNosePhase` 単体 **`63.49 ms → 46.03 ms`**・一括本計算（シード 1337） **`6,410 ms → 3,567 ms`**（反り `+15.62 mm` ビット一致）へ高速化。
+- アニメーション専用軽量光学パス（`560 × 64` `animCanvas`、`W <= 640` で 4 タップ温水ぼかし省略）により、1 フレーム光学描画を **`151.35 ms → 21.53 ms`（匂口、7.0 倍速）** / **`56.08 ms → 10.49 ms`（蒸気膜、5.3 倍速）** / **`151.35 ms → 11.71 ms`（火床加熱、12.9 倍速）** へ短縮。
+- さらに `SUBMERGING`〜`QUENCHING` の全物理・ライブ光学を `simWorker`（`liveInit` / `liveStep`）へ完全オフロードし、メインスレッド側の焼入中負荷を `putImageData` + Canvas 描画のみ（`< 2 ms`）へ削減。

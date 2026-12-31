@@ -2186,15 +2186,17 @@
     const austSkinArr = new Float32Array(N);
     const austMidArr = new Float32Array(N);
     const austCoreArr = new Float32Array(N);
-    const tauNose0Arr = new Float32Array(N);
-    const tauNose1Arr = new Float32Array(N);
-    const tauNose2Arr = new Float32Array(N);
-    const tauNose3Arr = new Float32Array(N);
+    const invTauNose0Arr = new Float32Array(N);
+    const invTauNose1Arr = new Float32Array(N);
+    const invTauNose2Arr = new Float32Array(N);
+    const invTauNose3Arr = new Float32Array(N);
     const msSkinArr = new Float32Array(N);
+    const staticMfbArr = new Float32Array(N);
 
     // 入水ダイナミクス（時間差入水時刻・突入時の気泡巻き込み乱流）
     const entryTimeArr = new Float32Array(N);
     const entryWakeArr = new Float32Array(N);
+    const wakeCoeffArr = new Float32Array(N);
 
     // 左下甲伏せ複合断面（NY × 4対称層）スナップショット
     const secTemp = new Float32Array(NY * 4);
@@ -2845,6 +2847,51 @@
       return { meanHeat: localMeanHeat, peakHeat: localPeakHeat };
     }
 
+    function exportForgeQuenchSnapshot() {
+      return {
+        t0: new Float32Array(t0),
+        t1: new Float32Array(t1),
+        t2: new Float32Array(t2),
+        t3: new Float32Array(t3),
+        initHeatArr: new Float32Array(initHeatArr),
+        peakHeatArr: new Float32Array(peakHeatArr),
+        decarbArr: new Float32Array(decarbArr),
+        hasCoarsePeak,
+        hasDecarb,
+        forgeIsPro,
+        coarseThresh,
+        localMeanHeat,
+        localPeakHeat,
+        localGradStress
+      };
+    }
+
+    function loadForgeQuenchSnapshot(snap, waterTemp) {
+      t0.set(snap.t0); t0Next.set(snap.t0);
+      t1.set(snap.t1); t1Next.set(snap.t1);
+      t2.set(snap.t2); t2Next.set(snap.t2);
+      t3.set(snap.t3); t3Next.set(snap.t3);
+      initHeatArr.set(snap.initHeatArr);
+      peakHeatArr.set(snap.peakHeatArr);
+      decarbArr.set(snap.decarbArr);
+      hasCoarsePeak = !!snap.hasCoarsePeak;
+      hasDecarb = !!snap.hasDecarb;
+      forgeIsPro = !!snap.forgeIsPro;
+      coarseThresh = Number.isFinite(snap.coarseThresh) ? snap.coarseThresh : 900.0;
+      localMeanHeat = Number.isFinite(snap.localMeanHeat) ? snap.localMeanHeat : 810.0;
+      localPeakHeat = Number.isFinite(snap.localPeakHeat) ? snap.localPeakHeat : 810.0;
+      localGradStress = Number.isFinite(snap.localGradStress) ? snap.localGradStress : 0.0;
+      simTime = 0;
+      noseActive = true;
+      useLocalHeat = true;
+      for (let idx = 0; idx < N; idx++) {
+        tempSurf[idx] = t0[idx];
+        temp[idx] = F0 * t0[idx] + F1 * t1[idx] + F2 * t2[idx] + F3 * t3[idx];
+      }
+      clearQuenchFields(0.25, waterTemp);
+      updateSectionSnapshot();
+    }
+
     function syncKissakiKaeriCols(kaeriReach) {
       if (kaeriReach === cachedKaeriReach) return;
       cachedKaeriReach = kaeriReach;
@@ -2921,6 +2968,16 @@
       const heatNorm = clamp((heatTemp - 810.0) / 90.0, -1.2, 1.1);
       const lowChill = clamp((800.0 - heatTemp) / 45.0, 0.0, 1.0);
 
+      // 抜山沸騰曲線・反応拡散定数（静的 MFB 事前計算と完全共有）
+      const T_MFB_BASE = 418.0;
+      const K_SUB = 2.75;
+      const K_SCALE = 315.0;
+      const K_VAP = 285.0;
+      const K_HEIGHT = 95.0;
+      const K_GEOM = 265.0;
+      const K_WAKE = 88.0;
+      const MUNE_BLANKET = 235.0;
+
       // 切先の3面冷却による帽子・大返り到達指標（光学・診断参照用）
       const effKaeriReach = clamp(1.25 + 0.55 * heatNorm + 0.34 * (subFactor - 1.0) - 0.52 * lowChill, 0.28, 1.95);
       syncKissakiKaeriCols(effKaeriReach);
@@ -2947,15 +3004,21 @@
       for (let idx = 0; idx < N; idx++) {
         entryTimeArr[idx] = clamp(entryTimeArr[idx] - minET, 0.0, 0.44);
         const eNorm = entryTimeArr[idx] / 0.44;
-        entryWakeArr[idx] = clamp(0.18 + 0.65 * Math.abs(eTilt) * 0.1 + 0.22 * (1.0 - eNorm), 0.0, 1.0);
+        const wk = clamp(0.18 + 0.65 * Math.abs(eTilt) * 0.1 + 0.22 * (1.0 - eNorm), 0.0, 1.0);
+        entryWakeArr[idx] = wk;
+        wakeCoeffArr[idx] = wk * K_WAKE;
       }
 
-      // 各セルの局所オーステナイト化率・TTTパーライトノーズ時間 τ_nose・Ms温度を事前計算
+      // 各セルの局所オーステナイト化率・逆TTTノーズ時間・Ms温度・静的MFB温度を事前計算
+      const invNyM1 = 1.0 / Math.max(1, NY - 1);
       let maxTCap = heatTemp + 35.0;
       for (let ix = 0; ix < NX; ix++) {
         let colMax = 1020.0;
+        const kaeriW = kKaeriWCol[ix];
+        const mNoise = muneNoiseCol[ix];
         for (let iy = 0; iy < NY; iy++) {
           const idx = iy * NX + ix;
+          const ny = iy * invNyM1;
           const locHeat = initHeatArr[idx] > 100.0 ? initHeatArr[idx] : (heatTemp - 18.0 * thickGradArr[idx]);
           if (locHeat + 35.0 > colMax) colMax = locHeat + 35.0;
           const locDecarb = useLocalHeat ? decarbArr[idx] : 0.0;
@@ -2979,17 +3042,32 @@
           const grainGrowth = 1.0 + 0.95 * Math.pow(clamp((locHeat - 812.0) / 70.0, 0.0, 1.35), 1.30);
           const gEff = grainNoiseField[idx] * grainGrowth;
           const carbAcc = 1.0 - 0.65 * Math.pow(lowCarb, 1.20); // 低温は未固溶炭化物核生成でパーライト化が速い
-          const munePen = (!muneDown && isMuneArr[idx]) ? 0.82 : 1.0;
+          const isMune = isMuneArr[idx];
+          const munePen = (!muneDown && isMune) ? 0.82 : 1.0;
 
           const tau0 = clamp(0.76 * Math.exp(3.4 * (locCSkin - 0.78)) * Math.pow(gEff, 0.88) * carbAcc * seedTauScale, 0.12, 3.8);
           const tau1 = clamp(tau0 * 1.04 * munePen, 0.12, 3.8);
           const tau2 = clamp((isC2 ? 0.76 * Math.exp(3.4 * (locCMid - 0.78)) : tau0) * Math.pow(gEff, 0.88) * carbAcc * seedTauScale * munePen, 0.12, 3.8);
           const tau3 = clamp((isC3 ? 0.76 * Math.exp(3.4 * (locCCore - 0.78)) : tau0) * Math.pow(gEff, 0.88) * carbAcc * seedTauScale * munePen, 0.12, 3.8);
-          tauNose0Arr[idx] = tau0;
-          tauNose1Arr[idx] = tau1;
-          tauNose2Arr[idx] = tau2;
-          tauNose3Arr[idx] = tau3;
+          invTauNose0Arr[idx] = 1.0 / tau0;
+          invTauNose1Arr[idx] = 1.0 / tau1;
+          invTauNose2Arr[idx] = 1.0 / tau2;
+          invTauNose3Arr[idx] = 1.0 / tau3;
           msSkinArr[idx] = getMsTemp(locCSkin);
+
+          // 静的幾何エッジ破膜＋スケール＋棟蒸気ブランケットの MFB オフセット（毎ステップの再計算を撤廃）
+          const thick = thickMmArr[idx];
+          const thinEdge = thick < 2.2 ? clamp((2.2 - thick) * (1.0 / 1.45), 0.0, 1.0) : 0.0;
+          const kTipBoost = isKissakiArr[idx] ? clamp((2.6 - thick) * (1.0 / 1.9), 0.0, 1.0) * 0.72 : 0.0;
+          const kKaeriBoost = (kaeriW > 0.0 && ny < kaeriW) ? clamp(1.0 - ny / kaeriW, 0.0, 1.0) * 0.85 : 0.0;
+          let geomEdge = thinEdge;
+          const mcLoc = muneCornerArr[idx] * mNoise;
+          if (mcLoc * 0.92 > geomEdge) geomEdge = mcLoc * 0.92;
+          if (kTipBoost > geomEdge) geomEdge = kTipBoost;
+          if (kKaeriBoost > geomEdge) geomEdge = kKaeriBoost;
+          const muneOpen = mcLoc > kKaeriBoost ? mcLoc : kKaeriBoost;
+          const muneBlanketDrop = (!muneDown && isMune) ? MUNE_BLANKET * (1.0 - 0.85 * muneOpen) : 0.0;
+          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge - muneBlanketDrop;
         }
         colTCap[ix] = colMax;
         if (colMax > maxTCap) maxTCap = colMax;
@@ -3041,14 +3119,14 @@
         mExpSkin, mExpMid, mExpCore,
         tCap: maxTCap,
         // 抜山沸騰曲線・反応拡散パラメータ（刃先から立ち上がる丁子指と深い谷を自己組織化する実物理レンジ）
-        T_MFB_BASE: 418.0,
-        K_SUB: 2.75,         // 局所サブクール度 1℃ あたりのライデンフロスト温度上昇
-        K_SCALE: 315.0,      // 酸化スケール・レーリーテイラー核による破膜伝播変調
-        K_VAP: 285.0,        // 蒸気膜蓄積による再付着抑制（丁子間の谷・足インヒビタ）
-        K_HEIGHT: 95.0,      // 平地上部（鎬側）の上昇蒸気ブランケット＆厚肉抑制
-        K_GEOM: 265.0,       // 刃先・棟角・切先エッジの幾何学的破膜促進
-        K_WAKE: 88.0,        // 入水突入時の気泡巻き込み・水流せん断効果
-        MUNE_BLANKET: 235.0, // 刃下入水時のみ：上昇蒸気の篠地・鎬地への滞留抑制（繊細な断続棟焼き＆反り維持）
+        T_MFB_BASE,
+        K_SUB,               // 局所サブクール度 1℃ あたりのライデンフロスト温度上昇
+        K_SCALE,             // 酸化スケール・レーリーテイラー核による破膜伝播変調
+        K_VAP,               // 蒸気膜蓄積による再付着抑制（丁子間の谷・足インヒビタ）
+        K_HEIGHT,            // 平地上部（鎬側）の上昇蒸気ブランケット＆厚肉抑制
+        K_GEOM,              // 刃先・棟角・切先エッジの幾何学的破膜促進
+        K_WAKE,              // 入水突入時の気泡巻き込み・水流せん断効果
+        MUNE_BLANKET,        // 刃下入水時のみ：上昇蒸気の篠地・鎬地への滞留抑制（繊細な断続棟焼き＆反り維持）
         D_WX: 2.10,          // 濡れ前線の横拡散 [mm²/s]（丁子指の横癒着を防止）
         D_WY: 4.60,          // 濡れ前線の縦拡散 [mm²/s]（刃先から上へ炎の舌のように立ち上がる）
         D_VX: 12.5,          // 蒸気膜の横拡散 [mm²/s]（丁子1〜2粒幅の側方抑制・深い谷）
@@ -3076,23 +3154,28 @@
       const fluctScale = (0.18 + 1.42 * wFluct) * seedEddyAmp;
       updateEddyField(tSim, fluctScale);
 
-      const T_MFB_BASE = p.T_MFB_BASE;
-      const K_SUB = p.K_SUB, K_SCALE = p.K_SCALE, K_VAP = p.K_VAP * seedVaporGain;
-      const K_HEIGHT = p.K_HEIGHT;
-      const K_GEOM = p.K_GEOM, K_WAKE = p.K_WAKE, MUNE_BLANKET = p.MUNE_BLANKET;
-      const D_WX = p.D_WX, D_WY = p.D_WY, D_VX = p.D_VX, D_VY = p.D_VY;
-      const D_TWX = p.D_TWX, D_TWY = p.D_TWY;
-      const invCWbl = 1.0 / p.C_WBL;
+      const K_SUB = p.K_SUB, K_VAP = p.K_VAP * seedVaporGain;
+      const dWx = p.D_WX * invDx2, dWy = p.D_WY * invDy2;
+      const dVx = p.D_VX * invDx2, dVy = p.D_VY * invDy2;
+      const dTx = p.D_TWX * invDx2, dTy = p.D_TWY * invDy2;
+      const advWx = invDx * 0.12, advWy = invDy * 0.10;
+      const invCWblSens = 0.20 / p.C_WBL;
       const invTauMix = 1.0 / Math.max(0.18, p.TAU_MIX);
+      const relaxColdTw = sdt * invTauMix < 1.0 ? sdt * invTauMix : 1.0;
       const MsMidDef = p.MsMid, MsCoreDef = p.MsCore;
-      const invNxM1 = 1.0 / Math.max(1, NX - 1);
-      const invNyM1 = 1.0 / Math.max(1, NY - 1);
-      const eScaleX = (EDDY_W - 1) * invNxM1;
-      const eScaleY = (EDDY_H - 1) * invNyM1;
+      const eScaleY = (EDDY_H - 1) / Math.max(1, NY - 1);
       const airH = 48.0;
       const sdtPulse = sdt * (2.6 + 1.6 * p.subFactor);
       const sdtTrap = sdt * 2.1;
       const vapSrcGain = 1.0 * seedVaporGain;
+      const sKAlphaX = sdt * kAlphaX;
+      const sKAlphaY = sdt * kAlphaY;
+      const mcColdMult = isMuneDown ? 0.52 : 0.85;
+      const mcHotMult = isMuneDown ? 0.68 : 0.92;
+      const hasEntryWindow = tSim < 0.46;
+      const hasWakeWindow = tSim < 1.22;
+      const wFluctMixGain = 0.55 * wFluct;
+      const invNxM1Max = NX - 1;
 
       let anyHot = false;
 
@@ -3100,7 +3183,6 @@
         const row = iy * NX;
         const rowUp = (iy > 0 ? iy - 1 : 0) * NX;
         const rowDn = (iy < NY - 1 ? iy + 1 : NY - 1) * NX;
-        const ny = iy * invNyM1;
         const isC2 = isCore2Row[iy];
         const isC3 = isCore3Row[iy];
         const Ms2 = isC2 ? MsMidDef : 0.0;
@@ -3111,16 +3193,17 @@
         const ey0 = fey | 0;
         const ey1 = ey0 < EDDY_H - 1 ? ey0 + 1 : ey0;
         const tey = fey - ey0;
+        const invTey = 1.0 - tey;
         const er0 = ey0 * EDDY_W;
         const er1 = ey1 * EDDY_W;
 
         for (let ix = 0; ix < NX; ix++) {
           const idx = row + ix;
           const T0 = aT0[idx], T1 = aT1[idx], T2 = aT2[idx], T3 = aT3[idx];
-          const tEnter = entryTimeArr[idx];
 
-          // 1. 未入水セル：空中放射＋対流微冷のみ
-          if (tSim < tEnter) {
+          // 1. 未入水セル：空中放射＋対流微冷のみ（tSim >= 0.46s 以降は分岐丸ごとスキップ）
+          const tEnter = hasWakeWindow ? entryTimeArr[idx] : 0.0;
+          if (hasEntryWindow && tSim < tEnter) {
             anyHot = true;
             nWA[idx] = 0.0;
             nVA[idx] = 0.0;
@@ -3152,54 +3235,39 @@
           }
 
           const iL = ix > 0 ? idx - 1 : idx;
-          const iR = ix < NX - 1 ? idx + 1 : idx;
+          const iR = ix < invNxM1Max ? idx + 1 : idx;
           const iU = rowUp + ix;
           const iD = rowDn + ix;
 
           const w = aW[idx], v = aV[idx], Tw = aTw[idx];
-          const thick = thickMmArr[idx];
-          const isMune = isMuneArr[idx];
-          const isKissaki = isKissakiArr[idx];
           const mc = muneCornerArr[idx];
 
           // 対流渦速度 (uEddy, vEddy) [mm/s]（事前計算した水平インデックスを使用）
           const ex0 = eddyEx0[ix];
           const ex1 = eddyEx1[ix];
           const tex = eddyTex[ix];
-          const uE = (eddyU[er0 + ex0] + (eddyU[er0 + ex1] - eddyU[er0 + ex0]) * tex) * (1.0 - tey)
-                   + (eddyU[er1 + ex0] + (eddyU[er1 + ex1] - eddyU[er1 + ex0]) * tex) * tey;
-          const vE = (eddyV[er0 + ex0] + (eddyV[er0 + ex1] - eddyV[er0 + ex0]) * tex) * (1.0 - tey)
-                   + (eddyV[er1 + ex0] + (eddyV[er1 + ex1] - eddyV[er1 + ex0]) * tex) * tey;
+          const u00 = eddyU[er0 + ex0], u10 = eddyU[er1 + ex0];
+          const uE = (u00 + (eddyU[er0 + ex1] - u00) * tex) * invTey
+                   + (u10 + (eddyU[er1 + ex1] - u10) * tex) * tey;
+          const v00 = eddyV[er0 + ex0], v10 = eddyV[er1 + ex0];
+          const vE = (v00 + (eddyV[er0 + ex1] - v00) * tex) * invTey
+                   + (v10 + (eddyV[er1 + ex1] - v10) * tex) * tey;
 
-          const hotWater = clamp((Tw - bulkTw) * (1.0 / 65.0), 0.0, 1.0);
+          let hotWater = (Tw - bulkTw) * (1.0 / 65.0);
+          if (hotWater < 0.0) hotWater = 0.0; else if (hotWater > 1.0) hotWater = 1.0;
           const uW = uE;
           const vW = buoySign * (9.0 + 22.0 * v + 12.0 * hotWater) + vE;
           const absFlow = (uW < 0.0 ? -uW : uW) + (vW < 0.0 ? -vW : vW);
           const flowBoost = 1.0 + (absFlow < 63.0 ? absFlow * (1.0 / 140.0) : 0.45);
 
-          // 2. 局所サブクール度・幾何エッジ破膜・ライデンフロスト再濡れ温度 T_MFB
+          // 2. 局所サブクール度・ライデンフロスト再濡れ温度 T_MFB（静的項は staticMfbArr で事前計算済み）
           const dTsub = Tw < 98.0 ? (100.0 - Tw) : 2.0;
-          const thinEdge = thick < 2.2 ? clamp((2.2 - thick) * (1.0 / 1.45), 0.0, 1.0) : 0.0;
-          const kTipBoost = isKissaki ? clamp((2.6 - thick) * (1.0 / 1.9), 0.0, 1.0) * 0.72 : 0.0;
-          const kaeriW = kKaeriWCol[ix];
-          const kKaeriBoost = (kaeriW > 0.0 && ny < kaeriW) ? clamp(1.0 - ny / kaeriW, 0.0, 1.0) * 0.85 : 0.0;
-          let geomEdge = thinEdge;
-          const mcLoc = mc * muneNoiseCol[ix];
-          if (mcLoc * 0.92 > geomEdge) geomEdge = mcLoc * 0.92;
-          if (kTipBoost > geomEdge) geomEdge = kTipBoost;
-          if (kKaeriBoost > geomEdge) geomEdge = kKaeriBoost;
-          const dtIn = tSim - tEnter;
-          const wakeBoost = dtIn < 0.75 ? entryWakeArr[idx] * (1.0 - dtIn * (1.0 / 0.75)) * K_WAKE : 0.0;
-          const muneOpen = mcLoc > kKaeriBoost ? mcLoc : kKaeriBoost;
-          const muneBlanketDrop = (!isMuneDown && isMune) ? MUNE_BLANKET * (1.0 - 0.85 * muneOpen) : 0.0;
-          const locScale = scaleField[idx];
-          const T_MFB = T_MFB_BASE
-            + K_SUB * dTsub
-            + K_SCALE * (locScale - 0.48)
-            - K_VAP * v
-            + K_GEOM * geomEdge
-            + wakeBoost
-            - muneBlanketDrop;
+          let wakeBoost = 0.0;
+          if (hasWakeWindow) {
+            const dtIn = tSim - tEnter;
+            if (dtIn < 0.75) wakeBoost = wakeCoeffArr[idx] * (1.0 - dtIn * (1.0 / 0.75));
+          }
+          const T_MFB = staticMfbArr[idx] + K_SUB * dTsub - K_VAP * v + wakeBoost;
 
           // 低温・既濡れセルは蒸気膜／水温の移流拡散計算をスキップして高速緩和
           const coldWet = T0 < 175.0 && w > 0.92 && v < 0.08;
@@ -3210,14 +3278,14 @@
           if (coldWet) {
             nw = 1.0;
             nv = v * 0.75;
-            nTw = Tw + (bulkTw - Tw) * (sdt * invTauMix < 1.0 ? sdt * invTauMix : 1.0);
+            nTw = Tw + (bulkTw - Tw) * relaxColdTw;
             nWA[idx] = 1.0;
             nVA[idx] = nv;
             nTwA[idx] = nTw;
             let lf = (360.0 - T0) * (1.0 / 260.0);
             if (lf > 1.0) lf = 1.0;
             hEff = (4600.0 + 4200.0 * (subClamp > 0.1 ? subClamp : 0.1) * flowBoost) * (0.85 + 0.75 * lf);
-            if (mc > 0.0) hEff *= (1.0 + (isMuneDown ? 0.52 : 0.85) * mc);
+            if (mc > 0.0) hEff *= (1.0 + mcColdMult * mc);
           } else {
             // 3. 双安定 抜山沸騰・濡れ前線 w PDE（Patankar陰的風上拡散：全解像度で無条件安定）
             const phi = (T_MFB - T0) * (1.0 / 92.0) + 0.42 * w;
@@ -3228,10 +3296,10 @@
               supW = 1.65 + 2.2 * (-phi < 1.8 ? -phi : 1.8);
             }
             if (T0 < 290.0) growW += (290.0 - T0) * 0.025;
-            const aWL = D_WX * invDx2 + (uE > 0.0 ? uE * invDx * 0.12 : 0.0);
-            const aWR = D_WX * invDx2 + (uE < 0.0 ? -uE * invDx * 0.12 : 0.0);
-            const aWU = D_WY * invDy2 + (vE > 0.0 ? vE * invDy * 0.10 : 0.0);
-            const aWD = D_WY * invDy2 + (vE < 0.0 ? -vE * invDy * 0.10 : 0.0);
+            const aWL = dWx + (uE > 0.0 ? uE * advWx : 0.0);
+            const aWR = dWx + (uE < 0.0 ? -uE * advWx : 0.0);
+            const aWU = dWy + (vE > 0.0 ? vE * advWy : 0.0);
+            const aWD = dWy + (vE < 0.0 ? -vE * advWy : 0.0);
             nw = (w + sdt * (aWL * aW[iL] + aWR * aW[iR] + aWU * aW[iU] + aWD * aW[iD] + growW))
                / (1.0 + sdt * (aWL + aWR + aWU + aWD + growW + supW));
             if (nw < 0.0) nw = 0.0; else if (nw > 1.0) nw = 1.0;
@@ -3240,12 +3308,17 @@
             // 4. 抜山沸騰曲線 hEff(T0, w, dTsub, v, |u_w|)
             const hFilm = (640.0 + 480.0 * subClamp) / (1.0 + 0.42 * v);
             let nucShape = 1.0;
-            if (T0 > 460.0) nucShape = Math.max(0.28, 1.0 - (T0 - 460.0) * (1.0 / 480.0));
-            else if (T0 < 240.0) nucShape = Math.max(0.32, 0.32 + 0.68 * (T0 - 100.0) * (1.0 / 140.0));
+            if (T0 > 460.0) {
+              nucShape = 1.0 - (T0 - 460.0) * (1.0 / 480.0);
+              if (nucShape < 0.28) nucShape = 0.28;
+            } else if (T0 < 240.0) {
+              nucShape = 0.32 + 0.68 * (T0 - 100.0) * (1.0 / 140.0);
+              if (nucShape < 0.32) nucShape = 0.32;
+            }
             const hNuc = (13800.0 + 6200.0 * (subClamp > 0.15 ? subClamp : 0.15)) * nucShape * flowBoost;
             const wCurve = nw <= 0.0001 ? 0.0 : (nw >= 0.9999 ? 1.0 : nw * (0.24 + 0.76 * Math.sqrt(nw)));
             hEff = hFilm + (hNuc - hFilm) * wCurve;
-            if (mc > 0.0) hEff *= (1.0 + (isMuneDown ? 0.68 : 0.92) * mc);
+            if (mc > 0.0) hEff *= (1.0 + mcHotMult * mc);
             if (T0 < 360.0) {
               let lf = (360.0 - T0) * (1.0 / 260.0);
               if (lf > 1.0) lf = 1.0;
@@ -3264,22 +3337,24 @@
               + (qV < 1.35 ? qV : 1.35)
             );
             const vCond = 0.58 + 0.85 * (subClamp > 0.15 ? subClamp : 0.15) + 0.30 * (flowBoost - 1.0);
-            const aVL = D_VX * invDx2 + (uW > 0.0 ? uW * invDx : 0.0);
-            const aVR = D_VX * invDx2 + (uW < 0.0 ? -uW * invDx : 0.0);
-            const aVU = D_VY * invDy2 + (vW > 0.0 ? vW * invDy : 0.0);
-            const aVD = D_VY * invDy2 + (vW < 0.0 ? -vW * invDy : 0.0);
+            const advUpos = uW > 0.0 ? uW * invDx : 0.0;
+            const advUneg = uW < 0.0 ? -uW * invDx : 0.0;
+            const advVpos = vW > 0.0 ? vW * invDy : 0.0;
+            const advVneg = vW < 0.0 ? -vW * invDy : 0.0;
+            const aVL = dVx + advUpos, aVR = dVx + advUneg;
+            const aVU = dVy + advVpos, aVD = dVy + advVneg;
             nv = (v + sdt * (aVL * aV[iL] + aVR * aV[iR] + aVU * aV[iU] + aVD * aV[iD] + vSrc))
                / (1.0 + sdt * (aVL + aVR + aVU + aVD + vCond));
             if (nv < 0.0) nv = 0.0; else if (nv > 2.4) nv = 2.4;
             nVA[idx] = nv;
 
             // 6. 2D 局所境界層水温場 Tw(x,y,t)（熱プルーム上昇・冷水巻き込み・乱流混合）
-            const qSens = qFlux * 0.20 * invCWbl;
-            const aTL = D_TWX * invDx2 + (uW > 0.0 ? uW * invDx : 0.0);
-            const aTR = D_TWX * invDx2 + (uW < 0.0 ? -uW * invDx : 0.0);
-            const aTU = D_TWY * invDy2 + (vW > 0.0 ? vW * invDy : 0.0);
-            const aTD = D_TWY * invDy2 + (vW < 0.0 ? -vW * invDy : 0.0);
-            const invTauMixLoc = invTauMix * clamp(1.0 + 0.55 * wFluct * ((flowBoost - 1.0) * 2.2 + vE * 0.03), 0.30, 2.5);
+            const qSens = qFlux * invCWblSens;
+            const aTL = dTx + advUpos, aTR = dTx + advUneg;
+            const aTU = dTy + advVpos, aTD = dTy + advVneg;
+            let mixFac = 1.0 + wFluctMixGain * ((flowBoost - 1.0) * 2.2 + vE * 0.03);
+            if (mixFac < 0.30) mixFac = 0.30; else if (mixFac > 2.5) mixFac = 2.5;
+            const invTauMixLoc = invTauMix * mixFac;
             nTw = (Tw + sdt * (aTL * aTw[iL] + aTR * aTw[iR] + aTU * aTw[iU] + aTD * aTw[iD] + qSens + invTauMixLoc * bulkTw))
                 / (1.0 + sdt * (aTL + aTR + aTU + aTD + invTauMixLoc));
             if (nTw < bulkTw - 2.0) nTw = bulkTw - 2.0; else if (nTw > 99.5) nTw = 99.5;
@@ -3319,7 +3394,7 @@
               if (T0 < 723.0 && T0 > Ms0 && xd0 < a0) {
                 const rate = CCT_RATE_LUT[T0 > 200.0 ? (T0 | 0) : 0];
                 if (rate > 0.0) {
-                  sc0 += sdt * rate / tauNose0Arr[idx];
+                  sc0 += sdt * rate * invTauNose0Arr[idx];
                   if (sc0 > 1.0) {
                     const u = sc0 - 1.0;
                     const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
@@ -3328,14 +3403,20 @@
                       xd0 = xn;
                       qLat0 += 140.0 * dXd;
                       if (T0 >= 430.0 && T0 <= 575.0) {
-                        const twW = 1.0 - Math.abs(T0 - 502.0) * (1.0 / 75.0);
-                        const tr = troostite[idx] + dXd * (twW > 0.0 ? twW : 0.0) * 1.45;
-                        troostite[idx] = tr < 1.0 ? tr : 1.0;
+                        const dT = T0 - 502.0;
+                        const twW = 1.0 - (dT < 0 ? -dT : dT) * (1.0 / 75.0);
+                        if (twW > 0.0) {
+                          const tr = troostite[idx] + dXd * twW * 1.45;
+                          troostite[idx] = tr < 1.0 ? tr : 1.0;
+                        }
                       }
                       if (T0 >= 545.0 && T0 <= 675.0) {
-                        const uw = 1.0 - Math.abs(T0 - 610.0) * (1.0 / 68.0);
-                        const ut = utsuri[idx] + dXd * (uw > 0.0 ? uw : 0.0) * (0.62 + 0.76 * hadaField[idx]) * 1.55;
-                        utsuri[idx] = ut < 1.2 ? ut : 1.2;
+                        const dU = T0 - 610.0;
+                        const uw = 1.0 - (dU < 0 ? -dU : dU) * (1.0 / 68.0);
+                        if (uw > 0.0) {
+                          const ut = utsuri[idx] + dXd * uw * (0.62 + 0.76 * hadaField[idx]) * 1.55;
+                          utsuri[idx] = ut < 1.2 ? ut : 1.2;
+                        }
                       }
                     }
                   }
@@ -3351,7 +3432,7 @@
               if (T1 < 723.0 && T1 > Ms0 && xd1 < a0) {
                 const rate = CCT_RATE_LUT[T1 > 200.0 ? (T1 | 0) : 0];
                 if (rate > 0.0) {
-                  sc1 += sdt * rate / tauNose1Arr[idx];
+                  sc1 += sdt * rate * invTauNose1Arr[idx];
                   if (sc1 > 1.0) {
                     const u = sc1 - 1.0;
                     const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
@@ -3371,7 +3452,7 @@
               if (T2 < 723.0 && T2 > m2T && xd2 < a2) {
                 const rate = CCT_RATE_LUT[T2 > 200.0 ? (T2 | 0) : 0];
                 if (rate > 0.0) {
-                  sc2 += sdt * rate / tauNose2Arr[idx];
+                  sc2 += sdt * rate * invTauNose2Arr[idx];
                   if (sc2 > 1.0) {
                     const u = sc2 - 1.0;
                     const xn = a2 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
@@ -3391,7 +3472,7 @@
               if (T3 < 723.0 && T3 > m3T && xd3 < a3) {
                 const rate = CCT_RATE_LUT[T3 > 200.0 ? (T3 | 0) : 0];
                 if (rate > 0.0) {
-                  sc3 += sdt * rate / tauNose3Arr[idx];
+                  sc3 += sdt * rate * invTauNose3Arr[idx];
                   if (sc3 > 1.0) {
                     const u = sc3 - 1.0;
                     const xn = a3 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
@@ -3423,8 +3504,8 @@
 
           const sL2 = sdt * invL2Arr[idx] * kMult;
           const bSurf = sdt * hEff * invC0Arr[idx];
-          const sKXl = sdt * kAlphaX * kMult;
-          const sKYl = sdt * kAlphaY * kMult;
+          const sKXl = sKAlphaX * kMult;
+          const sKYl = sKAlphaY * kMult;
           const c01 = sL2 * C01_0, l10 = sL2 * L10_1;
           const c12 = sL2 * C12_1, l21 = sL2 * L21_2;
           const c23 = sL2 * C23_2, l32 = sL2 * L32_3;
@@ -3486,10 +3567,12 @@
       const bulkTw = p.waterTemp;
       const tCap = p.tCap;
       const subOpt = p.subFactor;
-      const hConvBase = 4800.0 + 4400.0 * clamp(subOpt, 0.15, 1.35);
-      const hFilmRem = 720.0 + 480.0 * clamp(subOpt, 0.15, 1.35);
-      const relaxTw = Math.min(1.0, sdt * 1.6);
-      const relaxW = Math.min(1.0, sdt * 1.35);
+      const subC = subOpt < 0.15 ? 0.15 : (subOpt > 1.35 ? 1.35 : subOpt);
+      const hConvBase = 4800.0 + 4400.0 * subC;
+      const hFilmRem = 720.0 + 480.0 * subC;
+      const relaxTw = sdt * 1.6 < 1.0 ? sdt * 1.6 : 1.0;
+      const relaxW = sdt * 1.35 < 1.0 ? sdt * 1.35 : 1.0;
+      const relaxWLow = relaxW * 0.25;
       const MsMidDef = p.MsMid, MsCoreDef = p.MsCore;
 
       for (let iy = 0; iy < NY; iy++) {
@@ -3506,16 +3589,19 @@
           const Tw = aTw[idx] + (bulkTw - aTw[idx]) * relaxTw;
           aTw[idx] = Tw;
           const wNow = aW[idx];
-          const wMix = T0 < 380.0 ? Math.min(1.0, wNow + (1.0 - wNow) * relaxW) : Math.min(1.0, wNow + (1.0 - wNow) * (relaxW * 0.25));
+          let wMix = T0 < 380.0 ? (wNow + (1.0 - wNow) * relaxW) : (wNow + (1.0 - wNow) * relaxWLow);
+          if (wMix > 1.0) wMix = 1.0;
           aW[idx] = wMix;
 
-          const hConv = hConvBase * (1.0 + 0.45 * clamp((T0 - 100.0) * (1.0 / 260.0), 0.0, 1.0));
+          let hcFac = (T0 - 100.0) * (1.0 / 260.0);
+          if (hcFac < 0.0) hcFac = 0.0; else if (hcFac > 1.0) hcFac = 1.0;
+          const hConv = hConvBase * (1.0 + 0.45 * hcFac);
           let hEff = T0 < 380.0 ? (hFilmRem + (hConv - hFilmRem) * (0.25 + 0.75 * wMix)) : (hFilmRem + (hConv - hFilmRem) * (wMix * wMix));
           if (mc > 0.0) hEff *= (1.0 + 0.45 * mc);
 
           const xdAvg = F0 * diffFrac0[idx] + F1 * diffFrac1[idx] + F2 * diffFrac2[idx] + F3 * diffFrac3[idx];
           const mAvg = martDepth[idx];
-          const kMult = 1.0 + 0.72 * xdAvg + 0.25 * mAvg + 0.12;
+          const kMult = 1.12 + 0.72 * xdAvg + 0.25 * mAvg;
 
           const sL2 = sdt * invL2Arr[idx] * kMult;
           const bSurf = sdt * hEff * invC0Arr[idx];
@@ -3570,7 +3656,7 @@
             if (nT2 > m2T && nT2 < 723.0 && diffFrac2[idx] < a2) {
               const rate = CCT_RATE_LUT[nT2 > 200.0 ? (nT2 | 0) : 0];
               if (rate > 0.0) {
-                const sc = scheil2[idx] + sdt * rate / tauNose2Arr[idx];
+                const sc = scheil2[idx] + sdt * rate * invTauNose2Arr[idx];
                 scheil2[idx] = sc;
                 if (sc > 1.0) { const u = sc - 1.0; const xn = a2 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]); if (xn > diffFrac2[idx]) diffFrac2[idx] = xn; }
               }
@@ -3583,7 +3669,7 @@
             if (nT3 > m3T && nT3 < 723.0 && diffFrac3[idx] < a3) {
               const rate = CCT_RATE_LUT[nT3 > 200.0 ? (nT3 | 0) : 0];
               if (rate > 0.0) {
-                const sc = scheil3[idx] + sdt * rate / tauNose3Arr[idx];
+                const sc = scheil3[idx] + sdt * rate * invTauNose3Arr[idx];
                 scheil3[idx] = sc;
                 if (sc > 1.0) { const u = sc - 1.0; const xn = a3 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]); if (xn > diffFrac3[idx]) diffFrac3[idx] = xn; }
               }
@@ -3601,11 +3687,38 @@
       t3 = nT3A; t3Next = aT3;
     }
 
+    function getAdaptiveSdt() {
+      return noseActive ? (simTime < 1.8 ? 0.036 : (simTime < 3.6 ? 0.055 : 0.085)) : 0.16;
+    }
+
     function stepSub(sdt, p, updateSurf) {
       hasQuenchFields = true;
       simTime += sdt;
       if (noseActive) stepNosePhase(sdt, p, updateSurf);
       else stepFastCoolPhase(sdt, p, updateSurf);
+    }
+
+    function sampleBoilStatsKernel(waterTemp) {
+      const tBoilStart = Math.max(92.0, waterTemp + 32.0);
+      let sBoil = 0, hotCnt = 0, sv = 0, sw = 0, sc = 0;
+      for (let i = 0; i < N; i += 8) {
+        const tv = t0[i];
+        sv += vapor[i];
+        sw += wet[i];
+        if (tv > tBoilStart) {
+          let u = (tv - tBoilStart) * (1.0 / 520.0);
+          if (u > 1.0) u = 1.0;
+          sBoil += Math.pow(u, 0.72);
+          if (tv > 100.0) hotCnt++;
+        }
+        sc++;
+      }
+      return {
+        boilPow: sc > 0 ? sBoil / sc : 0,
+        boilFrac: sc > 0 ? hotCnt / sc : 0,
+        meanVapor: sc > 0 ? sv / sc : 0,
+        meanWet: sc > 0 ? sw / sc : 0
+      };
     }
 
     function computeCoreTempFast(waterTemp) {
@@ -4034,11 +4147,13 @@
       set muneDown(v) { muneDown = !!v; },
       get hasQuenchFields() { return hasQuenchFields; },
       set hasQuenchFields(v) { hasQuenchFields = !!v; },
+      get noseActive() { return noseActive; },
       get simTime() { return simTime; },
       set simTime(v) { simTime = v; },
       rebuildSeedFields, resetFields, stepForgeHeating, recordPrePullTemps, stepForgeAirTransfer,
-      captureForgeHeatForQuench,
-      prepareStepConstants, stepSub, computeCoreTempFast, syncTempSurfFinal,
+      captureForgeHeatForQuench, exportForgeQuenchSnapshot, loadForgeQuenchSnapshot,
+      prepareStepConstants, getAdaptiveSdt, stepSub, sampleBoilStats: sampleBoilStatsKernel,
+      computeCoreTempFast, syncTempSurfFinal,
       computeDiagnostics, evaluateForgeResult, runFullBatch
     };
   }
@@ -4371,7 +4486,7 @@
         invWarmSoft: 1.0 - warmSoft,
         coldShapeK: 0.65 * coldSharp,
         invColdShapeK: 1.0 - 0.65 * coldSharp,
-        doWarmBlur: warmSoft > 0.08,
+        doWarmBlur: W > 640 && warmSoft > 0.08,
         blurRx: 0.85 * warmSoft * (srcW * (1 / 560)),
         blurRy: 2.25 * warmSoft * (srcH * (1 / 80)),
         blurW, invBlurW: 1.0 - blurW,
@@ -5093,6 +5208,7 @@
       state.coreTemp = 25.0;
       state.crackRisk = 0.0;
       state.liftThreshold = getLiftThresholdTemp();
+      cachedStepParams = null;
       const md = isMuneDownActive();
       fullKernel.muneDown = md;
       fullKernel.resetFields(25.0, 0.0);
@@ -5102,6 +5218,8 @@
       }
       syncTotalSoriAndSpine();
     }
+
+    let cachedStepParams = null;
 
     function getSimOpts() {
       return {
@@ -5122,7 +5240,9 @@
       state.liftThreshold = getLiftThresholdTemp();
       fullKernel.muneDown = isMuneDownActive();
       fullKernel.rebuildSeedFields(state.seed);
-      fullKernel.resetFields(T0, 0.25, Object.assign(getSimOpts(), { waterTemp: state.waterTemp }));
+      const opts = Object.assign(getSimOpts(), { waterTemp: state.waterTemp });
+      fullKernel.resetFields(T0, 0.25, opts);
+      cachedStepParams = fullKernel.prepareStepConstants(T0, state.waterTemp, state.carbon, isMuneDownActive(), opts);
       syncTotalSoriAndSpine();
     }
 
@@ -5161,8 +5281,19 @@
       state.edgeTemp = snap.meanHeat;
       state.muneTemp = snap.meanHeat;
       state.coreTemp = Math.max(state.waterTemp + 1.0, snap.meanHeat);
+      cachedStepParams = fullKernel.prepareStepConstants(
+        state.effHeatForOptics,
+        state.waterTemp,
+        state.carbon,
+        false,
+        { waterFluct: 0.50, heatSpread: 0, entryTilt: 0 }
+      );
       syncTotalSoriAndSpine();
       return snap;
+    }
+
+    function exportForgeQuenchSnapshot() {
+      return fullKernel.exportForgeQuenchSnapshot();
     }
 
     function evaluateForgeResult() {
@@ -5170,14 +5301,22 @@
       return state.lastEval;
     }
 
-    // 通常リアルタイムアニメーション用（8層陰解法 Thomas 法）
+    // 通常リアルタイムアニメーション用（Worker非対応時フォールバック：バッチ同一の適応刻み陰解法）
     function computePhysicsStep(dt) {
-      const opts = state.gameMode ? { waterFluct: 0.50, heatSpread: 0, entryTilt: 0 } : getSimOpts();
-      const p = fullKernel.prepareStepConstants(getOpticsHeatTemp(), state.waterTemp, state.carbon, isMuneDownActive(), opts);
-      const subSteps = Math.max(1, Math.ceil(dt / 0.016));
-      const sdt = clamp(dt / subSteps, 0.001, 0.018);
-      for (let s = 0; s < subSteps; s++) {
-        fullKernel.stepSub(sdt, p, true);
+      if (!cachedStepParams) {
+        const opts = state.gameMode ? { waterFluct: 0.50, heatSpread: 0, entryTilt: 0 } : getSimOpts();
+        cachedStepParams = fullKernel.prepareStepConstants(getOpticsHeatTemp(), state.waterTemp, state.carbon, isMuneDownActive(), opts);
+      }
+      const p = cachedStepParams;
+      let rem = dt;
+      let steps = 0;
+      while (rem > 1e-5 && steps < 3) {
+        const maxSdt = fullKernel.getAdaptiveSdt();
+        const sdt = rem > maxSdt ? maxSdt : rem;
+        rem -= sdt;
+        steps++;
+        const isLast = rem <= 1e-5 || steps >= 3;
+        fullKernel.stepSub(sdt, p, isLast);
       }
       applyDiag(fullKernel.computeDiagnostics(p), false);
     }
@@ -5202,6 +5341,15 @@
       return diag;
     }
 
+    // Web Worker のリアルタイム焼入ストリームフレームをゼロブロック反映（配列全体コピー不要）
+    function applyLiveWorkerFrame(msg) {
+      if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
+      if (msg.secMart) fullKernel.secMart.set(msg.secMart);
+      fullKernel.hasQuenchFields = true;
+      fullKernel.simTime = msg.diag.simTime;
+      applyDiag(msg.diag, false);
+    }
+
     // Web Worker の 560×80×8層 本計算結果をゼロ劣化で同期反映
     function applyWorkerPhysics(msg) {
       fullKernel.temp.set(msg.temp);
@@ -5216,15 +5364,17 @@
       fullKernel.frontPulse.set(msg.frontPulse);
       fullKernel.vaporTrap.set(msg.vaporTrap);
       fullKernel.hadaField.set(msg.hadaField);
-      if (msg.peakHeatArr) fullKernel.peakHeatArr.set(msg.peakHeatArr);
-      fullKernel.hasCoarsePeak = !!msg.hasCoarsePeak;
-      if (msg.decarbArr) fullKernel.decarbArr.set(msg.decarbArr);
-      else fullKernel.decarbArr.fill(0.0);
-      fullKernel.hasDecarb = !!msg.hasDecarb;
+      if (!msg.preserveForgeHistory) {
+        if (msg.peakHeatArr) fullKernel.peakHeatArr.set(msg.peakHeatArr);
+        fullKernel.hasCoarsePeak = !!msg.hasCoarsePeak;
+        if (msg.decarbArr) fullKernel.decarbArr.set(msg.decarbArr);
+        else fullKernel.decarbArr.fill(0.0);
+        fullKernel.hasDecarb = !!msg.hasDecarb;
+        fullKernel.coarseThresh = Number.isFinite(msg.coarseThresh) ? msg.coarseThresh : 900.0;
+      }
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
       fullKernel.muneDown = !!msg.muneDown;
-      fullKernel.coarseThresh = Number.isFinite(msg.coarseThresh) ? msg.coarseThresh : 900.0;
       fullKernel.hasQuenchFields = true;
       fullKernel.simTime = msg.diag.simTime;
       applyDiag(msg.diag, true);
@@ -5311,19 +5461,25 @@
       get muneDown() { return fullKernel.muneDown; },
       state, isMuneDownActive, isProForge, getForgeWidthMm, getSimOpts, beginProPullOut, stepForgeAirTransfer,
       getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
-      resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, evaluateForgeResult,
+      resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, exportForgeQuenchSnapshot, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
-      runFullBatchMainThread, applyWorkerPhysics, stepAirCooling, sampleBoilStats
+      runFullBatchMainThread, applyLiveWorkerFrame, applyWorkerPhysics, stepAirCooling, sampleBoilStats
     };
   })();
 
   // ========================================================================
-  // 3. Optics モジュール（1400×160 速報 ＆ 2048×256 並列高精細 ＆ 拡大時ネイティブ Retina タイル）
+  // 3. Optics モジュール（560×64 ライブ高速 ＆ 1400×160 速報 ＆ 2048×256 並列高精細 ＆ 拡大時 Retina タイル）
   // ========================================================================
   const Optics = (() => {
+    const ANIM_W = 560, ANIM_H = 64;
     const STD_W = 1400, STD_H = 160;
     const HI_W = 2048, HI_H = 256;
     const TILE_MAX_W = 2560, TILE_MAX_H = 960;
+
+    const animCanvas = document.createElement("canvas");
+    animCanvas.width = ANIM_W; animCanvas.height = ANIM_H;
+    const animCtx = animCanvas.getContext("2d");
+    const animImg = animCtx.createImageData(ANIM_W, ANIM_H);
 
     const stdCanvas = document.createElement("canvas");
     stdCanvas.width = STD_W; stdCanvas.height = STD_H;
@@ -5341,6 +5497,7 @@
     const tileCtx = tileCanvas.getContext("2d");
     const tileState = { valid: false, u0: 0, u1: 1, w: 0, h: 0, canvas: tileCanvas };
 
+    const animKernel = createFastOpticsKernel(ANIM_W, ANIM_H);
     const stdKernel = createFastOpticsKernel(STD_W, STD_H);
     // Worker 環境では不要なメインスレッド 2048×256 キャッシュを遅延初期化
     let hiKernel = null;
@@ -5360,6 +5517,23 @@
         clearTimeout(hiResTimer);
         hiResTimer = null;
       }
+    }
+
+    function renderAnimSync(usePreview) {
+      cancelHiRes();
+      clearTile();
+      const src = usePreview ? Physics.previewKernel : Physics.fullKernel;
+      animKernel.renderRows(animImg.data, 0, ANIM_H, src, false, visMode, Physics.state.seed, Physics.getOpticsHeatTemp(), Physics.state.waterTemp);
+      animCtx.putImageData(animImg, 0, 0);
+      activeCanvas = animCanvas;
+    }
+
+    function applyAnimBuffer(rgbaBytes) {
+      cancelHiRes();
+      clearTile();
+      animImg.data.set(rgbaBytes);
+      animCtx.putImageData(animImg, 0, 0);
+      activeCanvas = animCanvas;
     }
 
     function renderStandardSync(usePreview) {
@@ -5446,14 +5620,14 @@
     }
 
     return {
-      STD_W, STD_H, HI_W, HI_H, TILE_MAX_W, TILE_MAX_H,
+      ANIM_W, ANIM_H, STD_W, STD_H, HI_W, HI_H, TILE_MAX_W, TILE_MAX_H,
       getActiveCanvas: () => activeCanvas,
       getHiResCanvas: () => hiResCanvas,
       isHiResActive: () => activeCanvas === hiResCanvas,
       getTile: () => tileState,
       getVisMode: () => visMode,
       setVisMode: (m) => { visMode = m; },
-      clearTile, cancelHiRes, renderStandardSync, applyStdBuffer, applyHiResBuffer,
+      clearTile, cancelHiRes, renderAnimSync, applyAnimBuffer, renderStandardSync, applyStdBuffer, applyHiResBuffer,
       applyHiResStripe, commitHiResCanvas, applyTileBuffer, startHiResAsync
     };
   })();
@@ -7715,13 +7889,19 @@
       };
     }
 
-    // --- 本計算・高精細 Web Worker（560×80 物理 ＋ 2048×256 全体 ＋ 拡大時ネイティブ Retina タイル） ---
+    // --- 本計算・高精細・ライブ焼入 Web Worker（560×80 物理 ＋ 560×64 ライブ光学 ＋ 2048×256 全体 ＋ 拡大時 Retina タイル） ---
     function fullWorkerBootstrap() {
       const full = createFastPhysicsKernel(560, 80);
       const hiOpt = createFastOpticsKernel(2048, 256);
+      const animOpt = createFastOpticsKernel(560, 64);
       let lastSeed = -1;
       let lastHeat = 810;
       let lastWater = 28;
+      let liveGenActive = -1;
+      let liveParams = null;
+      let liveWaterTemp = 28.0;
+      let liveLiftThresh = 50.0;
+      let liveIsForge = false;
 
       function applyFieldsMsg(msg) {
         if (!msg.fields) return;
@@ -7753,8 +7933,117 @@
       self.onmessage = function(ev) {
         const msg = ev.data;
         try {
-          if (msg.cmd === "runFull") {
+          if (msg.cmd === "liveInit") {
+            liveGenActive = msg.liveGen;
+            lastSeed = msg.seed;
+            lastHeat = msg.heatTemp;
+            lastWater = msg.waterTemp;
+            liveWaterTemp = msg.waterTemp;
+            liveLiftThresh = msg.liftThreshold;
+            liveIsForge = !!msg.isForge;
+            full.rebuildSeedFields(msg.seed);
+            if (liveIsForge && msg.forgeSnap) {
+              full.muneDown = false;
+              full.loadForgeQuenchSnapshot(msg.forgeSnap, msg.waterTemp);
+              liveParams = full.prepareStepConstants(msg.heatTemp, msg.waterTemp, msg.carbon, false, { waterFluct: 0.50, heatSpread: 0, entryTilt: 0 });
+            } else {
+              const opts = Object.assign({ waterFluct: 0.50, heatSpread: 12.0, entryTilt: 0.0 }, msg.simOpts || {}, { waterTemp: msg.waterTemp });
+              full.muneDown = !!msg.muneDown;
+              full.resetFields(msg.heatTemp, 0.25, opts);
+              liveParams = full.prepareStepConstants(msg.heatTemp, msg.waterTemp, msg.carbon, !!msg.muneDown, opts);
+            }
+            const rgba = new Uint8ClampedArray(560 * 64 * 4);
+            animOpt.renderRows(rgba, 0, 64, full, false, msg.visMode || "nioi", lastSeed, lastHeat, lastWater);
+            const diag = full.computeDiagnostics(liveParams);
+            const boilStats = full.sampleBoilStats(liveWaterTemp);
+            const secTempC = new Float32Array(full.secTemp);
+            const secMartC = new Float32Array(full.secMart);
+            self.postMessage({
+              type: "liveFrame",
+              liveGen: liveGenActive,
+              simTime: full.simTime,
+              diag,
+              boilStats,
+              rgba,
+              secTemp: secTempC,
+              secMart: secMartC
+            }, [rgba.buffer, secTempC.buffer, secMartC.buffer]);
+          } else if (msg.cmd === "liveStep") {
+            if (msg.liveGen !== liveGenActive || !liveParams) {
+              self.postMessage({ type: "liveStale", liveGen: msg.liveGen });
+              return;
+            }
+            let rem = msg.dt > 0 ? msg.dt : 0;
+            let steps = 0;
+            const maxSteps = msg.maxSteps || 4;
+            while (rem > 1e-5 && steps < maxSteps && full.simTime < 14.0) {
+              const maxSdt = full.getAdaptiveSdt();
+              const sdt = rem > maxSdt ? maxSdt : rem;
+              rem -= sdt;
+              steps++;
+              const isLast = rem <= 1e-5 || steps >= maxSteps || (full.simTime + sdt >= 14.0);
+              full.stepSub(sdt, liveParams, isLast);
+            }
+            const coreT = full.computeCoreTempFast(liveWaterTemp);
+            const isDone = coreT <= liveLiftThresh || full.simTime >= 14.0;
+            if (!isDone) {
+              const rgba = new Uint8ClampedArray(560 * 64 * 4);
+              animOpt.renderRows(rgba, 0, 64, full, false, msg.visMode || "nioi", lastSeed, lastHeat, lastWater);
+              const diag = full.computeDiagnostics(liveParams);
+              const boilStats = full.sampleBoilStats(liveWaterTemp);
+              const secTempC = new Float32Array(full.secTemp);
+              const secMartC = new Float32Array(full.secMart);
+              self.postMessage({
+                type: "liveFrame",
+                liveGen: liveGenActive,
+                simTime: full.simTime,
+                diag,
+                boilStats,
+                rgba,
+                secTemp: secTempC,
+                secMart: secMartC
+              }, [rgba.buffer, secTempC.buffer, secMartC.buffer]);
+            } else {
+              full.syncTempSurfFinal();
+              const diag = full.computeDiagnostics(liveParams);
+              const rgba = new Uint8ClampedArray(560 * 64 * 4);
+              animOpt.renderRows(rgba, 0, 64, full, false, msg.visMode || "nioi", lastSeed, lastHeat, lastWater);
+              const tempC = new Float32Array(full.temp);
+              const tempSurfC = new Float32Array(full.tempSurf);
+              const wetC = new Float32Array(full.wet);
+              const vaporC = new Float32Array(full.vapor);
+              const waterTC = new Float32Array(full.waterT);
+              const martC = new Float32Array(full.mart);
+              const depthC = new Float32Array(full.martDepth);
+              const troC = new Float32Array(full.troostite);
+              const utsC = new Float32Array(full.utsuri);
+              const pulseC = new Float32Array(full.frontPulse);
+              const trapC = new Float32Array(full.vaporTrap);
+              const hadaC = new Float32Array(full.hadaField);
+              const secTempC = new Float32Array(full.secTemp);
+              const secMartC = new Float32Array(full.secMart);
+              const xfer = [
+                rgba.buffer, tempC.buffer, tempSurfC.buffer, wetC.buffer, vaporC.buffer, waterTC.buffer,
+                martC.buffer, depthC.buffer, troC.buffer, utsC.buffer, pulseC.buffer, trapC.buffer,
+                hadaC.buffer, secTempC.buffer, secMartC.buffer
+              ];
+              self.postMessage({
+                type: "liveComplete",
+                liveGen: liveGenActive,
+                preserveForgeHistory: liveIsForge,
+                diag,
+                rgba,
+                temp: tempC, tempSurf: tempSurfC, wet: wetC, vapor: vaporC, waterT: waterTC,
+                mart: martC, martDepth: depthC, troostite: troC, utsuri: utsC,
+                frontPulse: pulseC, vaporTrap: trapC, hadaField: hadaC,
+                secTemp: secTempC, secMart: secMartC,
+                muneDown: full.muneDown
+              }, xfer);
+            }
+          } else if (msg.cmd === "runFull") {
             const gen = msg.gen;
+            liveGenActive = -1;
+            liveParams = null;
             lastSeed = msg.seed;
             lastHeat = msg.heatTemp;
             lastWater = msg.waterTemp;
@@ -7821,7 +8110,7 @@
             }, [rgba.buffer]);
           }
         } catch (err) {
-          self.postMessage({ type: "error", gen: msg.gen, message: err && err.message ? err.message : String(err) });
+          self.postMessage({ type: "error", gen: msg.gen, liveGen: msg.liveGen, message: err && err.message ? err.message : String(err) });
         }
       };
     }
@@ -8673,12 +8962,92 @@
       previewWorker.postMessage(job);
     }
 
+    let liveGen = 0;
+    let liveActive = false;
+    let liveReady = false;
+    let liveSimTimeAccum = 0.0;
+    let liveVisDirty = false;
+    let liveLastBoil = { boilPow: 0, boilFrac: 0, meanVapor: 0, meanWet: 0 };
+
+    function stopLiveWorker() {
+      liveGen++;
+      liveActive = false;
+      liveReady = false;
+      liveSimTimeAccum = 0.0;
+      liveVisDirty = false;
+      if (pendingFullJob && (pendingFullJob.cmd === "liveInit" || pendingFullJob.cmd === "liveStep")) {
+        pendingFullJob = null;
+      }
+    }
+
     function pumpFullWorker() {
       if (!simWorker || fullWorkerBusy || !pendingFullJob) return;
       const job = pendingFullJob;
       pendingFullJob = null;
       fullWorkerBusy = true;
-      simWorker.postMessage(job);
+      if (job._xfer) {
+        const xf = job._xfer;
+        delete job._xfer;
+        simWorker.postMessage(job, xf);
+      } else {
+        simWorker.postMessage(job);
+      }
+    }
+
+    function startLiveWorkerQuench(isForge) {
+      if (!simWorker) {
+        liveActive = false;
+        liveReady = false;
+        return false;
+      }
+      stopLiveWorker();
+      const st = Physics.state;
+      const myLiveGen = ++liveGen;
+      liveActive = true;
+      liveReady = false;
+      liveSimTimeAccum = 0.0;
+      liveVisDirty = false;
+      liveLastBoil = { boilPow: 0, boilFrac: 0, meanVapor: 0, meanWet: 0 };
+      const job = {
+        cmd: "liveInit",
+        liveGen: myLiveGen,
+        seed: st.seed,
+        heatTemp: Physics.getOpticsHeatTemp(),
+        waterTemp: st.waterTemp,
+        carbon: st.carbon,
+        muneDown: Physics.isMuneDownActive(),
+        simOpts: Physics.getSimOpts(),
+        liftThreshold: Physics.getLiftThresholdTemp(),
+        isForge: !!isForge,
+        visMode: Optics.getVisMode()
+      };
+      if (isForge) {
+        const fSnap = Physics.exportForgeQuenchSnapshot();
+        job.forgeSnap = fSnap;
+        job._xfer = [
+          fSnap.t0.buffer, fSnap.t1.buffer, fSnap.t2.buffer, fSnap.t3.buffer,
+          fSnap.initHeatArr.buffer, fSnap.peakHeatArr.buffer, fSnap.decarbArr.buffer
+        ];
+      }
+      pendingFullJob = job;
+      pumpFullWorker();
+      return true;
+    }
+
+    function pumpLiveStep() {
+      if (!simWorker || !liveActive || !liveReady || fullWorkerBusy) return;
+      if (liveSimTimeAccum < 0.010 && !liveVisDirty) return;
+      const dtSend = liveSimTimeAccum;
+      liveSimTimeAccum = 0.0;
+      liveVisDirty = false;
+      pendingFullJob = {
+        cmd: "liveStep",
+        liveGen,
+        dt: dtSend,
+        maxSteps: 4,
+        visMode: Optics.getVisMode()
+      };
+      pumpFullWorker();
     }
 
     // 拡大時（zoom >= 1.65x）に視野範囲だけをネイティブ Retina 1:1 解像度でオンデマンド描画
@@ -8810,6 +9179,44 @@
         }
 
         fullWorkerBusy = false;
+
+        if (msg && (msg.type === "liveFrame" || msg.type === "liveComplete" || msg.type === "liveStale")) {
+          if (msg.type === "liveFrame" && liveActive && msg.liveGen === liveGen) {
+            liveReady = true;
+            Physics.applyLiveWorkerFrame(msg);
+            if (msg.rgba) Optics.applyAnimBuffer(msg.rgba);
+            if (msg.boilStats) liveLastBoil = msg.boilStats;
+            Renderer.markDirty();
+            sectionDirty = true;
+            hudDirty = true;
+            if (pendingFullJob) pumpFullWorker();
+            else pumpLiveStep();
+            return;
+          }
+          if (msg.type === "liveComplete" && liveActive && msg.liveGen === liveGen) {
+            liveActive = false;
+            liveReady = false;
+            liveSimTimeAccum = 0.0;
+            liveVisDirty = false;
+            workerHasFullPhysics = true;
+            Physics.applyWorkerPhysics(msg);
+            if (msg.rgba) Optics.applyAnimBuffer(msg.rgba);
+            if (st.phase === "QUENCHING" || st.phase === "SUBMERGING") {
+              st.phase = "LIFTING";
+              st.phaseTime = 0;
+              Sound.playLift();
+              Optics.renderStandardSync(false);
+              Renderer.markDirty();
+              sectionDirty = true;
+              hudDirty = true;
+            }
+            pumpFullWorker();
+            return;
+          }
+          pumpFullWorker();
+          return;
+        }
+
         // さらに新しい要求が待機中なら古い結果を捨てて即座に最新へ着手
         if (pendingFullJob) {
           pumpFullWorker();
@@ -8865,12 +9272,16 @@
             hudDirty = true;
           }
         } else if (msg.type === "error") {
+          liveActive = false;
+          liveReady = false;
           simWorker = null;
-          runFallbackFullMainThread(msg.gen);
+          if (st.isBatchComputing) runFallbackFullMainThread(msg.gen);
         }
       };
       simWorker.onerror = () => {
         fullWorkerBusy = false;
+        liveActive = false;
+        liveReady = false;
         simWorker = null;
         if (Physics.state.isBatchComputing) runFallbackFullMainThread(Physics.state.batchGen);
       };
@@ -8924,6 +9335,7 @@
 
       Optics.cancelHiRes();
       Optics.clearTile();
+      stopLiveWorker();
       const myGen = ++st.batchGen;
       st.isBatchComputing = true;
       st.batchProgress = 12;
@@ -9042,6 +9454,7 @@
       clearTimeout(tileDebounceTimer);
       tileReqGen++;
       optPoolGen++;
+      stopLiveWorker();
       pendingPreviewJob = null;
       pendingFullJob = null;
       Physics.state.batchGen++;
@@ -9119,7 +9532,7 @@
       Physics.state.phaseTime = 0;
       el.resBadge.textContent = Physics.isProForge() ? "r5.0 火床加熱中 (Pro 28cm)" : "r5.0 火床加熱中 (Easy 40cm)";
       renderFireColorBar();
-      Optics.renderStandardSync(false);
+      Optics.renderAnimSync(false);
       Renderer.markDirty();
       sectionDirty = true;
       hudDirty = true;
@@ -9136,15 +9549,17 @@
         Physics.beginProPullOut();
         proPullAirElapsed = 0.0;
         proQuenchCaptured = false;
+        el.resBadge.textContent = "r5.0 560×80×8層 引き抜き空冷";
       } else {
         Physics.startForgeQuench();
         proPullAirElapsed = 0.0;
         proQuenchCaptured = true;
+        startLiveWorkerQuench(true);
+        el.resBadge.textContent = liveActive ? "r5.0 560×80×8層 ライブ並列" : "r5.0 560×80×8層→560×64 ライブ";
       }
       st.phase = "SUBMERGING";
       st.phaseTime = 0;
-      el.resBadge.textContent = "r5.0 560×80×8層→1400×160";
-      Optics.renderStandardSync(false);
+      Optics.renderAnimSync(false);
       Renderer.markDirty();
       sectionDirty = true;
       hudDirty = true;
@@ -9294,6 +9709,12 @@
         if (st.isBatchComputing && previewWorker && !st.gameMode) {
           pendingPreviewJob = makeSimJob("runPreview", st.batchGen, nextMode);
           pumpPreviewWorker();
+          hudDirty = true;
+          return;
+        }
+        if (liveActive) {
+          liveVisDirty = true;
+          pumpLiveStep();
           hudDirty = true;
           return;
         }
@@ -9559,7 +9980,7 @@
           if (st.phase === "FORGE_HEATING") {
             Physics.stepForgeHeating(dt);
             texTick++;
-            if (texTick % 2 === 0) Optics.renderStandardSync(false);
+            if (texTick % 2 === 0) Optics.renderAnimSync(false);
           } else if (st.phase === "HEATING") {
             st.phaseTime += dt;
             const p = Math.min(1, st.phaseTime / 1.2);
@@ -9568,10 +9989,12 @@
             Physics.tempSurf.fill(T);
             Physics.secTemp.fill(T);
             st.edgeTemp = st.muneTemp = st.coreTemp = T;
-            Optics.renderStandardSync(false);
+            Optics.renderAnimSync(false);
             if (p >= 1) {
               Physics.initQuenchState();
               splashPlayedThisSubmerge = false;
+              startLiveWorkerQuench(false);
+              el.resBadge.textContent = liveActive ? "r5.0 560×80×8層 ライブ並列" : "r5.0 560×80×8層→560×64 ライブ";
               st.phase = "SUBMERGING";
               st.phaseTime = 0;
             }
@@ -9585,7 +10008,7 @@
                 if (stepAir > 0.0005) {
                   Physics.stepForgeAirTransfer(stepAir);
                   proPullAirElapsed += stepAir;
-                  Optics.renderStandardSync(false);
+                  Optics.renderAnimSync(false);
                 }
               } else {
                 const remAir = 0.80 - proPullAirElapsed;
@@ -9595,15 +10018,24 @@
                 }
                 Physics.startForgeQuench();
                 proQuenchCaptured = true;
+                startLiveWorkerQuench(true);
+                el.resBadge.textContent = liveActive ? "r5.0 560×80×8層 ライブ並列" : "r5.0 560×80×8層→560×64 ライブ";
               }
             }
             if (!splashPlayedThisSubmerge && (subR >= 0.06 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44))) {
               splashPlayedThisSubmerge = true;
-              Sound.playSplash(Physics.sampleBoilStats().boilPow);
+              const splashBs = (liveActive && liveReady) ? liveLastBoil : Physics.sampleBoilStats();
+              Sound.playSplash(splashBs.boilPow);
             }
             if (proQuenchCaptured && (subR > 0 || (Renderer.getZoom() > 1.01 && st.phaseTime > 0.44))) {
-              Physics.computePhysicsStep(dt * Math.max(0.25, subR * 0.75));
-              Optics.renderStandardSync(false);
+              const subDt = dt * Math.max(0.25, subR * 0.75);
+              if (liveActive) {
+                liveSimTimeAccum = Math.min(0.45, liveSimTimeAccum + subDt);
+                pumpLiveStep();
+              } else {
+                Physics.computePhysicsStep(subDt);
+                Optics.renderAnimSync(false);
+              }
             }
             if (st.phaseTime >= 0.85) {
               if (st.gameMode && Physics.isProForge() && !proQuenchCaptured) {
@@ -9611,19 +10043,26 @@
                 if (remAir > 0.001) Physics.stepForgeAirTransfer(remAir);
                 Physics.startForgeQuench();
                 proQuenchCaptured = true;
+                startLiveWorkerQuench(true);
+                el.resBadge.textContent = liveActive ? "r5.0 560×80×8層 ライブ並列" : "r5.0 560×80×8層→560×64 ライブ";
               }
               st.phase = "QUENCHING";
               st.phaseTime = 0;
             }
           } else if (st.phase === "QUENCHING") {
-            Physics.computePhysicsStep(dt);
-            texTick++;
-            if (texTick % 2 === 0) Optics.renderStandardSync(false);
-            if (st.coreTemp <= Physics.getLiftThresholdTemp() || st.simTime >= Physics.MAX_SIM_TIME) {
-              st.phase = "LIFTING";
-              st.phaseTime = 0;
-              Sound.playLift();
-              Optics.renderStandardSync(false);
+            if (liveActive) {
+              liveSimTimeAccum = Math.min(0.60, liveSimTimeAccum + dt);
+              pumpLiveStep();
+            } else {
+              Physics.computePhysicsStep(dt);
+              texTick++;
+              if (texTick % 2 === 0) Optics.renderAnimSync(false);
+              if (st.coreTemp <= Physics.getLiftThresholdTemp() || st.simTime >= Physics.MAX_SIM_TIME) {
+                st.phase = "LIFTING";
+                st.phaseTime = 0;
+                Sound.playLift();
+                Optics.renderStandardSync(false);
+              }
             }
           } else if (st.phase === "LIFTING") {
             st.phaseTime += dt;
@@ -9635,7 +10074,7 @@
               Renderer.markDirty();
               sectionDirty = true;
               hudDirty = true;
-              triggerHiResUpgrade(true);
+              triggerHiResUpgrade(!workerHasFullPhysics);
               if (st.gameMode) {
                 const ev = Physics.evaluateForgeResult();
                 Sound.playResult(ev);
@@ -9659,7 +10098,7 @@
 
       let boilPow = 0, boilFrac = 0, meanVapor = 0, meanWet = 0;
       if (!st.isBatchComputing && (st.phase === "SUBMERGING" || st.phase === "QUENCHING")) {
-        const bs = Physics.sampleBoilStats();
+        const bs = (liveActive && liveReady) ? liveLastBoil : Physics.sampleBoilStats();
         boilPow = bs.boilPow;
         boilFrac = bs.boilFrac;
         meanVapor = bs.meanVapor;
