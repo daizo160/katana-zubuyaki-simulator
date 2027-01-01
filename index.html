@@ -2260,12 +2260,12 @@
       currentSeed = seed;
       const rng = mulberry32(seed ^ 0x9e3779b9);
 
-      // シード固有の鍛錬・黒皮・対流傾向（1振りごとの「静と動」「穏やかな互の目丁子〜激しい重花丁子」の自然な個体差）
-      seedScaleBias = (rng() - 0.50) * 0.32;
-      const seedContrast = 0.90 + rng() * 0.68;
-      seedEddyAmp = 0.72 + rng() * 0.72;
-      seedVaporGain = 0.78 + rng() * 0.56;
-      seedTauScale = 0.82 + rng() * 0.38;
+      // シード固有の鍛錬・黒皮・対流傾向（1振りごとの個性差を保ちつつ、極端に小さくおとなしい刃文へ潰れないレンジに調整）
+      seedScaleBias = 0.02 + rng() * 0.11;         // [+0.02, +0.13]
+      const seedContrast = 1.22 + rng() * 0.40;    // [1.22, 1.62]
+      seedEddyAmp = 0.80 + rng() * 0.60;           // [0.80, 1.40]
+      seedVaporGain = 0.80 + rng() * 0.18;         // [0.80, 0.98]
+      seedTauScale = 0.92 + rng() * 0.22;          // [0.92, 1.14]
       const bayFreq = 0.0080 + rng() * 0.0090;     // 静かな湾〜高い群れの大局周期 約60〜125mm
       const groupFreq = 0.024 + rng() * 0.026;     // 丁子群・クラスタ周期 約20〜42mm
       const fingerFreq = 0.068 + rng() * 0.052;    // レーリー・テイラー沸騰フィンガリング波長 約8.3〜14.7mm
