@@ -18,7 +18,7 @@
 - **モジュール構成（8領域 + 共有純粋カーネル）**
   - `SUPABASE_CONFIG`・`Ranking` / `Sound` / 共有ジオメトリ生成（`createBladeGeom`） / `Geometry` / 共有純粋カーネル（`createFastPhysicsKernel`・`createFastOpticsKernel`） / `Physics` / `Optics` / `Renderer` / `UI` に責務を明確分離。
   - 従来のスタンプ型（`lobes/valleys/pockets/tobi/hitaDrive`）重花丁子モデルを全面廃止し、抜山沸騰曲線＋酸化スケール・炭素偏析＋Scheil-Avrami 連続 CCT＋2D 局所水温・対流渦＋時間差入水の真・物理エンジン（Phases 1–3）へ置換。
-  - 全 **97 箇所**の DOM ID を HTML と JS で 1:1 完全一致させ、未定義参照ゼロを保証する。
+  - 全 **100 箇所**の DOM ID を HTML と JS で 1:1 完全一致させ、未定義参照ゼロを保証する。
   - メインスレッド用の高精細・速報フォールバックカーネルは遅延初期化とし、Worker 利用時の不要な常駐メモリ消費を削減。
 - **デュアル・インライン Web Worker（ゼロブロック2段階パイプライン）**
   - `Blob` + `URL.createObjectURL` により外部 JS なしで 2 本のインライン Web Worker を起動。
@@ -151,8 +151,10 @@
 - **未焼入れ加熱専用・高速キャッシュパス（`ensureBaseSteelCache` / `renderRows`）**
   - `hasQuenchFields === false`（`IDLE`・`FORGE_HEATING`・`HEATING`）の通常モードでは、シード別に事前構築した地鉄＋鎬地 RGB キャッシュへ表面温度のバイリニア補間＋黒体放射 `evalBlackbody(T)` のみを直接合成。ピクセル出力を 1 ビットも変えず（SHA-256 完全一致）、加熱中フレーム描画を約 **2.3 倍高速化** する。
 - **焼入れ後 2048×256 超高精細 ＋ ネイティブ Retina タイル（最大 2560×960）＋ サブミリ足・葉・多層小板目・900℃過熱「地沸びっしり」・脱炭曇り**
-  - Catmull-Rom バイキュービック補間＋2オクターブ連続ノイズによるサブミリ有機輪郭変調、ドメインワープ多層鍛え目（**小板目・杢目・地景**）、8 層硬化深さ `martDepth` 連動の霜銀〜銀灰、mm 連続座標の 2 スケール結晶粒子（`evalCrystalGrain`）によるブロック化ゼロの **小沸・沸・砂流し・金筋**、水温連動の匂口光学、トルースタイト暗帯・映り・漆黒鏡面鎬地と棟焼きを物理直結描画。
-  - **サブミリ「足（あし）」＆「葉（よう）」合成（`ensureHatarakiCache` / `shadePixel`）**：1mm 空間バケットにより O(1) 参照。**足**は実際の刃文の谷（上方の地鉄側）へ物理アンカーされ、鍛え目に沿って揺らぎながら刃先へ抜ける明瞭な匂い足・小足・長足・連れ足を生成。**葉**は刃中の明葉・暗葉および匂口外縁〜谷間の飛び葉を木の葉シルエットで物理温度連動描画（低温直刃・生刃では自動抑制）。
+  - Catmull-Rom バイキュービック補間＋2オクターブ連続ノイズによるサブミリ有機輪郭変調、2段ドメインワープ等高線による有機的な多層鍛え目（**小板目・杢目・地景**）＋平地拭い目／鎬地磨き筋、8 層硬化深さ `martDepth` 連動の霜銀〜銀灰、mm 連続座標の 2 スケール結晶粒子（`evalCrystalGrain`：マイクロファセット角度連動の瞬き付き）によるブロック化ゼロの **小沸・沸・砂流し・金筋**、匂口 3 層構造（地鉄側締まり暗帯→匂い霞→匂い芯＋刃中青白冴え＋刃縁刃艶）と刀剣図録 S 字トーンカーブ（`TONE_LUT`）、トルースタイト暗帯・映り・鏡面鎬地と棟焼きを物理直結描画。
+  - **鑑賞ライティング（`#lightSlider`: `-60°〜+60°`）＆研ぎ仕上げ切替（`#btnPolish`: 差し込み研ぎ / 化粧研ぎ）**：物理再計算なしで全光学 Worker に `optView` を同期。負角側では反り・蛤刃曲面に沿った 3D 鏡面反射帯が刀身と鎬地上を滑り、正角側では地鉄が漆黒へ沈み込んで備前映り（最大 2.3×）・沸・金筋が鋭く浮かび上がる。差し込み研ぎ（古典・黒灰地鉄＆働き鮮明）と化粧研ぎ（現代・ふっくら白い刃取りヴェール＆鮮明な横手）を 1 クリック切替可能。
+  - **物理境界連動サブミリ「足（あし）」＆「葉（よう）・打ちのけ」合成（`ensureHatarakiCache` / `shadePixel`）**：`src.mart` から実際の刃文の谷・峰を自動検出し、1mm 空間バケットにより O(1) 参照。**足**は検出された刃文の谷から傾き・深さ連動で刃先へ抜ける匂い足・小足・長足・連れ足・逆足を生成し、**葉・打ちのけ**は高い丁子峰上の打ちのけ・飛び葉および刃中の明葉・暗葉を物理温度連動描画（低温直刃・生刃では自動抑制）。
+  - **生ぶ茎（うぶなかご）プロシージャル描画（`getNakagoTexture` / `drawRealisticNakago`）**：`768 × 128` テクスチャへ大筋違（勝手下がり）鑢目・茎の鎬筋（上 31% 暗銀灰／下 69% 生ぶ銀鉄）・ハバキ下の横引き化粧鑢＆斜め切り境界・光源角度連動光沢を生成し、28 分割アフィン転写で反り・テーパー・栗尻シルエットへ貼り付け＋面取り目釘穴を描画（メイン画面＆ランキング 3 パネル写真共通）。
   - **900℃ 以上過熱領域の粗粒光学表現（`shadePixel`）**：`hasCoarsePeak` が立っている場合のみ `peakHeatArr` を参照（通常時は追加コストゼロ）。`896℃` 超（`900℃` で `coarseAmt = 0.28` → `945℃` で `1.0`）の領域では、地鉄（`M < 0.68`）に 2 スケールの高輝度結晶粒子を密散布して **地沸びっしり** を描き、匂口は **荒沸化**、備前伝特有の **映り** は最大 `72%` 減退させる（`2048×256` Worker・拡大 Retina タイルにも完全同期）。
   - **表面脱炭の光学曇り（`shadePixel`）**：`hasDecarb` が立っている場合のみ `decarbArr` を参照（`dc > 0.035`）。`tightCore`・`nieSpark`・`yoLum` を最大 `45%` 減衰させ、マットな灰色の酸化曇りベール（最大 `22%`）を重ねて冴えの欠けた甘焼き肌を表現（Worker・拡大タイルにも完全同期）。
   - **棟下入水（相州伝風 皆焼）光学切替（`opt.muneDown`）**：鎬地側（`ny < sNorm`）にも有機輪郭ワープ・温水ぼかし・沸増強（`1.25×`）・砂流し（`muneSunagashi`）を解放し、平地側では備前伝の丁子足（`effAshi` / `ashiNioi`）を `0.30×` に抑えつつ沸（`1.22×`）と砂流し（`1.45×`）を強める（`opt.muneDown === false` の通常描画は完全非変更）。
@@ -212,21 +214,21 @@
 
 ---
 
-## 8. UI・タイポグラフィ・レスポンシブ仕様（デスクトップ / iPad / スマホ縦横・全 97 DOM ID）
+## 8. UI・タイポグラフィ・レスポンシブ仕様（デスクトップ / iPad / スマホ縦横・全 100 DOM ID）
 
 - **デスクトップ / iPad レイアウト（幅 `> 720px` かつ 高さ `> 520px`）**
   - **上部 HUD（2 段構成）**：タイトル `22px` 太字・バッジ `14.5px`（脱炭警告 `.badge.err` 対応）・音量ボタン `#btnSoundToggle`・ランキングボタン `#btnOpenRanking`・モード切替 `15px`、6 均等グリッド計器カード（ラベル `13.5px`・数値 `21px`・「火色で判断」`18px`）。
   - **中央ビューポート**：火色見本 `#forgeGuide`（`Pro | Easy` 切替 `.diff-switch`・タイトル `#forgeGuideTitle`・バー `480×18`・1 行目盛り・ヒント `#forgeGuideHint`、Pro 加熱中は `.pro-blind` でバー／目盛り／ヒントを自動非表示）、火床ハンドルピル（`28cm` / `40cm` 動的表記・高さ `30px`・`15px` 太字）、水面ラベル `16px`、8 層断面図インセット `#sectionInset`、採点モーダル `#evalModal`（難易度バッジ `#evalDiffBadge`・過熱 `880℃/900℃` 境界グラフ・ランキング登録欄）、ランキングモーダル `#rankingModal`（Pro/Easy タブ付き Top 20 リスト）、刀身鑑賞モーダル `#bladeViewerModal`。
-  - **下部コントロール・ドック（CSS Grid 構成・`#controlDrawer` は `display: contents`）**：上段にスライダー（火床ゲーム 3 列／シミュレータ 4 列）、シミュレータ時のみ 2 段目にコンパクトな環境スライダー行 **`#simEnvRow`**（**水温ゆらぎ・対流** `0〜100%` / **炉加熱ムラ** `±0〜30℃` / **入水角度** `-10〜+10°`、3 列）、最下段 1 行に全操作ボタン（`#btnForgeDiff` は火床ゲーム専用、`#btnFlipMune` はシミュレータ専用、`#btnToggleDrawer` は非表示）。
+  - **下部コントロール・ドック（CSS Grid 構成・`#controlDrawer` は `display: contents`）**：上段にスライダー（火床ゲーム 3 列／シミュレータ 4 列）、シミュレータ時のみ 2 段目にコンパクトな環境スライダー行 **`#simEnvRow`**（**水温ゆらぎ・対流** `0〜100%` / **炉加熱ムラ** `±0〜30℃` / **入水角度** `-10〜+10°`、3 列）、最下段 1 行に全操作ボタン（`#btnForgeDiff` は火床ゲーム専用、`#btnFlipMune` はシミュレータ専用、`#btnPolish` 研ぎ仕上げ切替、`#lightSlider` / `#lightVal` 鑑賞光源角度、`#btnToggleDrawer` は非表示）。
 - **スマートフォン完全対応レイアウト（縦画面 `<= 720px` または 横画面 `<= 520px` 高さ）**
-  - **ボトムシート設定ドロワー**：下部固定バーを親指 1 行の主要アクションバー（`#btnStart` 拡大配置・`#btnShowEval`・`#btnReset`・`#btnToggleDrawer` `⚙ 設定`）へ集約し、全スライダー（`#simEnvRow` は縦 `1fr`・横 `2列`）と補助ボタン（`#btnFlipMune` / `#btnForgeDiff` は `grid-column: 1 / -1` で全幅上段配置）をスライド式ボトムシート `#controlDrawer` へ格納。
+  - **ボトムシート設定ドロワー**：下部固定バーを親指 1 行の主要アクションバー（`#btnStart` 拡大配置・`#btnShowEval`・`#btnReset`・`#btnToggleDrawer` `⚙ 設定`）へ集約し、全スライダー（`#simEnvRow` は縦 `1fr`・横 `2列`）と補助ボタン（`#btnFlipMune` / `#btnForgeDiff` / `.light-ctrl` は `grid-column: 1 / -1` で全幅配置）をスライド式ボトムシート `#controlDrawer` へ格納。
   - **縦画面（例：`390×844`）**：ヘッダー 1 行収容（横はみ出しゼロ）・6 計器 3×2 グリッド・`.forge-guide-head` の `[Pro | Easy]` 折り返し中央揃え。
   - **横画面（例：`844×390`）**：`#forgeGuide` をコンパクトな横 1 行レイアウト（`[Pro | Easy]` + `240×11` バー、Pro 加熱中は `[Pro | Easy]` + タイトルのみ）とし、刀身との重なりをゼロ化。
   - **スマホ向け視界・操作配慮**：断面図インセットはスマホ起動時デフォルト OFF（ドロワーからいつでも ON 可能、`scale(0.68)` 縮小配置）。火床はコンパクト寸法＋左右画面端クランプを適用。
 - **自由ズーム＆パン**
   - 5 段階ボタン（`1.0x / 3.0x / 6.0x / 10.0x / 16.0x`）＋ 2 本指ピンチ／ホイールズーム（`1.0x 〜 20.0x`）＋ドラッグパン、`1.65x` 以上の停止時にネイティブ Retina 1:1 タイル（最大 `2560×960`）自動精細化。
-- **全 97 DOM ID 一覧（HTML / JS 1:1 完全一致）**
-  - `diagBanner`, `resBadge`, `phaseBadge`, `btnSoundToggle`, `btnOpenRanking`, `btnModeGame`, `btnModeSim`, `soriBreakdown`, `soriVal`, `edgeTempVal`, `muneTempVal`, `coreThreshLabel`, `coreTempVal`, `timeLabel`, `timeVal`, `riskVal`, `mainCanvas`, `forgeGuide`, `btnDiffPro`, `btnDiffEasy`, `forgeGuideTitle`, `fireColorBar`, `forgeGuideSweet`, `forgeGuideHot`, `forgeGuideHint`, `evalModal`, `evalDiffBadge`, `evalGrade`, `evalScore`, `btnEvalClose`, `evalSub`, `evalPenaltyBanner`, `evalUniform`, `evalChoji`, `evalBoshi`, `evalHealth`, `evalTempSummary`, `evalTempCanvas`, `evalTips`, `evalRankBox`, `evalRankTitle`, `rankNameInput`, `btnRankSubmit`, `rankSubmitStatus`, `btnOpenRankingFromEval`, `btnEvalRetry`, `sectionInset`, `sectionCanvas`, `drawerBackdrop`, `controlDrawer`, `btnDrawerClose`, `slidersRow`, `heatSliderCard`, `heatVal`, `heatSlider`, `waterVal`, `waterSlider`, `carbonVal`, `carbonSlider`, `preSoriVal`, `preSoriSlider`, `simEnvRow`, `waterFluctVal`, `waterFluctSlider`, `heatSpreadVal`, `heatSpreadSlider`, `entryTiltVal`, `entryTiltSlider`, `btnFlipMune`, `btnForgeDiff`, `btnSeed`, `btnSpeed`, `btnZoom`, `modeTemp`, `modeVapor`, `btnSection`, `btnStart`, `btnShowEval`, `btnReset`, `btnToggleDrawer`, `rankingModal`, `rankingSourceBadge`, `btnRankTabPro`, `btnRankTabEasy`, `btnRankingRefresh`, `btnRankingClose`, `rankingStatus`, `rankingList`, `bladeViewerModal`, `bladeViewerTitle`, `bladeViewerMeta`, `btnBladeZoom`, `btnBladeDownload`, `btnBladeViewerClose`, `bladeViewerBody`, `bladeViewerStatus`, `bladeViewerImg`
+- **全 100 DOM ID 一覧（HTML / JS 1:1 完全一致）**
+  - `diagBanner`, `resBadge`, `phaseBadge`, `btnSoundToggle`, `btnOpenRanking`, `btnModeGame`, `btnModeSim`, `soriBreakdown`, `soriVal`, `edgeTempVal`, `muneTempVal`, `coreThreshLabel`, `coreTempVal`, `timeLabel`, `timeVal`, `riskVal`, `mainCanvas`, `forgeGuide`, `btnDiffPro`, `btnDiffEasy`, `forgeGuideTitle`, `fireColorBar`, `forgeGuideSweet`, `forgeGuideHot`, `forgeGuideHint`, `evalModal`, `evalDiffBadge`, `evalGrade`, `evalScore`, `btnEvalClose`, `evalSub`, `evalPenaltyBanner`, `evalUniform`, `evalChoji`, `evalBoshi`, `evalHealth`, `evalTempSummary`, `evalTempCanvas`, `evalTips`, `evalRankBox`, `evalRankTitle`, `rankNameInput`, `btnRankSubmit`, `rankSubmitStatus`, `btnOpenRankingFromEval`, `btnEvalRetry`, `sectionInset`, `sectionCanvas`, `drawerBackdrop`, `controlDrawer`, `btnDrawerClose`, `slidersRow`, `heatSliderCard`, `heatVal`, `heatSlider`, `waterVal`, `waterSlider`, `carbonVal`, `carbonSlider`, `preSoriVal`, `preSoriSlider`, `simEnvRow`, `waterFluctVal`, `waterFluctSlider`, `heatSpreadVal`, `heatSpreadSlider`, `entryTiltVal`, `entryTiltSlider`, `btnFlipMune`, `btnForgeDiff`, `btnSeed`, `btnSpeed`, `btnZoom`, `btnPolish`, `lightSlider`, `lightVal`, `modeTemp`, `modeVapor`, `btnSection`, `btnStart`, `btnShowEval`, `btnReset`, `btnToggleDrawer`, `rankingModal`, `rankingSourceBadge`, `btnRankTabPro`, `btnRankTabEasy`, `btnRankingRefresh`, `btnRankingClose`, `rankingStatus`, `rankingList`, `bladeViewerModal`, `bladeViewerTitle`, `bladeViewerMeta`, `btnBladeZoom`, `btnBladeDownload`, `btnBladeViewerClose`, `bladeViewerBody`, `bladeViewerStatus`, `bladeViewerImg`
 
 ---
 
