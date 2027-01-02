@@ -3117,7 +3117,17 @@
           } else if (!muneDown && isMune) {
             blanketDrop = MUNE_BLANKET * (1.0 - 0.85 * muneOpen);
           }
-          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge + ridgeBoost - blanketDrop;
+          // 刃区極根元（0..28mm）の自然な「焼き出し」収束（茎側への熱引きにより、高い丁子峰や棟焼きが区元で垂直切断されず穏やかな焼幅へ収束）
+          let rootDrop = 0.0;
+          const xMmLoc = xMmArr[ix];
+          if (!muneDown && xMmLoc < 28.0) {
+            const rt = 1.0 - xMmLoc / 28.0;
+            const rSmooth = rt * rt * (3.0 - 2.0 * rt);
+            const hNRoot = isMune ? 1.0 : clamp(hNormArr[idx], 0.0, 1.0);
+            const hiGate = clamp((hNRoot - 0.14) / 0.52, 0.0, 1.0);
+            rootDrop = 195.0 * rSmooth * hiGate * hiGate;
+          }
+          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge + ridgeBoost - blanketDrop - rootDrop;
         }
         colTCap[ix] = colMax;
         if (colMax > maxTCap) maxTCap = colMax;
@@ -5964,9 +5974,13 @@
       return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
     }
 
-    function getNakagoTexture(lightAngleDeg) {
+    const nkGlowBuf = new Float32Array(4);
+
+    function getNakagoTexture(lightAngleDeg, rootYakiFrac) {
       const qAng = Math.round((Number(lightAngleDeg) || 0) / 4) * 4;
-      const key = String(qAng);
+      const yFrac = clamp(Number(rootYakiFrac) || 0, 0, 0.85);
+      const qYaki = Math.round(yFrac * 20); // 5%刻みキャッシュ
+      const key = qAng + ":" + qYaki;
       if (key === nkTexCachedKey) return nkTexCanvas;
       nkTexCachedKey = key;
 
@@ -5975,6 +5989,7 @@
       const glareSide = clamp(-lightNorm, 0, 1);
       const deepSide = clamp(lightNorm, 0, 1);
       const shinogiY = 0.31; // 茎の鎬筋位置（上から31%）
+      const hasYaki = yFrac > 0.03;
 
       for (let py = 0; py < NK_TEX_H; py++) {
         const ny = py / (NK_TEX_H - 1);
@@ -5997,7 +6012,7 @@
           let lum, coolTint = 3.0, warmTint = 0.0;
 
           if (dCut < 0) {
-            // === ハバキ下（区元側 0..18.5mm）：横引き化粧鑢（鎬地）＋暗い研ぎ地鉄（平地） ===
+            // === ハバキ下（区元側 0..18.5mm）：横引き化粧鑢（鎬地）＋暗い研ぎ地鉄＆焼き落とし（平地） ===
             if (isSh) {
               // 極めて細密な水平化粧鑢（photo-2 右上の平行横筋）
               const fineRow = Math.sin(yMm * 14.5 + (nkHash(0, py, 521) - 0.5) * 0.4);
@@ -6010,8 +6025,24 @@
               const hd = nkSmoothNoise(xMm * 0.42, ny * 28.0, 419);
               const ring = Math.sin(ny * 140.0 + hd * 8.5);
               const hRel = (ny - shinogiY) / (1.0 - shinogiY);
-              lum = 44.0 + 14.0 * Math.sin(hRel * Math.PI) + ring * 7.5 + (fN - 0.5) * 6.5 + 14.0 * glareSide - 8.0 * deepSide;
+              lum = 40.0 + 12.0 * Math.sin(hRel * Math.PI) + ring * 7.0 + (fN - 0.5) * 6.5 + 14.0 * glareSide - 8.0 * deepSide;
               coolTint = 5.0;
+              // 焼入れ済み時：刀身根元の「焼き出し」からハバキ下の切り際へ向かって細く消え込む「焼き落とし」を連続描画
+              if (hasYaki) {
+                const tHabaki = clamp(distFromMachi / Math.max(1.0, cutMm), 0, 1);
+                const hFromHa = 1.0 - ny;
+                const wave = (nkSmoothNoise(xMm * 0.25, ny * 12.0, 653) - 0.5) * 0.055;
+                // 区元(t=0)では刀身根元の焼幅に連続し、切り際(t=1)へ向かってスッと細く収束
+                const yakiTop = yFrac * (1.0 - 0.58 * Math.pow(tHabaki, 0.85)) + wave;
+                const mHab = clamp((yakiTop - hFromHa) / 0.085 + 0.5, 0, 1);
+                if (mHab > 0.01) {
+                  const fadeOut = 1.0 - 0.35 * tHabaki * tHabaki;
+                  const coreB = 4.0 * mHab * (1.0 - mHab);
+                  const yakiL = (104.0 + 16.0 * (1.0 - tHabaki) + ring * 5.0) * fadeOut;
+                  const nioiL = coreB * coreB * 42.0 * fadeOut;
+                  lum = lum * (1.0 - mHab * fadeOut) + yakiL * (mHab * fadeOut) + nioiL;
+                }
+              }
             }
             // 化粧鑢の切り際（境界直右）のわずかな暗み
             if (dCut > -2.0) {
@@ -6091,8 +6122,8 @@
       return nkTexCanvas;
     }
 
-    // 生ぶ茎を28分割アフィン転写で反り・テーパー・栗尻シルエットへ高精細描画（メイン画面＆ランキング写真共通）
-    function drawRealisticNakago(targetCtx, samplePt, W0_MM, muneStep, haStep, pxScale, lightAngleDeg) {
+    // 生ぶ茎を28分割アフィン転写で反り・テーパー・栗尻シルエットへ高精細描画（赤熱伝導グラデーション＆ハバキ下焼き落とし対応）
+    function drawRealisticNakago(targetCtx, samplePt, W0_MM, muneStep, haStep, pxScale, lightAngleDeg, rootTemp, rootYakiFrac) {
       const NK_SEGS = 28;
       const tailDist = NAKAGO_LEN - 9.0;
       const topOff0 = muneStep, topOff1 = muneStep + 2.8;
@@ -6100,7 +6131,6 @@
       const jiriOff = (topOff1 + botOff1) * 0.5;
 
       function nkTopOff(s) {
-        // 二次ベジェ相当の滑らかな棟側テーパー（s: 0=区元 .. 1=茎尻手前）
         const om = 1.0 - s;
         return om * om * topOff0 + 2.0 * om * s * (muneStep + 1.3) + s * s * topOff1;
       }
@@ -6130,12 +6160,11 @@
       // クリップ内で生ぶ茎テクスチャを28分割アフィン転写
       targetCtx.save();
       targetCtx.clip();
-      const nkTex = getNakagoTexture(lightAngleDeg);
+      const nkTex = getNakagoTexture(lightAngleDeg, rootYakiFrac);
       targetCtx.imageSmoothingEnabled = true;
       targetCtx.imageSmoothingQuality = "high";
 
       for (let i = 0; i < NK_SEGS; i++) {
-        // i=0 が左端（茎尻 dist=NAKAGO_LEN）、i=NK_SEGS が右端（区元 dist=0）
         const u0 = i / NK_SEGS;
         const u1 = (i + 1) / NK_SEGS;
         const d0 = NAKAGO_LEN * (1.0 - u0);
@@ -6166,10 +6195,36 @@
         targetCtx.drawImage(nkTex, sx0, 0, sw, NK_TEX_H, sx0, 0, sw, NK_TEX_H);
         targetCtx.restore();
       }
+
+      // 刀身赤熱・急冷時：区元温度 rootTemp から茎尻へ向かう連続的な熱伝導黒体放射グラデーションを重ね描き
+      const tRoot = Number(rootTemp) || 25.0;
+      if (tRoot > 500.0) {
+        const pMachiMid = samplePt(0, (topOff0 + botOff0) * 0.5);
+        const heatGrad = targetCtx.createLinearGradient(pMachiMid[0], pMachiMid[1], pJT[0], pJT[1]);
+        const stops = [0.0, 0.06, 0.12, 0.20, 0.30, 0.42, 0.56, 0.72, 1.0];
+        for (let k = 0; k < stops.length; k++) {
+          const st = stops[k];
+          const dMm = st * NAKAGO_LEN;
+          const tLoc = 25.0 + (tRoot - 25.0) * Math.exp(-dMm / 62.0);
+          Geometry.evalBlackbody(tLoc, nkGlowBuf);
+          const gr = Math.round(nkGlowBuf[0]);
+          const gg = Math.round(nkGlowBuf[1]);
+          const gb = Math.round(nkGlowBuf[2]);
+          const ga = clamp(nkGlowBuf[3], 0, 1).toFixed(3);
+          heatGrad.addColorStop(st, `rgba(${gr},${gg},${gb},${ga})`);
+        }
+        targetCtx.fillStyle = heatGrad;
+        targetCtx.fill();
+      }
       targetCtx.restore();
 
-      // 輪郭の繊細な金属エッジ
-      targetCtx.strokeStyle = "rgba(215, 224, 236, 0.36)";
+      // 輪郭の繊細な金属エッジ（区元の縦辺は閉じず刀身と滑らかに接続）
+      targetCtx.beginPath();
+      targetCtx.moveTo(pTR[0], pTR[1]);
+      targetCtx.quadraticCurveTo(pTM[0], pTM[1], pTT[0], pTT[1]);
+      targetCtx.quadraticCurveTo(pJT[0], pJT[1], pBT[0], pBT[1]);
+      targetCtx.quadraticCurveTo(pBM[0], pBM[1], pBR[0], pBR[1]);
+      targetCtx.strokeStyle = tRoot > 560 ? "rgba(255, 175, 110, 0.28)" : "rgba(215, 224, 236, 0.34)";
       targetCtx.lineWidth = Math.max(0.8, 0.55 * pxScale);
       targetCtx.stroke();
 
@@ -6177,7 +6232,6 @@
       const holeOff = 0.5 * ((muneStep + 0.9) + (W0_MM - haStep - 2.8));
       const hPt = samplePt(NAKAGO_LEN * 0.34, holeOff);
       const hR = Math.max(2.0, 2.75 * pxScale);
-      // わずかな穿孔面取り（下縁に明るいハイライト、上縁に暗み）
       targetCtx.beginPath();
       targetCtx.arc(hPt[0], hPt[1] + Math.max(0.4, 0.25 * pxScale), hR + Math.max(0.5, 0.30 * pxScale), 0, Math.PI * 2);
       targetCtx.fillStyle = "rgba(235, 242, 250, 0.45)";
@@ -7588,10 +7642,37 @@
 
       const nkTRx = nakagoScreenX(0, muneStep),       nkTRy = nakagoScreenY(0, muneStep);
       const nkBRx = nakagoScreenX(0, W0_MM - haStep), nkBRy = nakagoScreenY(0, W0_MM - haStep);
+      // 刀身根元（ix=0）のリアルタイム表面温度（赤熱・急冷時の茎への連続熱伝導グラデーション用）
+      let rootTemp = 25.0;
+      if (Physics.sampleSurfTemp) {
+        rootTemp = (Physics.sampleSurfTemp(0.0, 0.25) + Physics.sampleSurfTemp(0.0, 0.50) + Physics.sampleSurfTemp(0.0, 0.75)) * (1.0 / 3.0);
+      } else if (Physics.tempSurf && Physics.tempSurf.length >= NX) {
+        const ny = Geometry.NY;
+        let sumT = 0;
+        for (let iy = 0; iy < ny; iy++) sumT += Physics.tempSurf[iy * NX];
+        rootTemp = sumT / ny;
+      }
+      // 焼入れ済み時：区元（ix=0..2）の実焼幅率を取得し、ハバキ下の焼き落としへ連続接続
+      let rootYakiFrac = 0.0;
+      const stNow = Physics.state;
+      if ((stNow.phase === "COMPLETE" || Physics.fullKernel.hasQuenchFields) && !Physics.isMuneDownActive() && Physics.mart && Physics.mart.length >= NX * Geometry.NY) {
+        const ny = Geometry.NY;
+        let topIySum = 0;
+        for (let ix = 0; ix < 3; ix++) {
+          let topIy = ny - 1, gap = 0;
+          for (let iy = ny - 1; iy >= 4; iy--) {
+            if (Physics.mart[iy * NX + ix] > 0.42) { topIy = iy; gap = 0; }
+            else { gap++; if (gap >= 2) break; }
+          }
+          topIySum += topIy;
+        }
+        const topNy = (topIySum / 3.0) / (ny - 1);
+        rootYakiFrac = clamp(1.0 - topNy, 0.0, 0.65);
+      }
       drawRealisticNakago(
         ctx,
         (distBack, offNormal) => [nakagoScreenX(distBack, offNormal), nakagoScreenY(distBack, offNormal)],
-        W0_MM, muneStep, haStep, pxPerMm, Optics.getLightAngle()
+        W0_MM, muneStep, haStep, pxPerMm, Optics.getLightAngle(), rootTemp, rootYakiFrac
       );
       ctx.restore();
 
@@ -7659,20 +7740,19 @@
       }
       ctx.restore();
 
-      // 輪郭・横手筋・棟区/刃区エッジハイライト
+      // 輪郭・横手筋・棟区/刃区エッジハイライト（区元の縦辺は閉じずハバキ下へ自然に連続させる）
       ctx.save();
-      ctx.strokeStyle = "rgba(215, 228, 245, 0.45)";
+      ctx.strokeStyle = rootTemp > 560 ? "rgba(255, 185, 120, 0.30)" : "rgba(215, 228, 245, 0.42)";
       ctx.lineWidth = 1.0;
       ctx.beginPath();
       ctx.moveTo(topX[0], topY[0]);
       for (let i = 1; i <= TOTAL_SEGS; i++) ctx.lineTo(topX[i], topY[i]);
       for (let i = TOTAL_SEGS; i >= 0; i--) ctx.lineTo(botX[i], botY[i]);
-      ctx.closePath();
       ctx.stroke();
 
-      // 棟区・刃区の段差エッジ
-      ctx.strokeStyle = "rgba(226, 238, 255, 0.72)";
-      ctx.lineWidth = 1.25;
+      // 棟区・刃区の段差エッジ（赤熱時は暖色に馴染ませ、常温時は繊細に縁取る）
+      ctx.strokeStyle = rootTemp > 560 ? "rgba(255, 170, 95, 0.42)" : "rgba(205, 220, 240, 0.56)";
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.moveTo(topX[0], topY[0]);
       ctx.lineTo(nkTRx, nkTRy);
@@ -8023,13 +8103,27 @@
         const sy = (ry) => oy + ry * scale;
 
         if (includeNakago) {
+          let showYakiFrac = 0.0;
+          if (!Physics.isMuneDownActive() && Physics.mart && Physics.mart.length >= NX * Geometry.NY) {
+            const ny = Geometry.NY;
+            let topIySum = 0;
+            for (let ix = 0; ix < 3; ix++) {
+              let topIy = ny - 1, gap = 0;
+              for (let iy = ny - 1; iy >= 4; iy--) {
+                if (Physics.mart[iy * NX + ix] > 0.42) { topIy = iy; gap = 0; }
+                else { gap++; if (gap >= 2) break; }
+              }
+              topIySum += topIy;
+            }
+            showYakiFrac = clamp(1.0 - (topIySum / 3.0) / (ny - 1), 0.0, 0.65);
+          }
           drawRealisticNakago(
             c,
             (distBack, offNormal) => {
               const p = nkRotPt(distBack, offNormal);
               return [sx(p[0]), sy(p[1])];
             },
-            W0_MM, muneStep, haStep, scale, Optics.getLightAngle()
+            W0_MM, muneStep, haStep, scale, Optics.getLightAngle(), 25.0, showYakiFrac
           );
         }
 
@@ -8075,14 +8169,13 @@
         }
         c.restore();
 
-        // 輪郭・棟区/刃区・横手筋エッジ
-        c.strokeStyle = "rgba(215, 228, 245, 0.45)";
+        // 輪郭・棟区/刃区・横手筋エッジ（区元の縦辺は閉じずハバキ下へ自然に連続させる）
+        c.strokeStyle = "rgba(215, 228, 245, 0.42)";
         c.lineWidth = 1.0;
         c.beginPath();
         c.moveTo(sx(rxT[0]), sy(ryT[0]));
         for (let i = 1; i <= TOTAL_SEGS; i++) c.lineTo(sx(rxT[i]), sy(ryT[i]));
         for (let i = TOTAL_SEGS; i >= 0; i--) c.lineTo(sx(rxB[i]), sy(ryB[i]));
-        c.closePath();
         c.stroke();
 
         if (includeNakago) {
