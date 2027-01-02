@@ -4306,9 +4306,9 @@
       if (r2 >= 0.23) return 0;
       const radial = 1.0 - r2 * (1.0 / 0.23);
       // 結晶粒ごとの固有ファセット角（-1..+1）と光源角度の一致度でキラリと入れ替わり瞬く
-      const facetPref = (fastHash(ix, iy, seed + 409) - 0.5) * 1.9;
+      const facetPref = (fastHash(ix, iy, seed + 409) - 0.5) * 2.0;
       const dAng = lightNorm - facetPref;
-      const glint = 0.42 + 0.88 * Math.exp(-dAng * dAng * 2.6);
+      const glint = 0.16 + 1.56 * Math.exp(-dAng * dAng * 4.2);
       return ((h - thresh) / (1.0 - thresh)) * radial * radial * glint;
     }
 
@@ -4664,15 +4664,19 @@
       // 低温直刃（<=770℃）では働き（足・葉）を自然に抑え、重花丁子域（790℃〜）で豊かに開花
       const hatarakiHeatGate = clamp((heatTemp - 758.0) / 36.0, 0.12, 1.0);
       // 鑑賞ライティング＆研ぎ仕上げ（sashikomi: 古典差し込み研ぎ / kesho: 現代化粧研ぎ）
+      // -60°: 金属鏡面反射が強い角度（地鉄が銀灰に光る） / 0°: 標準図録角度 / +30〜+60°: 地鉄が漆黒に沈み映り・沸・金筋が劇的に浮かぶ鑑賞角
       const lightAngle = (optView && Number.isFinite(optView.lightAngle)) ? clamp(optView.lightAngle, -60, 60) : 0.0;
       const lightNorm = lightAngle / 60.0; // -1.0 .. +1.0
       const absLight = Math.abs(lightNorm);
       const isKesho = !!(optView && optView.polishStyle === "kesho");
-      // 斜め光で備前映り・匂口・金筋がふわっと立ち上がり、地鉄が深く沈む鑑賞特性
-      const utsAngleGain = 0.78 + 0.58 * Math.sin(Math.min(1.0, absLight * 1.25) * Math.PI * 0.72);
-      const nioiAngleGain = 0.94 + 0.16 * Math.exp(-Math.pow((absLight - 0.38) / 0.42, 2));
-      const jiganeAngleDim = 1.0 - 0.18 * absLight;
-      const shSpecCenter = clamp(0.40 + lightNorm * 0.44, 0.06, 0.94);
+      // 負角(-60..0): 鏡面反射が平地に乗り地鉄が明るく光る / 正角(0..+60): 地鉄が深く沈み映り・沸・匂口が冴える
+      const glareSide = clamp(-lightNorm, 0.0, 1.0);   // -60°で1.0
+      const deepSide = clamp(lightNorm, 0.0, 1.0);     // +60°で1.0
+      const utsAngleGain = 0.55 + 1.75 * Math.pow(deepSide, 0.85) + 0.25 * Math.exp(-Math.pow((lightNorm + 0.25) / 0.35, 2));
+      const nioiAngleGain = 0.72 + 0.38 * Math.exp(-Math.pow((lightNorm - 0.22) / 0.58, 2)) + 0.14 * deepSide;
+      const jiganeAngleDim = 1.0 + 0.65 * glareSide - 0.38 * deepSide;
+      const shSpecCenter = clamp(0.45 + lightNorm * 0.48, 0.05, 0.95);
+      const sweepCenterX = clamp(0.50 + lightNorm * 0.46, 0.04, 0.96); // 反りに沿って長手方向に滑る鏡面反射帯の中心(0..1)
       return {
         srcW, srcH, maxFx: srcW - 1, maxFy: srcH - 1,
         martArr: src.mart, depthArr: src.martDepth, troArr: src.troostite, utsArr: src.utsuri,
@@ -4687,10 +4691,10 @@
         muneDown: !!src.muneDown,
         coarseThresh: Number.isFinite(src.coarseThresh) ? src.coarseThresh : 900.0,
         hatarakiHeatGate,
-        lightAngle, lightNorm, absLight, isKesho,
-        utsAngleGain, nioiAngleGain, jiganeAngleDim, shSpecCenter,
+        lightAngle, lightNorm, absLight, glareSide, deepSide, isKesho,
+        utsAngleGain, nioiAngleGain, jiganeAngleDim, shSpecCenter, sweepCenterX,
         nieThresh, nieInv: 1.0 / (1.0 - nieThresh),
-        nieGain: baseNieGain * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp) * (0.12 + 0.88 * warmFade),
+        nieGain: baseNieGain * (1.0 + 0.65 * overheat) * (1.0 + 0.24 * coldSharp) * (0.12 + 0.88 * warmFade) * (0.72 + 0.62 * deepSide),
         boost: 1.24 * nioiAngleGain, utsBoost: 1.58 * utsAngleGain,
         coldSharp, warmSoft,
         hasWarmSoft: warmSoft > 0.01,
@@ -4813,17 +4817,23 @@
       const nieThresh = opt.nieThresh;
       const yMm = ny * 31.0;
 
+      const uBlade = xMm * (1.0 / BLADE_LEN);
+      const dSweepX = uBlade - opt.sweepCenterX;
+      // 反り（Sori）に沿って長手方向を滑る金属鏡面反射のスポット帯
+      const soriSweep = Math.exp(-dSweepX * dSweepX * 9.5);
+
       if (ny < sNorm) {
         const relSh = ny / (sNorm > 0.01 ? sNorm : 0.01);
         const invR = 1.0 - relSh;
-        // 鎬地（しのぎじ）：長手方向の磨き棒（イボタ・磨き針）による縦引き鏡面筋＋光源角度で移動する鏡面光沢バンド
+        // 鎬地（しのぎじ）：長手方向の磨き棒（イボタ・磨き針）による縦引き鏡面筋＋光源角度で鮮烈に移動する鏡面光沢帯
         const shPolish = isHiRes
-          ? (smoothNoise(xMm * 0.36, ny * 260.0, opt.seed + 881) - 0.5) * 3.6
+          ? (smoothNoise(xMm * 0.36, ny * 260.0, opt.seed + 881) - 0.5) * 3.8
           : 0;
         const dSpec = relSh - opt.shSpecCenter;
-        const shSpecBand = 22.0 * Math.exp(-dSpec * dSpec * 16.0) * (0.72 + 0.28 * (1.0 - opt.absLight * 0.35));
+        const shSpecBand = (28.0 + 42.0 * opt.glareSide + 38.0 * soriSweep) * Math.exp(-dSpec * dSpec * 12.0);
+        const shEnvLift = 34.0 * opt.glareSide * (0.45 + 0.55 * soriSweep);
         const mirror = (6.0 + 11.5 * invR * invR * Math.sqrt(invR > 0 ? invR : 0) + 3.0 * relSh * relSh * relSh * relSh) * opt.jiganeAngleDim
-          + shSpecBand + (fNoise - 0.5) * 2.0 + shPolish;
+          + shSpecBand + shEnvLift + (fNoise - 0.5) * 2.0 + shPolish;
         if (M > 0.045) {
           const mVis = clamp((M - 0.045) / 0.955, 0, 1);
           const microM = clamp(mVis + (hadaTex - 0.5) * 0.14 * (4.0 * mVis * (1.0 - mVis)), 0, 1);
@@ -4999,18 +5009,22 @@
           ? (Math.sin(ny * 520.0 + xMm * 0.42 + hadaRing * 0.5) * 1.4 + nuguiVert + (fNoise - 0.5) * 5.2)
           : (Math.sin(ny * 460.0 + xMm * 0.45) * 2.0 + (fNoise - 0.5) * 4.8);
 
-        // 平地の蛤刃（はまぐりば）曲面法線シェーディング＋刃縁の微細な刃艶光沢
+        // 平地の蛤刃（はまぐりば）曲面法線シェーディング＋反りに沿って滑る3D鏡面光沢帯＋刃縁の刃艶光沢
         const hRel = clamp((ny - sNorm) / Math.max(0.08, 1.0 - sNorm), 0, 1);
-        const hamaguriTilt = (hRel - 0.46) * 0.88;
-        const dHama = hamaguriTilt - opt.lightNorm * 0.58;
-        const hamaguriMul = 1.0 - 0.13 * dHama * dHama + 0.06 * Math.exp(-dHama * dHama * 4.2);
-        const haEdgeSheen = ny > 0.935 ? ((ny - 0.935) / 0.065) * (9.0 + 7.0 * (1.0 - opt.absLight * 0.5)) : 0.0;
+        const hamaguriTilt = (hRel - 0.46) * 0.95;
+        const dHama = hamaguriTilt - opt.lightNorm * 0.72;
+        const hamaFocus = Math.exp(-dHama * dHama * 4.2);
+        const hamaguriMul = 0.86 + 0.24 * hamaFocus - 0.14 * dHama * dHama;
+        // 刀身を傾けると反り＋蛤曲面に沿ってスーッと滑る金属鏡面帯（地鉄側で顕著、焼刃側では柔らかく拡散）
+        const hiraSpecBand = (12.0 + 36.0 * opt.glareSide) * hamaFocus * (0.35 + 0.65 * soriSweep);
+        const glareLift = 26.0 * opt.glareSide * (0.55 + 0.45 * hadaTex) * (0.50 + 0.50 * soriSweep);
+        const haEdgeSheen = ny > 0.935 ? ((ny - 0.935) / 0.065) * (9.0 + 18.0 * opt.glareSide + 12.0 * soriSweep) : 0.0;
 
         // 地沸（微細結晶の銀砂：光源角度でキラリと瞬く）
         let jiNie = 0;
         if (isHiRes && M < 0.28) {
           const cJi = evalCrystalGrain(xMm, yMm, 11.5, opt.seed + 607, 0.955, opt.lightNorm);
-          if (cJi > 0) jiNie = cJi * 26.0;
+          if (cJi > 0) jiNie = cJi * 28.0 * (0.75 + 0.65 * opt.deepSide);
         }
         if (coarseAmt > 0.01 && M < 0.68) {
           const jiMask = clamp((0.68 - M) / 0.52, 0, 1);
@@ -5034,7 +5048,7 @@
         const chikei = (isHiRes && hadaTex < 0.25 && M < 0.45) ? (0.25 - hadaTex) * chikeiGain : 0;
         const kissakiBase = opt.isKesho ? 76 : 56;
         const baseJiganeRaw = (isKissaki ? kissakiBase : 22) + (hadaTex - 0.5) * (isHiRes ? 27 : 22) - jigei * 10.5 - chikei - tro * opt.troWeight * 0.75 + polishStreak * 0.75 + jiNie;
-        const baseJigane = baseJiganeRaw * opt.jiganeAngleDim * hamaguriMul;
+        const baseJigane = baseJiganeRaw * opt.jiganeAngleDim * hamaguriMul + hiraSpecBand + glareLift;
         const darkPocket = trap * 0.78 < 1.0 ? trap * 0.78 : 1.0;
 
         const depthFactor = clamp(D * 1.15, 0, 1);
@@ -5042,7 +5056,7 @@
         const hatarakiShade = (ashiDark * 26.0 + yoDark * 24.0 + yoBrightRim * 22.0) * (1.0 - 0.35 * opt.warmSoft) * (opt.isKesho ? 0.78 : 1.0);
         // 化粧研ぎでは刃取り（内曇・刃艶）によるふっくら白いヴェールが焼刃全体に乗る
         const keshoYakibaAdd = opt.isKesho ? (isKissaki ? 26.0 : 22.0) : 0.0;
-        const yakibaLum = ((isKissaki ? 146 : 118) + keshoYakibaAdd - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain - hatarakiShade + polishStreak * 0.65) * hamaguriMul + haEdgeSheen;
+        const yakibaLum = ((isKissaki ? 146 : 118) + keshoYakibaAdd - opt.yakibaWarmDrop + depthFactor * opt.depthGain + skinHadaShow - darkPocket * opt.pocketGain - hatarakiShade + polishStreak * 0.65) * hamaguriMul + hiraSpecBand * 0.32 + haEdgeSheen;
 
         const microM = clamp(M + (hadaTex - 0.5) * 0.15 * (4.0 * M * (1.0 - M)) + (fNoise - 0.5) * 0.045 * (4.0 * M * (1.0 - M)), 0, 1);
         const coreBand = 4.0 * microM * (1.0 - microM);
@@ -5084,7 +5098,10 @@
             const nNoise = fastHash(px, py, opt.seed + 503);
             if (nNoise > effNieThresh) {
               const effInv = coarseAmt > 0.01 ? (1.0 / (1.0 - effNieThresh)) : opt.nieInv;
-              nieSpark = (nNoise - effNieThresh) * effInv * opt.nieGain * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone) * dcFade;
+              const fPref = (fastHash(px, py, opt.seed + 409) - 0.5) * 2.0;
+              const dA = opt.lightNorm - fPref;
+              const fGlint = 0.25 + 1.35 * Math.exp(-dA * dA * 3.8);
+              nieSpark = (nNoise - effNieThresh) * effInv * opt.nieGain * fGlint * (1.0 + 0.90 * coarseAmt) * (0.35 + 0.85 * nieZone) * dcFade;
             }
           }
         }
@@ -5094,8 +5111,8 @@
         // 砂流し（すながし）＆金筋（きんすじ）・稲妻：匂口付近で鍛え目の流れに沿って鋭く銀色に閃く働き
         let sunagashi = (coreBand > 0.20 && hadaTex > 0.60) ? (hadaTex - 0.60) * opt.sunagashiGain * tightCore : 0;
         if (isHiRes && coreBand > 0.24 && hadaRing > 0.72 && hadaTex > 0.64) {
-          const kinsujiGlint = 0.75 + 0.55 * Math.exp(-Math.pow((opt.lightNorm - 0.28) * 2.2, 2));
-          sunagashi += (hadaRing - 0.72) * (hadaTex - 0.64) * 225.0 * coreShape * (1.0 - 0.72 * opt.warmSoft) * kinsujiGlint;
+          const kinsujiGlint = 0.55 + 1.15 * Math.exp(-Math.pow((opt.lightNorm - 0.42) * 2.0, 2));
+          sunagashi += (hadaRing - 0.72) * (hadaTex - 0.64) * 245.0 * coreShape * (1.0 - 0.72 * opt.warmSoft) * kinsujiGlint;
         }
         if (opt.muneDown) sunagashi *= 1.45;
 
@@ -5104,7 +5121,7 @@
         const yoLum = (yoBright * (48.0 - 15.0 * opt.warmSoft) * (0.82 + 0.34 * hadaTex) + yoFly * (36.0 - 10.0 * opt.warmSoft)) * dcFade;
 
         const utsVeil = uts * (0.74 + 0.46 * hadaTex) * (1.0 - 0.30 * jigei);
-        const utsLum = utsVeil * (opt.isKesho ? 9.0 : 11.2) * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
+        const utsLum = utsVeil * (opt.isKesho ? 9.5 : 13.0) * opt.utsBoost * (1.0 - 0.72 * coarseAmt);
 
         const effM = clamp(microM * (1.0 - 0.30 * darkPocket), 0, 1);
         let lum = baseJigane * (1.0 - effM) + yakibaLum * effM - nioiRimDark;
@@ -5117,19 +5134,19 @@
           lum = lum * (1.0 - veil) + 64.0 * veil;
         }
 
-        if (isYokote) lum += (opt.isKesho ? 26 : 16);
+        if (isYokote) lum += (opt.isKesho ? 26 : 16) * (0.75 + 0.65 * soriSweep);
         // 匂口3層構造②③：匂い霞の柔らかな暖白 vs 刃中（M>0.65）の澄んだ青白い冴え＋映りの青灰
         const warmNioi = clamp(nioiLum * 0.024, 0, 3.4);
         const coolHa = microM > 0.62 ? (microM - 0.62) * 8.5 : 0.0;
-        const coolUts = clamp(utsLum * 0.088, 0, 5.2);
-        r = lum - 2.6 + warmNioi - coolUts * 0.32 - coolHa * 0.28;
+        const coolUts = clamp(utsLum * 0.11, 0, 8.5);
+        r = lum - 2.6 + warmNioi - coolUts * 0.34 - coolHa * 0.28;
         g = lum + warmNioi * 0.35 + coolHa * 0.05;
         b = lum + 4.4 - warmNioi * 0.22 + coolUts + coolHa * 0.65;
       }
 
       if (Math.abs(ny - sNorm) < opt.shinogiTol) {
-        const shVis = (1.0 - 0.58 * M) * (0.86 + 0.28 * Math.exp(-opt.lightNorm * opt.lightNorm * 2.5));
-        r += 48 * shVis; g += 50 * shVis; b += 54 * shVis;
+        const shVis = (1.0 - 0.58 * M) * (0.48 + 0.85 * soriSweep + 0.45 * opt.glareSide);
+        r += 54 * shVis; g += 56 * shVis; b += 60 * shVis;
       }
 
       if (T > 500) {
