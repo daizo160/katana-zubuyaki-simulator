@@ -7586,6 +7586,8 @@
         return screenY(-distBack * t0x + off * n0x, y0 - distBack * t0y + off * n0y);
       }
 
+      const nkTRx = nakagoScreenX(0, muneStep),       nkTRy = nakagoScreenY(0, muneStep);
+      const nkBRx = nakagoScreenX(0, W0_MM - haStep), nkBRy = nakagoScreenY(0, W0_MM - haStep);
       drawRealisticNakago(
         ctx,
         (distBack, offNormal) => [nakagoScreenX(distBack, offNormal), nakagoScreenY(distBack, offNormal)],
