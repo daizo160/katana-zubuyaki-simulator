@@ -1947,7 +1947,7 @@
   // ========================================================================
   function createFastPhysicsKernel(NX, NY) {
     const G = createBladeGeom();
-    const { BLADE_LEN, YOKOTE_X, clamp, getBladeWidthMm, getShinogiNormY } = G;
+    const { BLADE_LEN, NAKAGO_LEN, YOKOTE_X, clamp, getBladeWidthMm, getShinogiNormY } = G;
     const N = NX * NY;
     const RHO_CP = 3.85e6;
 
@@ -2235,6 +2235,47 @@
     const hTopCol = new Float32Array(NX);
     const curSimOpts = { waterFluct: 0.50, heatSpread: 12.0, entryTilt: 0.0 };
 
+    // 茎（なかご）連成物理グリッド（80×40：区元 x=0 で刀身と双方向熱伝導・沸騰・CCT変態を連続結合）
+    const NK_NX = 80, NK_NY = 40, NK_N = NK_NX * NK_NY;
+    const nkTemp = new Float32Array(NK_N);
+    const nkTempNext = new Float32Array(NK_N);
+    const nkInitHeat = new Float32Array(NK_N);
+    const nkWet = new Float32Array(NK_N);
+    const nkVapor = new Float32Array(NK_N);
+    const nkMart = new Float32Array(NK_N);
+    const nkUtsuri = new Float32Array(NK_N);
+    const nkScheil = new Float32Array(NK_N);
+    const nkDiffFrac = new Float32Array(NK_N);
+    const nkAust = new Float32Array(NK_N);
+    const nkScale = new Float32Array(NK_N);
+    const nkThick = new Float32Array(NK_N);
+    const nkInvTau = new Float32Array(NK_N);
+    const nkStaticMfb = new Float32Array(NK_N);
+    const nkMsArr = new Float32Array(NK_N);
+    const nkDxMm = NAKAGO_LEN / (NK_NX - 1);
+    for (let iy = 0; iy < NK_NY; iy++) {
+      const ny = iy / (NK_NY - 1);
+      const isSh = ny < 0.31;
+      for (let ix = 0; ix < NK_NX; ix++) {
+        // ix=0: 茎尻(-200mm), ix=NK_NX-1: 区元(0mm)
+        const distMm = (NK_NX - 1 - ix) * nkDxMm;
+        const dRatio = clamp(distMm / NAKAGO_LEN, 0, 1);
+        // 刃側(ny=1)は区元で刃先肉厚(0.85mm)に連続し、茎本体(20mm〜)では生ぶ茎の厚い刃方(2.4〜3.4mm)へ自然遷移
+        const edgeThick = 0.85 + 2.35 * clamp(distMm / 28.0, 0, 1) * (0.78 + 0.22 * dRatio);
+        const shinogiThick = 7.4 * (1.0 - 0.36 * dRatio);
+        const muneThick = 6.2 * (1.0 - 0.34 * dRatio);
+        let th;
+        if (isSh) {
+          const r = ny / 0.31;
+          th = muneThick + (shinogiThick - muneThick) * r;
+        } else {
+          const r = (ny - 0.31) / 0.69;
+          th = shinogiThick + (edgeThick - shinogiThick) * Math.pow(r, 1.15);
+        }
+        nkThick[iy * NK_NX + ix] = Math.max(0.75, th);
+      }
+    }
+
     let currentSeed = -1;
     let simTime = 0;
     let noseActive = true;
@@ -2411,6 +2452,23 @@
         heatNoiseField[i] = clamp((heatNoiseField[i] - hMean) * hInvStd, -2.4, 2.4);
       }
 
+      // 茎（-200..0mm）の連続酸化スケール＆沸騰フィンガリング場（区元 x=0 を跨いで刀身と完全連続）
+      for (let iy = 0; iy < NK_NY; iy++) {
+        const ny = iy / (NK_NY - 1);
+        const row = iy * NK_NX;
+        for (let ix = 0; ix < NK_NX; ix++) {
+          const xMm = -NAKAGO_LEN + (ix / (NK_NX - 1)) * NAKAGO_LEN;
+          const wx = fbm(xMm * 0.032, ny * 6.5, seed + 11);
+          const wy = fbm(xMm * 0.048 + 13.7, ny * 8.2, seed + 37);
+          const sBay = fbm((xMm + scaleShift * 1.7) * bayFreq, ny * 1.1, seed + 173);
+          const sGroup = fbm((xMm + scaleShift) * groupFreq, ny * 1.8, seed + 211);
+          const sFinger1 = valueNoise(xMm * fingerFreq + wx * 1.3, ny * 1.5, seed + 457);
+          const sFinger2 = valueNoise(xMm * (fingerFreq * 1.90) + wy * 1.0, ny * 3.2, seed + 509);
+          const sRaw = 0.25 * sBay + 0.23 * sGroup + 0.36 * sFinger1 + 0.16 * sFinger2;
+          nkScale[row + ix] = clamp(0.5 + (sRaw - 0.5) * (1.68 * seedContrast) + seedScaleBias, 0.02, 0.98);
+        }
+      }
+
       // Pro火床の炭火ゆらぎ位相（rng()シーケンスを一切消費せず完全独立）
       const sH = (seed | 0) >>> 0;
       breathP1 = (((Math.imul(sH ^ 0x9e3779b9, 2654435761) >>> 0) % 6283) * 0.001);
@@ -2436,6 +2494,12 @@
       diffFrac0.fill(0.0); diffFrac1.fill(0.0); diffFrac2.fill(0.0); diffFrac3.fill(0.0);
       secMart.fill(0.0);
       spineY.fill(0.0);
+      nkWet.fill(0.0);
+      nkVapor.fill(initVapor);
+      nkMart.fill(0.0);
+      nkUtsuri.fill(0.0);
+      nkScheil.fill(0.0);
+      nkDiffFrac.fill(0.0);
     }
 
     function resetFields(T0, initVapor, simOpts) {
@@ -2466,6 +2530,18 @@
           initHeatCol[ix] = colT;
           peakHeatCol[ix] = colT;
         }
+        // 茎の初期温度：区元(x=0)の実温度から茎尻へ自然な熱伝導勾配で減衰（ハバキ下〜茎中ほどまでオーステナイト化）
+        for (let iy = 0; iy < NK_NY; iy++) {
+          const bIy = clamp(Math.round((iy / (NK_NY - 1)) * (NY - 1)), 0, NY - 1);
+          const tMachi = initHeatArr[bIy * NX];
+          const row = iy * NK_NX;
+          for (let ix = 0; ix < NK_NX; ix++) {
+            const distMm = (NK_NX - 1 - ix) * nkDxMm;
+            const decay = Math.exp(-Math.pow(distMm / 138.0, 1.95));
+            const tLoc = 25.0 + (tMachi - 25.0) * decay;
+            nkTemp[row + ix] = nkInitHeat[row + ix] = tLoc;
+          }
+        }
       } else {
         t0.fill(T0); t1.fill(T0); t2.fill(T0); t3.fill(T0);
         temp.fill(T0);
@@ -2474,6 +2550,8 @@
         peakHeatArr.fill(T0);
         initHeatCol.fill(T0);
         peakHeatCol.fill(T0);
+        nkTemp.fill(T0);
+        nkInitHeat.fill(T0);
       }
       hasCoarsePeak = maxPk >= 896.0;
       coarseThresh = 900.0;
@@ -2676,6 +2754,44 @@
       livePeakTemp = pkTNow;
       liveMeanDecarb = cntD > 0 ? sumD / cntD : 0.0;
       liveMaxDecarb = maxD;
+
+      // 茎（-200..0mm）の連続2D熱伝導＆火床輻射加熱（区元 ix=NK_NX-1 を刀身 ix=0 の実温度へ直接結合）
+      const nkSub = Math.max(1, Math.ceil(dt / 0.025));
+      const nkDt = clamp(dt / nkSub, 0.001, 0.025);
+      const nkHalfW = Math.max(80.0, forgeWidthMm * 0.5);
+      const nkProx = clamp(1.0 - forgeDistNorm, 0.0, 1.0);
+      const nkFireGain = (isPro ? 0.42 : 0.62) * Math.pow(nkProx, 1.35);
+      const nkTFurn = isPro ? 1050.0 : 1020.0;
+      const nkKx = nkDt * 2.4;
+      const nkKy = nkDt * 1.8;
+      for (let st = 0; st < nkSub; st++) {
+        for (let iy = 0; iy < NK_NY; iy++) {
+          const bIy = clamp(Math.round((iy / (NK_NY - 1)) * (NY - 1)), 0, NY - 1);
+          const tMachi = t0[bIy * NX];
+          const row = iy * NK_NX;
+          const rUp = (iy > 0 ? iy - 1 : 0) * NK_NX;
+          const rDn = (iy + 1 < NK_NY ? iy + 1 : NK_NY - 1) * NK_NX;
+          for (let ix = 0; ix < NK_NX; ix++) {
+            const id = row + ix;
+            if (ix === NK_NX - 1) {
+              nkTempNext[id] = tMachi;
+              continue;
+            }
+            const cur = nkTemp[id];
+            const tL = ix > 0 ? nkTemp[id - 1] : cur;
+            const tR = nkTemp[id + 1];
+            const lap = nkKx * (tL + tR - 2.0 * cur) + nkKy * (nkTemp[rUp + ix] + nkTemp[rDn + ix] - 2.0 * cur);
+            const xMm = -NAKAGO_LEN + (ix / (NK_NX - 1)) * NAKAGO_LEN;
+            const dFire = Math.abs(xMm - forgeCenterMm) / nkHalfW;
+            const fCover = dFire < 1.35 ? Math.exp(-dFire * dFire * 1.6) : 0.0;
+            const thScale = 1.6 / Math.max(0.9, nkThick[id]);
+            const heatIn = nkDt * nkFireGain * fCover * thScale * Math.max(0, nkTFurn - cur);
+            const airLoss = nkDt * 0.055 * thScale * (cur - 25.0);
+            nkTempNext[id] = clamp(cur + lap + heatIn - airLoss, 25.0, 980.0);
+          }
+        }
+        nkTemp.set(nkTempNext);
+      }
     }
 
     function measureCurrentBodyKissakiMean() {
@@ -2865,6 +2981,7 @@
       }
       localGradStress = clamp((maxDiff - 45.0) / 140.0, 0.0, 1.0);
 
+      nkInitHeat.set(nkTemp);
       clearQuenchFields(0.25, waterTemp);
       updateSectionSnapshot();
       return { meanHeat: localMeanHeat, peakHeat: localPeakHeat };
@@ -2879,6 +2996,8 @@
         initHeatArr: new Float32Array(initHeatArr),
         peakHeatArr: new Float32Array(peakHeatArr),
         decarbArr: new Float32Array(decarbArr),
+        nkTemp: new Float32Array(nkTemp),
+        nkInitHeat: new Float32Array(nkInitHeat),
         hasCoarsePeak,
         hasDecarb,
         forgeIsPro,
@@ -2897,6 +3016,8 @@
       initHeatArr.set(snap.initHeatArr);
       peakHeatArr.set(snap.peakHeatArr);
       decarbArr.set(snap.decarbArr);
+      if (snap.nkTemp && snap.nkTemp.length === NK_N) nkTemp.set(snap.nkTemp);
+      if (snap.nkInitHeat && snap.nkInitHeat.length === NK_N) nkInitHeat.set(snap.nkInitHeat);
       hasCoarsePeak = !!snap.hasCoarsePeak;
       hasDecarb = !!snap.hasDecarb;
       forgeIsPro = !!snap.forgeIsPro;
@@ -3117,20 +3238,50 @@
           } else if (!muneDown && isMune) {
             blanketDrop = MUNE_BLANKET * (1.0 - 0.85 * muneOpen);
           }
-          // 刃区極根元（0..28mm）の自然な「焼き出し」収束（茎側への熱引きにより、高い丁子峰や棟焼きが区元で垂直切断されず穏やかな焼幅へ収束）
-          let rootDrop = 0.0;
-          const xMmLoc = xMmArr[ix];
-          if (!muneDown && xMmLoc < 28.0) {
-            const rt = 1.0 - xMmLoc / 28.0;
-            const rSmooth = rt * rt * (3.0 - 2.0 * rt);
-            const hNRoot = isMune ? 1.0 : clamp(hNormArr[idx], 0.0, 1.0);
-            const hiGate = clamp((hNRoot - 0.14) / 0.52, 0.0, 1.0);
-            rootDrop = 195.0 * rSmooth * hiGate * hiGate;
-          }
-          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge + ridgeBoost - blanketDrop - rootDrop;
+          staticMfbArr[idx] = T_MFB_BASE + K_SCALE * (scaleField[idx] - 0.48) + K_GEOM * geomEdge + ridgeBoost - blanketDrop;
         }
         colTCap[ix] = colMax;
         if (colMax > maxTCap) maxTCap = colMax;
+      }
+
+      // 茎（80×40）の事前定数計算（刀身と同一のオーステナイト化・CCT・抜山沸騰MFB式で連続結合）
+      const nkInvNy = 1.0 / (NK_NY - 1);
+      const nkSNorm = 0.31;
+      for (let iy = 0; iy < NK_NY; iy++) {
+        const ny = iy * nkInvNy;
+        const isSh = ny < nkSNorm;
+        const hN = isSh ? 1.0 : clamp((1.0 - ny) / (1.0 - nkSNorm), 0.0, 1.0);
+        const shAbove = isSh ? clamp((nkSNorm - ny) / nkSNorm, 0.0, 1.0) : 0.0;
+        const munePen = (!muneDown && isSh) ? (1.0 - 0.18 * clamp(shAbove * 2.0, 0.0, 1.0)) : 1.0;
+        const row = iy * NK_NX;
+        for (let ix = 0; ix < NK_NX; ix++) {
+          const id = row + ix;
+          const locHeat = nkInitHeat[id] > 60.0 ? nkInitHeat[id] : nkTemp[id];
+          const aSpan = Math.max(18.0, (772.0 + (0.78 - carbon) * 95.0) - ac1);
+          nkAust[id] = clamp((locHeat - ac1) / aSpan, 0.0, 1.0);
+          const lowCarb = clamp((792.0 - locHeat) / 54.0, 0.0, 1.0);
+          const gGrowth = 1.0 + 0.95 * Math.pow(clamp((locHeat - 812.0) / 70.0, 0.0, 1.35), 1.30);
+          const carbAcc = 1.0 - 0.65 * Math.pow(lowCarb, 1.20);
+          const tau = clamp(0.76 * Math.exp(3.4 * (carbon - 0.78)) * Math.pow(gGrowth, 0.88) * carbAcc * seedTauScale * munePen, 0.12, 3.8);
+          nkInvTau[id] = 1.0 / tau;
+          nkMsArr[id] = getMsTemp(carbon);
+
+          const thick = nkThick[id];
+          const thinEdge = thick < 2.2 ? clamp((2.2 - thick) * (1.0 / 1.45), 0.0, 1.0) : 0.0;
+          const muneCorner = (!muneDown && isSh && ny < 0.082) ? (1.0 - ny / 0.082) * 0.65 : 0.0;
+          const geomEdge = thinEdge > muneCorner ? thinEdge : muneCorner;
+          let blanketDrop = 0.0;
+          if (!muneDown) {
+            if (!isSh) {
+              blanketDrop = K_HEIGHT * hN * hN * Math.sqrt(hN);
+            } else {
+              const shRamp = clamp(shAbove / 0.65, 0.0, 1.0);
+              const shSmooth = shRamp * shRamp * (3.0 - 2.0 * shRamp);
+              blanketDrop = (K_HEIGHT + (MUNE_BLANKET - K_HEIGHT) * shSmooth) * (1.0 - 0.80 * muneCorner);
+            }
+          }
+          nkStaticMfb[id] = T_MFB_BASE + K_SCALE * (nkScale[id] - 0.48) + K_GEOM * geomEdge - blanketDrop;
+        }
       }
 
       if (simTime === 0.0) {
@@ -3747,6 +3898,118 @@
       t3 = nT3A; t3Next = aT3;
     }
 
+    function setNakagoHeatingTemp(tBlade) {
+      for (let iy = 0; iy < NK_NY; iy++) {
+        const row = iy * NK_NX;
+        for (let ix = 0; ix < NK_NX; ix++) {
+          const distMm = (NK_NX - 1 - ix) * nkDxMm;
+          const decay = Math.exp(-Math.pow(distMm / 138.0, 1.95));
+          nkTemp[row + ix] = 25.0 + (tBlade - 25.0) * decay;
+        }
+      }
+    }
+
+    // 茎（80×40）の連続沸騰急冷・CCTマルテンサイト変態ステップ（区元 ix=NK_NX-1 ⇔ 刀身 ix=0 直接結合）
+    function stepNakagoSub(sdt, p) {
+      const wt = p.waterTemp;
+      const subF = clamp(100.0 - wt, 25.0, 95.0) / 72.0;
+      const K_SUB = p.K_SUB;
+      const K_VAP = p.K_VAP * seedVaporGain;
+      const vapSrcGain = seedVaporGain;
+      const kx = Math.min(0.18, sdt * 1.15);
+      const ky = Math.min(0.18, sdt * 1.65);
+
+      for (let iy = 0; iy < NK_NY; iy++) {
+        const bIy = clamp(Math.round((iy / (NK_NY - 1)) * (NY - 1)), 0, NY - 1);
+        const bIdx = bIy * NX; // 刀身区元 (ix=0)
+        const row = iy * NK_NX;
+        const rUp = (iy > 0 ? iy - 1 : 0) * NK_NX;
+        const rDn = (iy + 1 < NK_NY ? iy + 1 : NK_NY - 1) * NK_NX;
+        for (let ix = 0; ix < NK_NX; ix++) {
+          const id = row + ix;
+          if (ix === NK_NX - 1) {
+            // 区元境界：刀身 ix=0 と温度・濡れ・蒸気・マルテンサイトを直接連続同期
+            nkTempNext[id] = t0[bIdx];
+            nkWet[id] = wet[bIdx];
+            nkVapor[id] = vapor[bIdx];
+            nkMart[id] = mart[bIdx];
+            nkUtsuri[id] = utsuri[bIdx];
+            continue;
+          }
+          const curT = nkTemp[id];
+          const wPrev = nkWet[id];
+          const vPrev = nkVapor[id];
+          const tMfb = nkStaticMfb[id] + K_SUB * (100.0 - wt) - K_VAP * vPrev;
+          // 隣接セルの濡れ前線伝播（刃側・区元側からの連続濡れ広がり）
+          const wL = ix > 0 ? nkWet[id - 1] : wPrev;
+          const wR = nkWet[id + 1];
+          const wU = nkWet[rUp + ix];
+          const wD = nkWet[rDn + ix];
+          const wNbr = Math.max(wR, wD, 0.5 * (wL + wU));
+          const mfbEff = tMfb + 85.0 * wPrev + 42.0 * wNbr;
+          const wTarget = curT < mfbEff ? 1.0 : clamp((mfbEff + 65.0 - curT) / 65.0, 0.0, 1.0);
+          const wNew = clamp(wPrev + (wTarget - wPrev) * Math.min(1.0, sdt * (wTarget > wPrev ? 11.0 : 4.5)), 0.0, 1.0);
+          nkWet[id] = wNew;
+
+          // 上昇蒸気膜の連続蓄積・逸散
+          const vBelow = nkVapor[rDn + ix];
+          const vSrc = (curT > 160.0 ? clamp((curT - 160.0) / 560.0, 0, 1) * (0.28 + 0.72 * wNew) : 0.0) * vapSrcGain;
+          const vNew = clamp(vPrev + sdt * (1.85 * (vBelow - vPrev) + 0.85 * vSrc - 1.35 * vPrev), 0.0, 1.6);
+          nkVapor[id] = vNew;
+
+          // 抜山沸騰曲線ベースの熱伝達冷却（肉厚 nkThick に反比例）
+          const dT = curT - wt;
+          let hEff = 0.0;
+          if (dT > 1.0) {
+            const hFilm = (0.34 + 0.16 * subF) / (1.0 + 0.55 * vNew);
+            const hNuc = (3.45 + 1.55 * subF) * clamp(dT / 260.0, 0.20, 1.35);
+            const hConv = 0.28 * subF;
+            hEff = curT < 115.0 ? hConv : (hFilm * (1.0 - wNew) + hNuc * wNew);
+          }
+          const coolRate = (hEff * 2.15) / Math.max(0.75, nkThick[id]);
+          const tL = ix > 0 ? nkTemp[id - 1] : curT;
+          const tR = nkTemp[id + 1];
+          const lap = kx * (tL + tR - 2.0 * curT) + ky * (nkTemp[rUp + ix] + nkTemp[rDn + ix] - 2.0 * curT);
+          const nT = clamp((curT + lap + sdt * coolRate * wt) / (1.0 + sdt * coolRate), wt, 1020.0);
+          nkTempNext[id] = nT;
+
+          // Scheil-Avrami 連続CCT ＋ Koistinen-Marburger マルテンサイト変態＋映り
+          const a0 = nkAust[id];
+          if (a0 > 0.02) {
+            const msT = nkMsArr[id];
+            if (nT > msT && nT < 723.0 && nkDiffFrac[id] < a0) {
+              const rate = CCT_RATE_LUT[nT > 200.0 ? (nT | 0) : 0];
+              if (rate > 0.0) {
+                const sc = nkScheil[id] + sdt * rate * nkInvTau[id];
+                nkScheil[id] = sc;
+                if (sc > 1.0) {
+                  const u = sc - 1.0;
+                  const xn = a0 * (u >= 4.0 ? 1.0 : JMAK_LUT[(u * 200.0) | 0]);
+                  const dX = xn - nkDiffFrac[id];
+                  if (dX > 0.0) {
+                    nkDiffFrac[id] = xn;
+                    if (nT > 460.0 && nT < 620.0) {
+                      const uw = Math.sin(((nT - 460.0) / 160.0) * Math.PI);
+                      const ut = nkUtsuri[id] + dX * uw * 1.35;
+                      nkUtsuri[id] = ut < 1.2 ? ut : 1.2;
+                    }
+                  }
+                }
+              }
+            } else if (nT < msT) {
+              const rem = a0 - nkDiffFrac[id];
+              if (rem > 0.005) {
+                const dM = msT - nT;
+                const mn = rem * (dM >= 450.0 ? 1.0 : KM_LUT[dM | 0]);
+                if (mn > nkMart[id]) nkMart[id] = mn;
+              }
+            }
+          }
+        }
+      }
+      nkTemp.set(nkTempNext);
+    }
+
     function getAdaptiveSdt() {
       return noseActive ? (simTime < 1.8 ? 0.036 : (simTime < 3.6 ? 0.055 : 0.085)) : 0.16;
     }
@@ -3756,6 +4019,7 @@
       simTime += sdt;
       if (noseActive) stepNosePhase(sdt, p, updateSurf);
       else stepFastCoolPhase(sdt, p, updateSurf);
+      stepNakagoSub(sdt, p);
     }
 
     function sampleBoilStatsKernel(waterTemp) {
@@ -4186,9 +4450,12 @@
     }
 
     return {
-      NX, NY,
+      NX, NY, NK_NX, NK_NY,
       get temp() { return temp; },
       get tempSurf() { return tempSurf; },
+      get nkTemp() { return nkTemp; },
+      get nkMart() { return nkMart; },
+      get nkUtsuri() { return nkUtsuri; },
       get wet() { return wet; },
       get vapor() { return vapor; },
       get waterT() { return waterT; },
@@ -4226,7 +4493,7 @@
       get noseActive() { return noseActive; },
       get simTime() { return simTime; },
       set simTime(v) { simTime = v; },
-      rebuildSeedFields, resetFields, stepForgeHeating, recordPrePullTemps, stepForgeAirTransfer,
+      rebuildSeedFields, resetFields, setNakagoHeatingTemp, stepForgeHeating, recordPrePullTemps, stepForgeAirTransfer,
       captureForgeHeatForQuench, exportForgeQuenchSnapshot, loadForgeQuenchSnapshot,
       prepareStepConstants, getAdaptiveSdt, stepSub, sampleBoilStats: sampleBoilStatsKernel,
       sampleSurfThumb: sampleSurfThumbKernel,
@@ -5619,6 +5886,8 @@
       if (msg.secTemp) fullKernel.secTemp.set(msg.secTemp);
       if (msg.secMart) fullKernel.secMart.set(msg.secMart);
       if (msg.surfThumb) liveSurfThumb = msg.surfThumb;
+      if (msg.nkTemp) fullKernel.nkTemp.set(msg.nkTemp);
+      if (msg.nkMart) fullKernel.nkMart.set(msg.nkMart);
       fullKernel.hasQuenchFields = true;
       fullKernel.simTime = msg.diag.simTime;
       applyDiag(msg.diag, false);
@@ -5652,6 +5921,9 @@
       fullKernel.frontPulse.set(msg.frontPulse);
       fullKernel.vaporTrap.set(msg.vaporTrap);
       fullKernel.hadaField.set(msg.hadaField);
+      if (msg.nkTemp) fullKernel.nkTemp.set(msg.nkTemp);
+      if (msg.nkMart) fullKernel.nkMart.set(msg.nkMart);
+      if (msg.nkUtsuri) fullKernel.nkUtsuri.set(msg.nkUtsuri);
       if (!msg.preserveForgeHistory) {
         if (msg.peakHeatArr) fullKernel.peakHeatArr.set(msg.peakHeatArr);
         fullKernel.hasCoarsePeak = !!msg.hasCoarsePeak;
@@ -5718,8 +5990,13 @@
       MAX_SIM_TIME,
       fullKernel,
       get previewKernel() { return getPreviewKernel(); },
+      get NK_NX() { return fullKernel.NK_NX; },
+      get NK_NY() { return fullKernel.NK_NY; },
       get temp() { return fullKernel.temp; },
       get tempSurf() { return fullKernel.tempSurf; },
+      get nkTemp() { return fullKernel.nkTemp; },
+      get nkMart() { return fullKernel.nkMart; },
+      get nkUtsuri() { return fullKernel.nkUtsuri; },
       get wet() { return fullKernel.wet; },
       get vapor() { return fullKernel.vapor; },
       get waterT() { return fullKernel.waterT; },
@@ -5749,6 +6026,7 @@
       get muneDown() { return fullKernel.muneDown; },
       state, isMuneDownActive, isProForge, getForgeWidthMm, getSimOpts, beginProPullOut, stepForgeAirTransfer,
       getLiftThresholdTemp, getMsTemp, getOpticsHeatTemp, setPreSori, setForgeCenter, setForgeDist,
+      setNakagoHeatingTemp: (t) => fullKernel.setNakagoHeatingTemp(t),
       resetToIdle, initQuenchState, stepForgeHeating, startForgeQuench, exportForgeQuenchSnapshot, evaluateForgeResult,
       computePhysicsStep, runPreviewBatch, applyPreviewWorkerResult,
       runFullBatchMainThread, applyLiveWorkerFrame, clearLiveSurfThumb: () => { liveSurfThumb = null; },
@@ -5974,13 +6252,38 @@
       return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
     }
 
+    // 茎2D実温度黒体放射オーバーレイ用軽量Canvas（80×40：加熱・急冷時のみ0.15ms更新）
+    const nkHeatCanvas = document.createElement("canvas");
+    nkHeatCanvas.width = 80; nkHeatCanvas.height = 40;
+    const nkHeatCtx = nkHeatCanvas.getContext("2d");
+    const nkHeatImg = nkHeatCtx.createImageData(80, 40);
     const nkGlowBuf = new Float32Array(4);
 
-    function getNakagoTexture(lightAngleDeg, rootYakiFrac) {
+    function nkSampleBilinear(arr, W, H, fx, fy) {
+      const x0 = fx < 0 ? 0 : (fx >= W - 1 ? W - 1 : fx | 0);
+      const y0 = fy < 0 ? 0 : (fy >= H - 1 ? H - 1 : fy | 0);
+      const x1 = x0 + 1 < W ? x0 + 1 : x0;
+      const y1 = y0 + 1 < H ? y0 + 1 : y0;
+      const tx = fx - x0, ty = fy - y0;
+      const r0 = y0 * W, r1 = y1 * W;
+      return (arr[r0 + x0] + (arr[r0 + x1] - arr[r0 + x0]) * tx) * (1 - ty)
+           + (arr[r1 + x0] + (arr[r1 + x1] - arr[r1 + x0]) * tx) * ty;
+    }
+
+    function getNakagoTexture(lightAngleDeg, polishStyle, nkMartArr, nkUtsArr, nkW, nkH, showYaki) {
       const qAng = Math.round((Number(lightAngleDeg) || 0) / 4) * 4;
-      const yFrac = clamp(Number(rootYakiFrac) || 0, 0, 0.85);
-      const qYaki = Math.round(yFrac * 20); // 5%刻みキャッシュ
-      const key = qAng + ":" + qYaki;
+      const isKesho = polishStyle === "kesho";
+      let mSig = "0";
+      if (showYaki && nkMartArr && nkMartArr.length >= nkW * nkH) {
+        const n = nkMartArr.length;
+        const s1 = (nkMartArr[(n * 0.48) | 0] * 100) | 0;
+        const s2 = (nkMartArr[(n * 0.68) | 0] * 100) | 0;
+        const s3 = (nkMartArr[(n * 0.84) | 0] * 100) | 0;
+        const s4 = (nkMartArr[(n * 0.94) | 0] * 100) | 0;
+        const s5 = (nkMartArr[n - 2] * 100) | 0;
+        mSig = `${s1}:${s2}:${s3}:${s4}:${s5}`;
+      }
+      const key = `${qAng}:${isKesho ? 1 : 0}:${mSig}`;
       if (key === nkTexCachedKey) return nkTexCanvas;
       nkTexCachedKey = key;
 
@@ -5989,7 +6292,8 @@
       const glareSide = clamp(-lightNorm, 0, 1);
       const deepSide = clamp(lightNorm, 0, 1);
       const shinogiY = 0.31; // 茎の鎬筋位置（上から31%）
-      const hasYaki = yFrac > 0.03;
+      const hasPhys = !!(showYaki && nkMartArr && nkMartArr.length >= nkW * nkH);
+      const maxFx = nkW - 1, maxFy = nkH - 1;
 
       for (let py = 0; py < NK_TEX_H; py++) {
         const ny = py / (NK_TEX_H - 1);
@@ -5999,6 +6303,7 @@
         const cutMm = 18.5 + (ny - 0.5) * 4.4;
         const isSh = ny < shinogiY;
         const dShinogi = Math.abs(ny - shinogiY);
+        const fyBase = ny * maxFy;
 
         for (let px = 0; px < NK_TEX_W; px++) {
           const u = px / (NK_TEX_W - 1); // 0=茎尻(左), 1=区元(右)
@@ -6006,52 +6311,63 @@
           const distFromMachi = NAKAGO_LEN - xMm; // 0=区元(右), 200=茎尻(左)
           const fN = nkHash(px, py, 913);
 
+          // 物理マルテンサイト場・映り場をサブミリ有機ワープ付きで連続サンプリング
+          let M = 0.0, uts = 0.0;
+          if (hasPhys) {
+            const wN = nkSmoothNoise(xMm * 0.44, ny * 20.0, 307) - 0.5;
+            const fx = clamp(u * maxFx + wN * 0.85, 0, maxFx);
+            const fy = clamp(fyBase + wN * 0.55, 0, maxFy);
+            M = clamp(nkSampleBilinear(nkMartArr, nkW, nkH, fx, fy), 0, 1);
+            if (nkUtsArr) uts = clamp(nkSampleBilinear(nkUtsArr, nkW, nkH, fx, fy), 0, 1.2);
+          }
+
           // 切り境界のわずかなギザつき（本物の鑢重ね際）
           const cutJitter = (nkSmoothNoise(xMm * 0.9, ny * 26.0, 317) - 0.5) * 1.15;
           const dCut = distFromMachi - (cutMm + cutJitter);
           let lum, coolTint = 3.0, warmTint = 0.0;
 
           if (dCut < 0) {
-            // === ハバキ下（区元側 0..18.5mm）：横引き化粧鑢（鎬地）＋暗い研ぎ地鉄＆焼き落とし（平地） ===
+            // === ハバキ下（区元側 0..18.5mm）：刀身と同一光学の連続刃文＋横引き化粧鑢（鎬地） ===
+            const hd = nkSmoothNoise(xMm * 0.42, ny * 28.0, 419);
+            const ring = Math.sin(ny * 140.0 + hd * 8.5);
+            const hadaT = clamp(0.5 + 0.24 * ring + 0.16 * (hd - 0.5), 0, 1);
             if (isSh) {
-              // 極めて細密な水平化粧鑢（photo-2 右上の平行横筋）
+              // 極めて細密な水平化粧鑢＋鎬地へ跨ぐ連続焼刃・棟焼き（刀身の鎬地・棟焼きと同等輝度）
               const fineRow = Math.sin(yMm * 14.5 + (nkHash(0, py, 521) - 0.5) * 0.4);
-              const rowVar = (nkHash(0, (yMm * 3.8) | 0, 733) - 0.5) * 14.0;
-              const shShade = 58.0 + 18.0 * (ny / shinogiY) + 18.0 * glareSide - 10.0 * deepSide;
-              lum = shShade + fineRow * 10.5 + rowVar + (fN - 0.5) * 6.0;
-              coolTint = 4.0;
-            } else {
-              // ハバキ下の暗い研ぎ地鉄（微細な鍛え肌＋研ぎ目）
-              const hd = nkSmoothNoise(xMm * 0.42, ny * 28.0, 419);
-              const ring = Math.sin(ny * 140.0 + hd * 8.5);
-              const hRel = (ny - shinogiY) / (1.0 - shinogiY);
-              lum = 40.0 + 12.0 * Math.sin(hRel * Math.PI) + ring * 7.0 + (fN - 0.5) * 6.5 + 14.0 * glareSide - 8.0 * deepSide;
-              coolTint = 5.0;
-              // 焼入れ済み時：刀身根元の「焼き出し」からハバキ下の切り際へ向かって細く消え込む「焼き落とし」を連続描画
-              if (hasYaki) {
-                const tHabaki = clamp(distFromMachi / Math.max(1.0, cutMm), 0, 1);
-                const hFromHa = 1.0 - ny;
-                const wave = (nkSmoothNoise(xMm * 0.25, ny * 12.0, 653) - 0.5) * 0.055;
-                // 区元(t=0)では刀身根元の焼幅に連続し、切り際(t=1)へ向かってスッと細く収束
-                const yakiTop = yFrac * (1.0 - 0.58 * Math.pow(tHabaki, 0.85)) + wave;
-                const mHab = clamp((yakiTop - hFromHa) / 0.085 + 0.5, 0, 1);
-                if (mHab > 0.01) {
-                  const fadeOut = 1.0 - 0.35 * tHabaki * tHabaki;
-                  const coreB = 4.0 * mHab * (1.0 - mHab);
-                  const yakiL = (104.0 + 16.0 * (1.0 - tHabaki) + ring * 5.0) * fadeOut;
-                  const nioiL = coreB * coreB * 42.0 * fadeOut;
-                  lum = lum * (1.0 - mHab * fadeOut) + yakiL * (mHab * fadeOut) + nioiL;
-                }
+              const rowVar = (nkHash(0, (yMm * 3.8) | 0, 733) - 0.5) * 9.0;
+              const shBase = 24.0 + 12.0 * (ny / shinogiY) + 20.0 * glareSide - 8.0 * deepSide + fineRow * 7.5 + rowVar + (fN - 0.5) * 4.5;
+              if (M > 0.04) {
+                const mVis = clamp((M - 0.04) / 0.96, 0, 1);
+                const cb = 4.0 * mVis * (1.0 - mVis);
+                const yakiSh = (isKesho ? 174.0 : 156.0) + fineRow * 4.0 + (hadaT - 0.5) * 14.0;
+                const nioi = cb * cb * 66.0 + cb * (1.0 - mVis) * 28.0;
+                lum = shBase * (1.0 - mVis) + yakiSh * mVis + nioi;
+              } else {
+                lum = shBase;
               }
+              coolTint = 4.5;
+            } else {
+              // ハバキ下平地：刀身と完全に連続する黒灰地鉄＋匂口3層＋沸・映り
+              const hRel = (ny - shinogiY) / (1.0 - shinogiY);
+              const baseJi = (19.0 + 8.0 * Math.sin(hRel * Math.PI) + (hadaT - 0.5) * 22.0 + (fN - 0.5) * 6.0) * (1.0 + 0.55 * glareSide - 0.28 * deepSide);
+              const microM = clamp(M + (hadaT - 0.5) * 0.14 * (4.0 * M * (1.0 - M)), 0, 1);
+              const cb = 4.0 * microM * (1.0 - microM);
+              const yakiL = (isKesho ? 186.0 : 166.0) + (hadaT - 0.5) * 18.0 + (fN - 0.5) * 6.5;
+              const rimDark = (microM > 0.03 && microM < 0.25) ? Math.sin(((microM - 0.03) / 0.22) * Math.PI) * 7.5 : 0.0;
+              const nie = (cb > 0.18 && fN > 0.87) ? ((fN - 0.87) / 0.13) * 70.0 * cb : 0.0;
+              const nioiL = cb * cb * 72.0 + cb * (1.0 - microM) * 32.0 + nie;
+              const utsL = uts * (13.0 + 16.0 * deepSide);
+              lum = baseJi * (1.0 - microM) + yakiL * microM - rimDark + nioiL + utsL;
+              warmTint = clamp(nioiL * 0.022, 0, 3.0);
+              coolTint = 4.5 + (microM > 0.58 ? (microM - 0.58) * 6.0 : 0.0);
             }
             // 化粧鑢の切り際（境界直右）のわずかな暗み
-            if (dCut > -2.0) {
-              const edgeFade = 1.0 - Math.abs(dCut) / 2.0;
-              lum -= edgeFade * 16.0;
+            if (dCut > -1.8) {
+              const edgeFade = 1.0 - Math.abs(dCut) / 1.8;
+              lum -= edgeFade * 14.0;
             }
           } else {
-            // === 生ぶ茎本体（白銀色の鋼＋大筋違/勝手下がり鑢目＋鎬筋） ===
-            // 大筋違（左下→右上へ約50°の鋭い斜め鑢目）
+            // === 生ぶ茎本体（白銀色の鋼＋大筋違鑢目＋鎬筋＋物理連続の焼き落とし・茎焼き込み） ===
             const diagCoord = xMm * 0.78 + yMm * 0.94;
             const alongCoord = xMm * 0.62 - yMm * 0.72;
             const grooveIdx1 = Math.floor(diagCoord * 1.65);
@@ -6061,30 +6377,38 @@
             const gBreak = 0.72 + 0.56 * nkSmoothNoise(alongCoord * 0.14, diagCoord * 0.35, 389);
             const stroke1 = Math.sin(diagCoord * 10.35 + (nkHash(grooveIdx1, 5, 401) - 0.5) * 1.2) * gDepth1;
             const stroke2 = Math.sin(diagCoord * 21.8 + (nkHash(grooveIdx2, 9, 503) - 0.5) * 1.5) * gDepth2;
-            // わずかなクロス擦れ目（手作業鑢のリアリティ）
             const crossCoord = xMm * 0.65 - yMm * 0.85;
             const crossStroke = Math.sin(crossCoord * 16.5) * 0.25 * nkSmoothNoise(xMm * 0.12, ny * 8.0, 617);
             const yasuri = (stroke1 * 18.5 + stroke2 * 9.5 + crossStroke * 8.0) * gBreak;
 
-            // 大局的な鉄肌ムラ（鍛造の微妙な明暗・艶ムラ）
             const macroPatina = (nkSmoothNoise(xMm * 0.045, ny * 4.5, 709) - 0.5) * 28.0
               + (nkSmoothNoise(xMm * 0.14, ny * 11.0, 821) - 0.5) * 16.0;
-            // 長手方向の緩やかな光源反射スイープ
             const sweep = Math.exp(-Math.pow((u - (0.52 + lightNorm * 0.36)) * 2.2, 2));
 
             if (isSh) {
-              // 茎の鎬地（上側31%）：傾いた面のためやや落ち着いた暗銀灰
-              const relSh = ny / shinogiY; // 0=棟縁, 1=鎬筋
+              const relSh = ny / shinogiY;
               const shBase = 104.0 + 28.0 * Math.pow(relSh, 0.78) - 18.0 * Math.pow(1.0 - relSh, 2.2);
               const shLight = (18.0 * glareSide - 14.0 * deepSide) + 18.0 * sweep * (0.4 + 0.6 * glareSide);
               lum = shBase + shLight + yasuri * 0.92 + macroPatina * 0.75 + (fN - 0.5) * 10.0;
             } else {
-              // 茎の平地（下側69%）：光を明るく受ける生ぶ銀鉄（photo-2 の渋く冴えた銀灰＋鮮明な大筋違鑢目）
-              const relH = (ny - shinogiY) / (1.0 - shinogiY); // 0=鎬筋, 1=刃縁
+              const relH = (ny - shinogiY) / (1.0 - shinogiY);
               const hamaCurve = 1.0 - 0.16 * Math.pow(relH - 0.36, 2) - 0.20 * Math.pow(relH, 2.8);
-              const hiraBase = (158.0 + 22.0 * (1.0 - relH * 0.45)) * hamaCurve;
+              const hiraBase = (152.0 + 20.0 * (1.0 - relH * 0.45)) * hamaCurve;
               const hiraLight = (18.0 * glareSide - 16.0 * deepSide) + 22.0 * sweep;
               lum = hiraBase + hiraLight + yasuri * 1.10 + macroPatina + (fN - 0.5) * 11.0;
+            }
+
+            // 物理計算された連続焼刃（nkMart）を生ぶ茎の鑢目の下へ自然に浮かび上がらせる（本物の茎焼き込み・焼き落とし）
+            if (M > 0.04) {
+              const cb = 4.0 * M * (1.0 - M);
+              // 鑢目がかかった白銀地の上で、焼が入った部分は硬質に冴え、匂口境界に淡い白霞が走る
+              const yakiLift = M * 32.0 + cb * cb * 42.0 + cb * (1.0 - M) * 16.0;
+              lum += yakiLift * (isSh ? 0.82 : 1.0);
+              coolTint = 3.5 + M * 5.5;
+              warmTint = clamp(cb * 2.0, 0, 2.0);
+            } else {
+              coolTint = 3.5;
+              warmTint = 0.8;
             }
 
             // 茎の鎬筋（稜線ハイライト＋上側直近のわずかな締まり影）
@@ -6097,15 +6421,13 @@
             if (dCut < 3.5) {
               const bT = dCut / 3.5;
               const trench = Math.exp(-Math.pow((bT - 0.18) / 0.22, 2));
-              lum -= trench * 46.0;
+              lum -= trench * 42.0;
             }
 
             // 茎尻（左端 0..10mm）のわずかな面取り陰影
             if (xMm < 10.0) {
               lum -= Math.pow(1.0 - xMm / 10.0, 2.0) * 24.0;
             }
-            coolTint = 3.5;
-            warmTint = 0.8;
           }
 
           const o = rowOff + px * 4;
@@ -6122,8 +6444,35 @@
       return nkTexCanvas;
     }
 
-    // 生ぶ茎を28分割アフィン転写で反り・テーパー・栗尻シルエットへ高精細描画（赤熱伝導グラデーション＆ハバキ下焼き落とし対応）
-    function drawRealisticNakago(targetCtx, samplePt, W0_MM, muneStep, haStep, pxScale, lightAngleDeg, rootTemp, rootYakiFrac) {
+    // 茎の実2D温度場 nkTemp から黒体放射オーバーレイ（80×40）を生成（>500℃セルが1つでもあれば true）
+    function updateNakagoHeatOverlay(nkTempArr, nkW, nkH) {
+      if (!nkTempArr || nkTempArr.length < nkW * nkH) return false;
+      let maxT = 25.0;
+      for (let i = 0; i < nkTempArr.length; i += 4) {
+        if (nkTempArr[i] > maxT) maxT = nkTempArr[i];
+      }
+      if (maxT <= 500.0) return false;
+      const d = nkHeatImg.data;
+      const len = nkW * nkH;
+      for (let i = 0; i < len; i++) {
+        const T = nkTempArr[i];
+        const o = i * 4;
+        if (T > 500.0) {
+          Geometry.evalBlackbody(T, nkGlowBuf);
+          d[o] = nkGlowBuf[0] < 0 ? 0 : (nkGlowBuf[0] > 255 ? 255 : nkGlowBuf[0]);
+          d[o + 1] = nkGlowBuf[1] < 0 ? 0 : (nkGlowBuf[1] > 255 ? 255 : nkGlowBuf[1]);
+          d[o + 2] = nkGlowBuf[2] < 0 ? 0 : (nkGlowBuf[2] > 255 ? 255 : nkGlowBuf[2]);
+          d[o + 3] = clamp(nkGlowBuf[3], 0, 1) * 255;
+        } else {
+          d[o] = 0; d[o + 1] = 0; d[o + 2] = 0; d[o + 3] = 0;
+        }
+      }
+      nkHeatCtx.putImageData(nkHeatImg, 0, 0);
+      return true;
+    }
+
+    // 生ぶ茎を28分割アフィン転写で反り・テーパー・栗尻シルエットへ高精細描画（物理連続刃文＋実2D黒体放射対応）
+    function drawRealisticNakago(targetCtx, samplePt, W0_MM, muneStep, haStep, pxScale, lightAngleDeg, polishStyle, nkTempArr, nkMartArr, nkUtsArr, nkW, nkH, showYaki) {
       const NK_SEGS = 28;
       const tailDist = NAKAGO_LEN - 9.0;
       const topOff0 = muneStep, topOff1 = muneStep + 2.8;
@@ -6157,10 +6506,11 @@
       targetCtx.fillStyle = "#9aa3b0";
       targetCtx.fill();
 
-      // クリップ内で生ぶ茎テクスチャを28分割アフィン転写
+      // クリップ内で生ぶ茎テクスチャ（＋赤熱時は2D黒体放射オーバーレイ）を28分割アフィン転写
       targetCtx.save();
       targetCtx.clip();
-      const nkTex = getNakagoTexture(lightAngleDeg, rootYakiFrac);
+      const nkTex = getNakagoTexture(lightAngleDeg, polishStyle, nkMartArr, nkUtsArr, nkW, nkH, showYaki);
+      const hasHeatGlow = updateNakagoHeatOverlay(nkTempArr, nkW, nkH);
       targetCtx.imageSmoothingEnabled = true;
       targetCtx.imageSmoothingQuality = "high";
 
@@ -6193,28 +6543,12 @@
         targetCtx.save();
         targetCtx.transform(a, b, cc, dd, q0[0] - a * f0, q0[1] - b * f0);
         targetCtx.drawImage(nkTex, sx0, 0, sw, NK_TEX_H, sx0, 0, sw, NK_TEX_H);
-        targetCtx.restore();
-      }
-
-      // 刀身赤熱・急冷時：区元温度 rootTemp から茎尻へ向かう連続的な熱伝導黒体放射グラデーションを重ね描き
-      const tRoot = Number(rootTemp) || 25.0;
-      if (tRoot > 500.0) {
-        const pMachiMid = samplePt(0, (topOff0 + botOff0) * 0.5);
-        const heatGrad = targetCtx.createLinearGradient(pMachiMid[0], pMachiMid[1], pJT[0], pJT[1]);
-        const stops = [0.0, 0.06, 0.12, 0.20, 0.30, 0.42, 0.56, 0.72, 1.0];
-        for (let k = 0; k < stops.length; k++) {
-          const st = stops[k];
-          const dMm = st * NAKAGO_LEN;
-          const tLoc = 25.0 + (tRoot - 25.0) * Math.exp(-dMm / 62.0);
-          Geometry.evalBlackbody(tLoc, nkGlowBuf);
-          const gr = Math.round(nkGlowBuf[0]);
-          const gg = Math.round(nkGlowBuf[1]);
-          const gb = Math.round(nkGlowBuf[2]);
-          const ga = clamp(nkGlowBuf[3], 0, 1).toFixed(3);
-          heatGrad.addColorStop(st, `rgba(${gr},${gg},${gb},${ga})`);
+        if (hasHeatGlow) {
+          const hx0 = (sx0 / NK_TEX_W) * nkW;
+          const hw = Math.max(0.5, (sw / NK_TEX_W) * nkW);
+          targetCtx.drawImage(nkHeatCanvas, hx0, 0, hw, nkH, sx0, 0, sw, NK_TEX_H);
         }
-        targetCtx.fillStyle = heatGrad;
-        targetCtx.fill();
+        targetCtx.restore();
       }
       targetCtx.restore();
 
@@ -6224,7 +6558,7 @@
       targetCtx.quadraticCurveTo(pTM[0], pTM[1], pTT[0], pTT[1]);
       targetCtx.quadraticCurveTo(pJT[0], pJT[1], pBT[0], pBT[1]);
       targetCtx.quadraticCurveTo(pBM[0], pBM[1], pBR[0], pBR[1]);
-      targetCtx.strokeStyle = tRoot > 560 ? "rgba(255, 175, 110, 0.28)" : "rgba(215, 224, 236, 0.34)";
+      targetCtx.strokeStyle = hasHeatGlow ? "rgba(255, 175, 110, 0.28)" : "rgba(215, 224, 236, 0.34)";
       targetCtx.lineWidth = Math.max(0.8, 0.55 * pxScale);
       targetCtx.stroke();
 
@@ -7642,37 +7976,19 @@
 
       const nkTRx = nakagoScreenX(0, muneStep),       nkTRy = nakagoScreenY(0, muneStep);
       const nkBRx = nakagoScreenX(0, W0_MM - haStep), nkBRy = nakagoScreenY(0, W0_MM - haStep);
-      // 刀身根元（ix=0）のリアルタイム表面温度（赤熱・急冷時の茎への連続熱伝導グラデーション用）
+      // 刀身根元（ix=0）の表面温度（輪郭色の赤熱馴染ませ用）
       let rootTemp = 25.0;
       if (Physics.sampleSurfTemp) {
         rootTemp = (Physics.sampleSurfTemp(0.0, 0.25) + Physics.sampleSurfTemp(0.0, 0.50) + Physics.sampleSurfTemp(0.0, 0.75)) * (1.0 / 3.0);
-      } else if (Physics.tempSurf && Physics.tempSurf.length >= NX) {
-        const ny = Geometry.NY;
-        let sumT = 0;
-        for (let iy = 0; iy < ny; iy++) sumT += Physics.tempSurf[iy * NX];
-        rootTemp = sumT / ny;
       }
-      // 焼入れ済み時：区元（ix=0..2）の実焼幅率を取得し、ハバキ下の焼き落としへ連続接続
-      let rootYakiFrac = 0.0;
       const stNow = Physics.state;
-      if ((stNow.phase === "COMPLETE" || Physics.fullKernel.hasQuenchFields) && !Physics.isMuneDownActive() && Physics.mart && Physics.mart.length >= NX * Geometry.NY) {
-        const ny = Geometry.NY;
-        let topIySum = 0;
-        for (let ix = 0; ix < 3; ix++) {
-          let topIy = ny - 1, gap = 0;
-          for (let iy = ny - 1; iy >= 4; iy--) {
-            if (Physics.mart[iy * NX + ix] > 0.42) { topIy = iy; gap = 0; }
-            else { gap++; if (gap >= 2) break; }
-          }
-          topIySum += topIy;
-        }
-        const topNy = (topIySum / 3.0) / (ny - 1);
-        rootYakiFrac = clamp(1.0 - topNy, 0.0, 0.65);
-      }
+      const showNkYaki = (stNow.phase === "COMPLETE" || Physics.fullKernel.hasQuenchFields) && Optics.getVisMode() === "nioi";
       drawRealisticNakago(
         ctx,
         (distBack, offNormal) => [nakagoScreenX(distBack, offNormal), nakagoScreenY(distBack, offNormal)],
-        W0_MM, muneStep, haStep, pxPerMm, Optics.getLightAngle(), rootTemp, rootYakiFrac
+        W0_MM, muneStep, haStep, pxPerMm,
+        Optics.getLightAngle(), Optics.getPolishStyle(),
+        Physics.nkTemp, Physics.nkMart, Physics.nkUtsuri, Physics.NK_NX, Physics.NK_NY, showNkYaki
       );
       ctx.restore();
 
@@ -8103,27 +8419,15 @@
         const sy = (ry) => oy + ry * scale;
 
         if (includeNakago) {
-          let showYakiFrac = 0.0;
-          if (!Physics.isMuneDownActive() && Physics.mart && Physics.mart.length >= NX * Geometry.NY) {
-            const ny = Geometry.NY;
-            let topIySum = 0;
-            for (let ix = 0; ix < 3; ix++) {
-              let topIy = ny - 1, gap = 0;
-              for (let iy = ny - 1; iy >= 4; iy--) {
-                if (Physics.mart[iy * NX + ix] > 0.42) { topIy = iy; gap = 0; }
-                else { gap++; if (gap >= 2) break; }
-              }
-              topIySum += topIy;
-            }
-            showYakiFrac = clamp(1.0 - (topIySum / 3.0) / (ny - 1), 0.0, 0.65);
-          }
           drawRealisticNakago(
             c,
             (distBack, offNormal) => {
               const p = nkRotPt(distBack, offNormal);
               return [sx(p[0]), sy(p[1])];
             },
-            W0_MM, muneStep, haStep, scale, Optics.getLightAngle(), 25.0, showYakiFrac
+            W0_MM, muneStep, haStep, scale,
+            Optics.getLightAngle(), Optics.getPolishStyle(),
+            null, Physics.nkMart, Physics.nkUtsuri, Physics.NK_NX, Physics.NK_NY, true
           );
         }
 
@@ -8625,6 +8929,8 @@
               const surfThumb = full.sampleSurfThumb();
               const secTempC = new Float32Array(full.secTemp);
               const secMartC = new Float32Array(full.secMart);
+              const nkTempC = new Float32Array(full.nkTemp);
+              const nkMartC = new Float32Array(full.nkMart);
               self.postMessage({
                 type: "liveFrame",
                 liveGen: liveGenActive,
@@ -8634,8 +8940,10 @@
                 surfThumb,
                 rgba,
                 secTemp: secTempC,
-                secMart: secMartC
-              }, [rgba.buffer, surfThumb.buffer, secTempC.buffer, secMartC.buffer]);
+                secMart: secMartC,
+                nkTemp: nkTempC,
+                nkMart: nkMartC
+              }, [rgba.buffer, surfThumb.buffer, secTempC.buffer, secMartC.buffer, nkTempC.buffer, nkMartC.buffer]);
             } else {
               full.syncTempSurfFinal();
               const diag = full.computeDiagnostics(liveParams);
@@ -8655,10 +8963,14 @@
               const hadaC = new Float32Array(full.hadaField);
               const secTempC = new Float32Array(full.secTemp);
               const secMartC = new Float32Array(full.secMart);
+              const nkTempC = new Float32Array(full.nkTemp);
+              const nkMartC = new Float32Array(full.nkMart);
+              const nkUtsC = new Float32Array(full.nkUtsuri);
               const xfer = [
                 rgba.buffer, tempC.buffer, tempSurfC.buffer, wetC.buffer, vaporC.buffer, waterTC.buffer,
                 martC.buffer, depthC.buffer, troC.buffer, utsC.buffer, pulseC.buffer, trapC.buffer,
-                hadaC.buffer, secTempC.buffer, secMartC.buffer
+                hadaC.buffer, secTempC.buffer, secMartC.buffer,
+                nkTempC.buffer, nkMartC.buffer, nkUtsC.buffer
               ];
               self.postMessage({
                 type: "liveComplete",
@@ -8670,6 +8982,7 @@
                 mart: martC, martDepth: depthC, troostite: troC, utsuri: utsC,
                 frontPulse: pulseC, vaporTrap: trapC, hadaField: hadaC,
                 secTemp: secTempC, secMart: secMartC,
+                nkTemp: nkTempC, nkMart: nkMartC, nkUtsuri: nkUtsC,
                 muneDown: full.muneDown
               }, xfer);
             }
@@ -8707,11 +9020,15 @@
             const decarbC = new Float32Array(full.decarbArr);
             const secTempC = new Float32Array(full.secTemp);
             const secMartC = new Float32Array(full.secMart);
+            const nkTempC = new Float32Array(full.nkTemp);
+            const nkMartC = new Float32Array(full.nkMart);
+            const nkUtsC = new Float32Array(full.nkUtsuri);
 
             const xfer = [
               tempC.buffer, tempSurfC.buffer, wetC.buffer, vaporC.buffer, waterTC.buffer,
               martC.buffer, depthC.buffer, troC.buffer, utsC.buffer, pulseC.buffer, trapC.buffer,
-              hadaC.buffer, peakHeatC.buffer, decarbC.buffer, secTempC.buffer, secMartC.buffer
+              hadaC.buffer, peakHeatC.buffer, decarbC.buffer, secTempC.buffer, secMartC.buffer,
+              nkTempC.buffer, nkMartC.buffer, nkUtsC.buffer
             ];
             if (rgba) xfer.unshift(rgba.buffer);
 
@@ -8723,6 +9040,7 @@
               peakHeatArr: peakHeatC, hasCoarsePeak: full.hasCoarsePeak,
               decarbArr: decarbC, hasDecarb: full.hasDecarb,
               secTemp: secTempC, secMart: secMartC,
+              nkTemp: nkTempC, nkMart: nkMartC, nkUtsuri: nkUtsC,
               muneDown: full.muneDown
             }, xfer);
           } else if (msg.cmd === "syncFieldsOnly") {
@@ -10685,6 +11003,7 @@
             Physics.temp.fill(T);
             Physics.tempSurf.fill(T);
             Physics.secTemp.fill(T);
+            Physics.setNakagoHeatingTemp(T);
             st.edgeTemp = st.muneTemp = st.coreTemp = T;
             Optics.renderAnimSync(false);
             if (p >= 1) {
