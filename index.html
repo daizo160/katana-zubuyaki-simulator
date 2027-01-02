@@ -5942,6 +5942,257 @@
     let curBoilPower = 0;
     let lastVisMinU = 0.0, lastVisMaxU = 1.0;
 
+    // 生ぶ茎（うぶなかご）高精細プロシージャルテクスチャ（768×128：大筋違鑢目・ハバキ下化粧鑢・鎬筋・光源連動光沢）
+    const NK_TEX_W = 768, NK_TEX_H = 128;
+    const nkTexCanvas = document.createElement("canvas");
+    nkTexCanvas.width = NK_TEX_W; nkTexCanvas.height = NK_TEX_H;
+    const nkTexCtx = nkTexCanvas.getContext("2d");
+    const nkTexImg = nkTexCtx.createImageData(NK_TEX_W, NK_TEX_H);
+    let nkTexCachedKey = "";
+
+    function nkHash(x, y, s) {
+      let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0;
+      n = (n ^ (n >>> 13)) * 1274126177;
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    }
+    function nkSmoothNoise(x, y, s) {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const xf = x - xi, yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = nkHash(xi, yi, s), b = nkHash(xi + 1, yi, s);
+      const c = nkHash(xi, yi + 1, s), d = nkHash(xi + 1, yi + 1, s);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+
+    function getNakagoTexture(lightAngleDeg) {
+      const qAng = Math.round((Number(lightAngleDeg) || 0) / 4) * 4;
+      const key = String(qAng);
+      if (key === nkTexCachedKey) return nkTexCanvas;
+      nkTexCachedKey = key;
+
+      const data = nkTexImg.data;
+      const lightNorm = clamp(qAng / 60.0, -1, 1);
+      const glareSide = clamp(-lightNorm, 0, 1);
+      const deepSide = clamp(lightNorm, 0, 1);
+      const shinogiY = 0.31; // 茎の鎬筋位置（上から31%）
+
+      for (let py = 0; py < NK_TEX_H; py++) {
+        const ny = py / (NK_TEX_H - 1);
+        const yMm = ny * 26.5;
+        const rowOff = py * NK_TEX_W * 4;
+        // 化粧鑢の斜め切り境界（棟側がやや区寄り、刃側がやや茎尻寄り）
+        const cutMm = 18.5 + (ny - 0.5) * 4.4;
+        const isSh = ny < shinogiY;
+        const dShinogi = Math.abs(ny - shinogiY);
+
+        for (let px = 0; px < NK_TEX_W; px++) {
+          const u = px / (NK_TEX_W - 1); // 0=茎尻(左), 1=区元(右)
+          const xMm = u * NAKAGO_LEN;
+          const distFromMachi = NAKAGO_LEN - xMm; // 0=区元(右), 200=茎尻(左)
+          const fN = nkHash(px, py, 913);
+
+          // 切り境界のわずかなギザつき（本物の鑢重ね際）
+          const cutJitter = (nkSmoothNoise(xMm * 0.9, ny * 26.0, 317) - 0.5) * 1.15;
+          const dCut = distFromMachi - (cutMm + cutJitter);
+          let lum, coolTint = 3.0, warmTint = 0.0;
+
+          if (dCut < 0) {
+            // === ハバキ下（区元側 0..18.5mm）：横引き化粧鑢（鎬地）＋暗い研ぎ地鉄（平地） ===
+            if (isSh) {
+              // 極めて細密な水平化粧鑢（photo-2 右上の平行横筋）
+              const fineRow = Math.sin(yMm * 14.5 + (nkHash(0, py, 521) - 0.5) * 0.4);
+              const rowVar = (nkHash(0, (yMm * 3.8) | 0, 733) - 0.5) * 14.0;
+              const shShade = 58.0 + 18.0 * (ny / shinogiY) + 18.0 * glareSide - 10.0 * deepSide;
+              lum = shShade + fineRow * 10.5 + rowVar + (fN - 0.5) * 6.0;
+              coolTint = 4.0;
+            } else {
+              // ハバキ下の暗い研ぎ地鉄（微細な鍛え肌＋研ぎ目）
+              const hd = nkSmoothNoise(xMm * 0.42, ny * 28.0, 419);
+              const ring = Math.sin(ny * 140.0 + hd * 8.5);
+              const hRel = (ny - shinogiY) / (1.0 - shinogiY);
+              lum = 44.0 + 14.0 * Math.sin(hRel * Math.PI) + ring * 7.5 + (fN - 0.5) * 6.5 + 14.0 * glareSide - 8.0 * deepSide;
+              coolTint = 5.0;
+            }
+            // 化粧鑢の切り際（境界直右）のわずかな暗み
+            if (dCut > -2.0) {
+              const edgeFade = 1.0 - Math.abs(dCut) / 2.0;
+              lum -= edgeFade * 16.0;
+            }
+          } else {
+            // === 生ぶ茎本体（白銀色の鋼＋大筋違/勝手下がり鑢目＋鎬筋） ===
+            // 大筋違（左下→右上へ約50°の鋭い斜め鑢目）
+            const diagCoord = xMm * 0.78 + yMm * 0.94;
+            const alongCoord = xMm * 0.62 - yMm * 0.72;
+            const grooveIdx1 = Math.floor(diagCoord * 1.65);
+            const grooveIdx2 = Math.floor(diagCoord * 3.45);
+            const gDepth1 = 0.55 + 0.90 * nkHash(grooveIdx1, 17, 101);
+            const gDepth2 = 0.50 + 0.90 * nkHash(grooveIdx2, 31, 223);
+            const gBreak = 0.72 + 0.56 * nkSmoothNoise(alongCoord * 0.14, diagCoord * 0.35, 389);
+            const stroke1 = Math.sin(diagCoord * 10.35 + (nkHash(grooveIdx1, 5, 401) - 0.5) * 1.2) * gDepth1;
+            const stroke2 = Math.sin(diagCoord * 21.8 + (nkHash(grooveIdx2, 9, 503) - 0.5) * 1.5) * gDepth2;
+            // わずかなクロス擦れ目（手作業鑢のリアリティ）
+            const crossCoord = xMm * 0.65 - yMm * 0.85;
+            const crossStroke = Math.sin(crossCoord * 16.5) * 0.25 * nkSmoothNoise(xMm * 0.12, ny * 8.0, 617);
+            const yasuri = (stroke1 * 18.5 + stroke2 * 9.5 + crossStroke * 8.0) * gBreak;
+
+            // 大局的な鉄肌ムラ（鍛造の微妙な明暗・艶ムラ）
+            const macroPatina = (nkSmoothNoise(xMm * 0.045, ny * 4.5, 709) - 0.5) * 28.0
+              + (nkSmoothNoise(xMm * 0.14, ny * 11.0, 821) - 0.5) * 16.0;
+            // 長手方向の緩やかな光源反射スイープ
+            const sweep = Math.exp(-Math.pow((u - (0.52 + lightNorm * 0.36)) * 2.2, 2));
+
+            if (isSh) {
+              // 茎の鎬地（上側31%）：傾いた面のためやや落ち着いた暗銀灰
+              const relSh = ny / shinogiY; // 0=棟縁, 1=鎬筋
+              const shBase = 104.0 + 28.0 * Math.pow(relSh, 0.78) - 18.0 * Math.pow(1.0 - relSh, 2.2);
+              const shLight = (18.0 * glareSide - 14.0 * deepSide) + 18.0 * sweep * (0.4 + 0.6 * glareSide);
+              lum = shBase + shLight + yasuri * 0.92 + macroPatina * 0.75 + (fN - 0.5) * 10.0;
+            } else {
+              // 茎の平地（下側69%）：光を明るく受ける生ぶ銀鉄（photo-2 の渋く冴えた銀灰＋鮮明な大筋違鑢目）
+              const relH = (ny - shinogiY) / (1.0 - shinogiY); // 0=鎬筋, 1=刃縁
+              const hamaCurve = 1.0 - 0.16 * Math.pow(relH - 0.36, 2) - 0.20 * Math.pow(relH, 2.8);
+              const hiraBase = (158.0 + 22.0 * (1.0 - relH * 0.45)) * hamaCurve;
+              const hiraLight = (18.0 * glareSide - 16.0 * deepSide) + 22.0 * sweep;
+              lum = hiraBase + hiraLight + yasuri * 1.10 + macroPatina + (fN - 0.5) * 11.0;
+            }
+
+            // 茎の鎬筋（稜線ハイライト＋上側直近のわずかな締まり影）
+            if (dShinogi < 0.040) {
+              const ridge = Math.exp(-Math.pow(dShinogi / 0.016, 2));
+              lum += (ny >= shinogiY ? 22.0 : -11.0) * ridge;
+            }
+
+            // 化粧鑢境界直左（dCut ∈ [0, 3.5mm]）：鑢の切り込みによる暗影とシャープな立ち上がり
+            if (dCut < 3.5) {
+              const bT = dCut / 3.5;
+              const trench = Math.exp(-Math.pow((bT - 0.18) / 0.22, 2));
+              lum -= trench * 46.0;
+            }
+
+            // 茎尻（左端 0..10mm）のわずかな面取り陰影
+            if (xMm < 10.0) {
+              lum -= Math.pow(1.0 - xMm / 10.0, 2.0) * 24.0;
+            }
+            coolTint = 3.5;
+            warmTint = 0.8;
+          }
+
+          const o = rowOff + px * 4;
+          const r = lum - 1.5 + warmTint;
+          const g = lum;
+          const b = lum + coolTint;
+          data[o] = r < 0 ? 0 : (r > 255 ? 255 : r);
+          data[o + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+          data[o + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+          data[o + 3] = 255;
+        }
+      }
+      nkTexCtx.putImageData(nkTexImg, 0, 0);
+      return nkTexCanvas;
+    }
+
+    // 生ぶ茎を28分割アフィン転写で反り・テーパー・栗尻シルエットへ高精細描画（メイン画面＆ランキング写真共通）
+    function drawRealisticNakago(targetCtx, samplePt, W0_MM, muneStep, haStep, pxScale, lightAngleDeg) {
+      const NK_SEGS = 28;
+      const tailDist = NAKAGO_LEN - 9.0;
+      const topOff0 = muneStep, topOff1 = muneStep + 2.8;
+      const botOff0 = W0_MM - haStep, botOff1 = W0_MM - haStep - 8.6;
+      const jiriOff = (topOff1 + botOff1) * 0.5;
+
+      function nkTopOff(s) {
+        // 二次ベジェ相当の滑らかな棟側テーパー（s: 0=区元 .. 1=茎尻手前）
+        const om = 1.0 - s;
+        return om * om * topOff0 + 2.0 * om * s * (muneStep + 1.3) + s * s * topOff1;
+      }
+      function nkBotOff(s) {
+        const om = 1.0 - s;
+        return om * om * botOff0 + 2.0 * om * s * (W0_MM - haStep - 4.1) + s * s * botOff1;
+      }
+
+      const pTR = samplePt(0, topOff0);
+      const pBR = samplePt(0, botOff0);
+      const pTM = samplePt(NAKAGO_LEN * 0.50, muneStep + 1.3);
+      const pBM = samplePt(NAKAGO_LEN * 0.50, W0_MM - haStep - 4.1);
+      const pTT = samplePt(tailDist, topOff1);
+      const pBT = samplePt(tailDist, botOff1);
+      const pJT = samplePt(NAKAGO_LEN, jiriOff);
+
+      targetCtx.save();
+      targetCtx.beginPath();
+      targetCtx.moveTo(pTR[0], pTR[1]);
+      targetCtx.quadraticCurveTo(pTM[0], pTM[1], pTT[0], pTT[1]);
+      targetCtx.quadraticCurveTo(pJT[0], pJT[1], pBT[0], pBT[1]);
+      targetCtx.quadraticCurveTo(pBM[0], pBM[1], pBR[0], pBR[1]);
+      targetCtx.closePath();
+      targetCtx.fillStyle = "#9aa3b0";
+      targetCtx.fill();
+
+      // クリップ内で生ぶ茎テクスチャを28分割アフィン転写
+      targetCtx.save();
+      targetCtx.clip();
+      const nkTex = getNakagoTexture(lightAngleDeg);
+      targetCtx.imageSmoothingEnabled = true;
+      targetCtx.imageSmoothingQuality = "high";
+
+      for (let i = 0; i < NK_SEGS; i++) {
+        // i=0 が左端（茎尻 dist=NAKAGO_LEN）、i=NK_SEGS が右端（区元 dist=0）
+        const u0 = i / NK_SEGS;
+        const u1 = (i + 1) / NK_SEGS;
+        const d0 = NAKAGO_LEN * (1.0 - u0);
+        const d1 = NAKAGO_LEN * (1.0 - u1);
+        const s0 = clamp(d0 / tailDist, 0, 1);
+        const s1 = clamp(d1 / tailDist, 0, 1);
+        const q0 = samplePt(d0, nkTopOff(s0));
+        const q1 = samplePt(d1, nkTopOff(s1));
+        const q2 = samplePt(d0, nkBotOff(s0));
+
+        const f0 = u0 * (NK_TEX_W - 1);
+        const f1 = u1 * (NK_TEX_W - 1);
+        const fSpan = f1 - f0;
+        const sx0 = clamp(Math.floor(f0), 0, NK_TEX_W - 1);
+        const sx1 = Math.min(NK_TEX_W, Math.max(sx0 + 1, Math.ceil(f1) + 1));
+        const sw = sx1 - sx0;
+        if (sw < 1 || fSpan < 1e-4) continue;
+
+        const a = (q1[0] - q0[0]) / fSpan;
+        const b = (q1[1] - q0[1]) / fSpan;
+        const cc = (q2[0] - q0[0]) / NK_TEX_H;
+        const dd = (q2[1] - q0[1]) / NK_TEX_H;
+        const det = Math.abs(a * dd - b * cc);
+        if (!Number.isFinite(det) || det < 1e-4) continue;
+
+        targetCtx.save();
+        targetCtx.transform(a, b, cc, dd, q0[0] - a * f0, q0[1] - b * f0);
+        targetCtx.drawImage(nkTex, sx0, 0, sw, NK_TEX_H, sx0, 0, sw, NK_TEX_H);
+        targetCtx.restore();
+      }
+      targetCtx.restore();
+
+      // 輪郭の繊細な金属エッジ
+      targetCtx.strokeStyle = "rgba(215, 224, 236, 0.36)";
+      targetCtx.lineWidth = Math.max(0.8, 0.55 * pxScale);
+      targetCtx.stroke();
+
+      // 目釘穴（面取りリム光沢＋深い漆黒の貫通穴）
+      const holeOff = 0.5 * ((muneStep + 0.9) + (W0_MM - haStep - 2.8));
+      const hPt = samplePt(NAKAGO_LEN * 0.34, holeOff);
+      const hR = Math.max(2.0, 2.75 * pxScale);
+      // わずかな穿孔面取り（下縁に明るいハイライト、上縁に暗み）
+      targetCtx.beginPath();
+      targetCtx.arc(hPt[0], hPt[1] + Math.max(0.4, 0.25 * pxScale), hR + Math.max(0.5, 0.30 * pxScale), 0, Math.PI * 2);
+      targetCtx.fillStyle = "rgba(235, 242, 250, 0.45)";
+      targetCtx.fill();
+      targetCtx.beginPath();
+      targetCtx.arc(hPt[0], hPt[1], hR + Math.max(0.3, 0.20 * pxScale), 0, Math.PI * 2);
+      targetCtx.fillStyle = "rgba(25, 32, 44, 0.65)";
+      targetCtx.fill();
+      targetCtx.beginPath();
+      targetCtx.arc(hPt[0], hPt[1], hR, 0, Math.PI * 2);
+      targetCtx.fillStyle = "#06090f";
+      targetCtx.fill();
+      targetCtx.restore();
+    }
+
     // r4.28: 沸騰泡さらに3倍増量（MAX_BUBBLES = 8100）・温度連動型付き配列プール
     const MAX_BUBBLES = 8100;
     const bubActive = new Uint8Array(MAX_BUBBLES);
@@ -7335,33 +7586,11 @@
         return screenY(-distBack * t0x + off * n0x, y0 - distBack * t0y + off * n0y);
       }
 
-      const nkTRx = nakagoScreenX(0, muneStep),               nkTRy = nakagoScreenY(0, muneStep);
-      const nkBRx = nakagoScreenX(0, W0_MM - haStep),         nkBRy = nakagoScreenY(0, W0_MM - haStep);
-      const nkTMx = nakagoScreenX(NAKAGO_LEN * 0.50, muneStep + 1.3),         nkTMy = nakagoScreenY(NAKAGO_LEN * 0.50, muneStep + 1.3);
-      const nkBMx = nakagoScreenX(NAKAGO_LEN * 0.50, W0_MM - haStep - 4.1),   nkBMy = nakagoScreenY(NAKAGO_LEN * 0.50, W0_MM - haStep - 4.1);
-      const nkTTx = screenX(nkTopTailWx, nkTopTailWy),                        nkTTy = screenY(nkTopTailWx, nkTopTailWy);
-      const nkBTx = nakagoScreenX(tailDist, W0_MM - haStep - 8.6),            nkBTy = nakagoScreenY(tailDist, W0_MM - haStep - 8.6);
-      const jiriOff = (muneStep + 2.8 + (W0_MM - haStep - 8.6)) * 0.5;
-      const nkJTx = nakagoScreenX(NAKAGO_LEN, jiriOff),                       nkJTy = nakagoScreenY(NAKAGO_LEN, jiriOff);
-
-      ctx.beginPath();
-      ctx.moveTo(nkTRx, nkTRy);
-      ctx.quadraticCurveTo(nkTMx, nkTMy, nkTTx, nkTTy);
-      ctx.quadraticCurveTo(nkJTx, nkJTy, nkBTx, nkBTy);
-      ctx.quadraticCurveTo(nkBMx, nkBMy, nkBRx, nkBRy);
-      ctx.closePath();
-      ctx.fillStyle = "#262f3f";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(148,163,184,0.34)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      // 目釘穴（茎中心線上に正確に配置）
-      const holeOff = 0.5 * ((muneStep + 0.9) + (W0_MM - haStep - 2.8));
-      ctx.beginPath();
-      ctx.arc(nakagoScreenX(NAKAGO_LEN * 0.34, holeOff), nakagoScreenY(NAKAGO_LEN * 0.34, holeOff), Math.max(1.8, 2.5 * pxPerMm), 0, Math.PI * 2);
-      ctx.fillStyle = "#0b0f17";
-      ctx.fill();
+      drawRealisticNakago(
+        ctx,
+        (distBack, offNormal) => [nakagoScreenX(distBack, offNormal), nakagoScreenY(distBack, offNormal)],
+        W0_MM, muneStep, haStep, pxPerMm, Optics.getLightAngle()
+      );
       ctx.restore();
 
       // 外周クリップ＆フェイルセーフ先行塗り（#7c8696）
@@ -7792,22 +8021,14 @@
         const sy = (ry) => oy + ry * scale;
 
         if (includeNakago) {
-          c.beginPath();
-          c.moveTo(sx(nkTR[0]), sy(nkTR[1]));
-          c.quadraticCurveTo(sx(nkTM[0]), sy(nkTM[1]), sx(nkTT[0]), sy(nkTT[1]));
-          c.quadraticCurveTo(sx(nkJT[0]), sy(nkJT[1]), sx(nkBT[0]), sy(nkBT[1]));
-          c.quadraticCurveTo(sx(nkBM[0]), sy(nkBM[1]), sx(nkBR[0]), sy(nkBR[1]));
-          c.closePath();
-          c.fillStyle = "#262f3f";
-          c.fill();
-          c.strokeStyle = "rgba(148,163,184,0.34)";
-          c.lineWidth = 1;
-          c.stroke();
-
-          c.beginPath();
-          c.arc(sx(nkHole[0]), sy(nkHole[1]), Math.max(1.8, 2.5 * scale), 0, Math.PI * 2);
-          c.fillStyle = "#0b0f17";
-          c.fill();
+          drawRealisticNakago(
+            c,
+            (distBack, offNormal) => {
+              const p = nkRotPt(distBack, offNormal);
+              return [sx(p[0]), sy(p[1])];
+            },
+            W0_MM, muneStep, haStep, scale, Optics.getLightAngle()
+          );
         }
 
         c.save();
